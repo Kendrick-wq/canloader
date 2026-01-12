@@ -196,7 +196,7 @@ public class OneClickUpgrade implements Runnable {
                                 step = 0; // 重试
                             } else {
                                 Log.getInstance().error("STAT:Error:Device failed to enter flashing mode.");
-                                step = 5; // 重试超限，退出
+                                System.exit(3);
                             }
                             break;
                         }
