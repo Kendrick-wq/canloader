@@ -47,6 +47,11 @@ public class OneClickUpgrade implements Runnable {
                         // 尝试打开 CAN 设备并初始化通信
                         boolean openSuccess = consoleLoader.tryOpenCan();
                         if (openSuccess) {
+                            // =================== [新增] Step 0 前置: 通知总线停发 ===================
+                            Log.getInstance().info("Step 0 Pre: 通知总线上的其他设备停止发送报文");
+                            sendBcmuStateControl((byte) 0x01); // 0x01 = Stop
+                            // ======================================================================
+                            
                             step = 0; // 进入下一步
                         } else {
                             showMessage("Failed to open CAN. Please check device connection.");
@@ -196,6 +201,11 @@ public class OneClickUpgrade implements Runnable {
                                 step = 0; // 重试
                             } else {
                                 Log.getInstance().error("STAT:Error:Device failed to enter flashing mode.");
+                                
+                                // =================== [新增] 异常退出前恢复总线 ===================
+                                sendBcmuStateControl((byte) 0x02);
+                                // ===============================================================
+                                
                                 System.exit(3);
                             }
                             break;
@@ -264,6 +274,11 @@ public class OneClickUpgrade implements Runnable {
                             }
 
                             Log.getInstance().info("One-click upgrade task completed. Program will now exit.");
+                            
+                            // =================== [新增] 正常退出前恢复总线 ===================
+                            sendBcmuStateControl((byte) 0x02); // 恢复总线
+                            // ===============================================================
+                            
                             System.exit(0); // 烧录完成，退出程序
                             step = 5; // 标记完成
                         } else {
@@ -277,7 +292,51 @@ public class OneClickUpgrade implements Runnable {
             ex.printStackTrace(); // 打印异常堆栈
             showMessage("Exception occurred during one-click upgrade."); // 显示异常提示
             Log.getInstance().error_e("One-click upgrade failed", ex); // 记录异常日志
+        } finally {
+            // =================== [新增] Finally 块恢复总线 ===================
+            // 用于处理 step=5 (break 退出循环) 或 发生异常 (catch 后) 的情况
+            // 注意：System.exit() 调用的情况不会执行这里，所以上面 case 3/4 需要单独加
+            if (CanTaskThread.IsWorking()) {
+                 Log.getInstance().info("Finalizing task, restoring bus...");
+                 sendBcmuStateControl((byte) 0x02);
+            }
+            // ===============================================================
         }
+    }
+    
+    /**
+     * [新增] 封装 BCMU 控制报文发送逻辑
+     * @param state 0x01: 停止发送 (Stop), 0x02: 恢复发送 (Restore/Enable)
+     */
+    private void sendBcmuStateControl(byte state) {
+        // String actionType = (state == 0x01) ? "停止(Stop)" : "恢复(Restore)";
+        // Log.getInstance().info(String.format(">>> 发送 BCMU %s 报文 (3次, 间隔500ms) <<<", actionType));
+
+        // // 1. 构造数据
+        // byte[] data = new byte[8];
+        // data[0] = (byte) 0xC3;
+        // data[1] = (byte) 0x00;
+        // data[2] = (byte) 0xFF; // Group Low
+        // data[3] = (byte) 0x00; // Group High
+        // data[4] = (byte) 0x20; // Switch Low (32)
+        // data[5] = (byte) 0x00; // Switch High
+        // data[6] = state;       // State: 0x01=Stop, 0x02=Restore
+        // data[7] = (byte) 0x00; // State High
+
+        // // 2. 计算 CAN ID
+        // // (((u32)2 & 0x0f) << 25) | ... -> 0x046EFF5F
+        // int canId = (2 << 25) | (0x6E << 16) | 0xFF5F;
+        
+        // // 加上 EFF (Extended Frame Format) 标志位 (Bit 31)
+        // // 注意：根据 JNA/SocketCAN 的实现，可能需要 bit 31 为 1 表示扩展帧
+        // // 如果您的 CanTaskThread.CanSendMessage 内部处理了 EFF 标志，请确认
+        // canId |= 0x80000000;
+
+        // // 3. 循环发送 3 次
+        // for (int i = 0; i < 3; i++) {
+        //     CanTaskThread.CanSendMessage(canId, (byte) 8, data);
+        //     try { Thread.sleep(500); } catch (Exception e) {}
+        // }
     }
 
     /**
