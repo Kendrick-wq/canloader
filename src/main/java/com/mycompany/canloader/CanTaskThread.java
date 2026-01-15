@@ -190,15 +190,29 @@ public class CanTaskThread extends Thread {
         }
     }
 
-    /**
-     * 从发送队列中取出并发送 CAN 消息。
-     */
     private void sendFromQueue() {
         CanMessage msg;
         while ((msg = sendQueue.poll()) != null) {
             try {
                 String hexData = bytesToHex(msg.data);
-                String cmd = String.format("cansend %s %08X#%s", CAN_INTERFACE, msg.id, hexData);
+
+                // [优化逻辑] 自动判断帧类型
+                // 标准帧 ID 范围: 0x000 ~ 0x7FF
+                // 扩展帧 ID 范围: 0x00000000 ~ 0x1FFFFFFF
+                String idFormat;
+
+                // 如果 ID 小于等于 0x7FF，使用 3位格式 (标准帧)
+                // 否则使用 8位格式 (扩展帧)
+                if (msg.id <= 0x7FF) {
+                    idFormat = "%03X"; 
+                } else {
+                    idFormat = "%08X";
+                }
+
+                // 动态构建命令
+                String cmd = String.format("cansend %s " + idFormat + "#%s", 
+                                         CAN_INTERFACE, msg.id, hexData);
+
                 Process p = Runtime.getRuntime().exec(cmd);
                 p.waitFor(); // 确保命令执行完成
                 CanSendNum++;

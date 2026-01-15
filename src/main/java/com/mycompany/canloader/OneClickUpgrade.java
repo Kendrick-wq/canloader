@@ -47,6 +47,11 @@ public class OneClickUpgrade implements Runnable {
                         // 尝试打开 CAN 设备并初始化通信
                         boolean openSuccess = consoleLoader.tryOpenCan();
                         if (openSuccess) {
+                            // =================== [新增] Step 0 前置: 通知总线停发 ===================
+                            Log.getInstance().info("Step 0 Pre: 通知总线上的其他设备停止发送报文");
+                            sendBcmuStateControl((byte) 0x01); // 0x01 = Stop
+                            // ======================================================================
+                            
                             step = 0; // 进入下一步
                         } else {
                             showMessage("Failed to open CAN. Please check device connection.");
@@ -196,7 +201,12 @@ public class OneClickUpgrade implements Runnable {
                                 step = 0; // 重试
                             } else {
                                 Log.getInstance().error("STAT:Error:Device failed to enter flashing mode.");
-                                step = 5; // 重试超限，退出
+                                
+                                // =================== [新增] 异常退出前恢复总线 ===================
+                                sendBcmuStateControl((byte) 0x02);
+                                // ===============================================================
+                                
+                                System.exit(3);
                             }
                             break;
                         }
@@ -264,6 +274,11 @@ public class OneClickUpgrade implements Runnable {
                             }
 
                             Log.getInstance().info("One-click upgrade task completed. Program will now exit.");
+                            
+                            // =================== [新增] 正常退出前恢复总线 ===================
+                            sendBcmuStateControl((byte) 0x02); // 恢复总线
+                            // ===============================================================
+                            
                             System.exit(0); // 烧录完成，退出程序
                             step = 5; // 标记完成
                         } else {
@@ -277,8 +292,59 @@ public class OneClickUpgrade implements Runnable {
             ex.printStackTrace(); // 打印异常堆栈
             showMessage("Exception occurred during one-click upgrade."); // 显示异常提示
             Log.getInstance().error_e("One-click upgrade failed", ex); // 记录异常日志
+        } finally {
+            // =================== [新增] Finally 块恢复总线 ===================
+            // 用于处理 step=5 (break 退出循环) 或 发生异常 (catch 后) 的情况
+            // 注意：System.exit() 调用的情况不会执行这里，所以上面 case 3/4 需要单独加
+            if (CanTaskThread.IsWorking()) {
+                 Log.getInstance().info("Finalizing task, restoring bus...");
+                 sendBcmuStateControl((byte) 0x02);
+            }
+            // ===============================================================
         }
     }
+    
+   /**
+    * [修改] 发送 0x750 服务控制报文
+    * 为了与后端 C++ 逻辑 (CanTpSocket) 统一：
+    * - ID: 0x750
+    * - Data[0]: 0x55 (停止服务), 0xAA (启动服务)
+    * * @param state 0x01: 停止 (Stop), 其他: 启动/恢复 (Start)
+    */
+   private void sendBcmuStateControl(byte state) {
+       byte commandByte;
+       String actionType;
+
+       if (state == 0x01) {
+           commandByte = (byte) 0x55; // 对应 C++ 的 Stop 指令
+           actionType = "停止服务(Stop-0x55)";
+       } else {
+           commandByte = (byte) 0xAA; // 对应 C++ 的 Start 指令
+           actionType = "启动服务(Start-0xAA)";
+       }
+
+       Log.getInstance().info(String.format(">>> 发送 0x750 控制报文 %s (3次, 间隔500ms) <<<", actionType));
+
+       // 2. 构造数据
+       // C++ 代码只检查 data[0]，其余字节可以是 0
+       byte[] data = new byte[8];
+       data[0] = commandByte; 
+       // data[1] ~ data[7] 默认为 0，无需填充额外协议头
+
+       // 3. 设置 CAN ID
+       // ID 为 0x750 (标准帧 11-bit)
+       int canId = 0x750;
+
+       // 4. 循环发送 2 次 (确保 UDP/CAN 网关不丢包)
+       for (int i = 0; i < 2; i++) {
+           CanTaskThread.CanSendMessage(canId, (byte) 8, data);
+           try { 
+               Thread.sleep(500); 
+           } catch (Exception e) {
+               e.printStackTrace();
+           }
+       }
+   }
 
     /**
      * 在控制台显示消息并记录警告日志。
