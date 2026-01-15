@@ -304,40 +304,47 @@ public class OneClickUpgrade implements Runnable {
         }
     }
     
-    /**
-     * [新增] 封装 BCMU 控制报文发送逻辑
-     * @param state 0x01: 停止发送 (Stop), 0x02: 恢复发送 (Restore/Enable)
-     */
-    private void sendBcmuStateControl(byte state) {
-        // String actionType = (state == 0x01) ? "停止(Stop)" : "恢复(Restore)";
-        // Log.getInstance().info(String.format(">>> 发送 BCMU %s 报文 (3次, 间隔500ms) <<<", actionType));
+   /**
+    * [修改] 发送 0x750 服务控制报文
+    * 为了与后端 C++ 逻辑 (CanTpSocket) 统一：
+    * - ID: 0x750
+    * - Data[0]: 0x55 (停止服务), 0xAA (启动服务)
+    * * @param state 0x01: 停止 (Stop), 其他: 启动/恢复 (Start)
+    */
+   private void sendBcmuStateControl(byte state) {
+       byte commandByte;
+       String actionType;
 
-        // // 1. 构造数据
-        // byte[] data = new byte[8];
-        // data[0] = (byte) 0xC3;
-        // data[1] = (byte) 0x00;
-        // data[2] = (byte) 0xFF; // Group Low
-        // data[3] = (byte) 0x00; // Group High
-        // data[4] = (byte) 0x20; // Switch Low (32)
-        // data[5] = (byte) 0x00; // Switch High
-        // data[6] = state;       // State: 0x01=Stop, 0x02=Restore
-        // data[7] = (byte) 0x00; // State High
+       if (state == 0x01) {
+           commandByte = (byte) 0x55; // 对应 C++ 的 Stop 指令
+           actionType = "停止服务(Stop-0x55)";
+       } else {
+           commandByte = (byte) 0xAA; // 对应 C++ 的 Start 指令
+           actionType = "启动服务(Start-0xAA)";
+       }
 
-        // // 2. 计算 CAN ID
-        // // (((u32)2 & 0x0f) << 25) | ... -> 0x046EFF5F
-        // int canId = (2 << 25) | (0x6E << 16) | 0xFF5F;
-        
-        // // 加上 EFF (Extended Frame Format) 标志位 (Bit 31)
-        // // 注意：根据 JNA/SocketCAN 的实现，可能需要 bit 31 为 1 表示扩展帧
-        // // 如果您的 CanTaskThread.CanSendMessage 内部处理了 EFF 标志，请确认
-        // canId |= 0x80000000;
+       Log.getInstance().info(String.format(">>> 发送 0x750 控制报文 %s (3次, 间隔500ms) <<<", actionType));
 
-        // // 3. 循环发送 3 次
-        // for (int i = 0; i < 3; i++) {
-        //     CanTaskThread.CanSendMessage(canId, (byte) 8, data);
-        //     try { Thread.sleep(500); } catch (Exception e) {}
-        // }
-    }
+       // 2. 构造数据
+       // C++ 代码只检查 data[0]，其余字节可以是 0
+       byte[] data = new byte[8];
+       data[0] = commandByte; 
+       // data[1] ~ data[7] 默认为 0，无需填充额外协议头
+
+       // 3. 设置 CAN ID
+       // ID 为 0x750 (标准帧 11-bit)
+       int canId = 0x750;
+
+       // 4. 循环发送 2 次 (确保 UDP/CAN 网关不丢包)
+       for (int i = 0; i < 2; i++) {
+           CanTaskThread.CanSendMessage(canId, (byte) 8, data);
+           try { 
+               Thread.sleep(500); 
+           } catch (Exception e) {
+               e.printStackTrace();
+           }
+       }
+   }
 
     /**
      * 在控制台显示消息并记录警告日志。
