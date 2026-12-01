@@ -37,7 +37,7 @@ public class Canloader {
     public static void main(String[] args) {
         try {
             // 初始化日志系统
-            Log.init("/ssd/ota/OTA_File");
+            Log.init(CanLoaderConfig.storageBaseDir());
             Log.getInstance().info("Log system started");
             
             String mode = "can"; // 默认can升级
@@ -159,7 +159,7 @@ public class Canloader {
      * 启动管道监听器:使用 PipeManager 监听命名管道并解析设备信息
      */
     private static void startPipeMonitor(BlockingQueue<TcpDevInfo> deviceQueue) {
-        String pipePath = "/ssd/ota/OTA_Process/ota_pipe";
+        String pipePath = CanLoaderConfig.pipePath().toString();
 
         try {
             PipeManager pipeManager = new PipeManager(pipePath, deviceQueue, processedDevices);

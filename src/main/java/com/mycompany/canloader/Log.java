@@ -34,7 +34,7 @@ public class Log {
 
     private Log(String baseDir) throws IOException {
         Path basePath = Paths.get(baseDir);
-        Path logDir = basePath.resolve("../OTA_File").normalize();
+        Path logDir = basePath;
         Files.createDirectories(logDir);  // 确保目录存在
         this.logFilePath = logDir.resolve("canloader.log");
 

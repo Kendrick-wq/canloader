@@ -85,7 +85,7 @@ public class ConsoleCanLoader {
      * 如果文件不存在或格式错误，记录错误并更新状态。
      */
     public void openCanLoaderFile() {
-        String path = "/ssd/ota/OTA_File/otafile/S3G_BCMU_Release.hex"; // 烧录文件路径
+        String path = CanLoaderConfig.firmwareFile(); // 烧录文件路径
         File file = new File(path); // 创建文件对象
 
         if (!file.exists()) { // 检查文件是否存在
