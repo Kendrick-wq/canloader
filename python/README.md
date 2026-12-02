@@ -38,11 +38,11 @@ Parse a firmware file without accessing the PLC:
 
 The implementation follows the PLC transaction contract:
 
-1. Wait for `CanTxReady`.
-2. Write all `CanTxFrame` fields.
-3. Submit the next sequence through `CanTxSubmitSequence`.
-4. Keep the frame unchanged until `CanTxResultSequence` confirms it.
-5. Never replay an uncertain frame automatically.
+Control frames use the single-frame handshake. Section data uses the PLC's
+batch interface. The loader stages up to 208 frames in `CanBatchPayload` and
+`CanBatchCount`, commits with `CanBatchSubmitSequence`, and checks the completed
+sequence and module handoff count. An uncertain batch blocks further sending
+in that invocation. See the [PLC interface](../plc-can-rx/README.md).
 
 Received frames are read from the task-consistent `CanRxHistory` snapshot.
 The loader follows `CanRxCount` and `CanRxLastIndex` and validates every

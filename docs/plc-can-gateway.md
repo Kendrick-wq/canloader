@@ -13,9 +13,9 @@ The supported PLCnext deployment is the standalone Python loader under
 ```
 
 The Python transport follows `CanRxHistory`, `CanRxCount` and
-`CanRxLastIndex` for receive, and serializes transmit through
-`CanTxFrame`, `CanTxSubmitSequence`, `CanTxAcceptedSequence` and
-`CanTxResultSequence`. See [../python/README.md](../python/README.md).
+`CanRxLastIndex` for receive. Control frames use the single-frame handshake.
+Firmware section data uses the PLC-owned batch interface. See
+[the PLC interface](../plc-can-rx/README.md).
 
 ## Runtime configuration
 
@@ -38,6 +38,10 @@ The PLC task must expose:
   `CanRxBusOff`;
 - transmit handshake through `CanTxFrame`, `CanTxSubmitSequence`,
   `CanTxReady`, `CanTxAcceptedSequence`, `CanTxResultSequence`,
-  `CanTxResult` and `CanTxFault`.
+  `CanTxResult` and `CanTxFault`;
+- batch input and result through `CanBatchPayload`, `CanBatchCount`,
+  `CanBatchSubmitSequence`, `CanBatchReady`, `CanBatchBusy`,
+  `CanBatchAcceptedSequence`, `CanBatchResultSequence`, `CanBatchResult`
+  and `CanBatchHandoffCount`.
 
 The PLC implementation is included in `plc-can-rx/CanReceive.st`.

@@ -24,6 +24,26 @@
 
 `CanTxModulePending` 提供模块发送缓冲排队信息。模块报告待发送达到 60 帧时，PLC 暂缓接收下一条发送任务，脚本应继续等待当前请求结果。
 
+## 批量发送接口
+
+同一时刻由一个本机进程负责发送。新批量接口和单帧接口共用模块，在一批完成后可切回单帧发送。批量发送期间不要直接写库内部的 `CanData.arrMessagesSend`。
+
+1. 等待 `CanBatchReady`，读取 `CanBatchResultSequence`。新请求序号是结果序号加一，从 1 开始，达到 UDINT 最大值后回到 1。
+2. 将 1 至 208 帧按下表打包，通过 GDS `IDataAccessService.Write` 写入 `CanBatchPayload`（`ARRAY[0..831] OF DWORD`），再写入 `CanBatchCount`（`INT`）。每帧占四个连续 DWORD，第一帧从索引 0 开始。只使用前 `4 × CanBatchCount` 个 DWORD。
+3. 在确认以上写入成功后，单独写 `CanBatchSubmitSequence`（`UDINT`）来提交。保持输入直至 `CanBatchAcceptedSequence` 等于提交序号。其它发送请求应等这批结束后再提交。
+4. `CanBatchBusy` 表示正在处理，`CanBatchHandoffCount` 给出已交给模块的帧数。读到 `CanBatchResultSequence` 匹配时，再检查同一 PLC 周期的 `CanBatchResult` 和 `CanBatchHandoffCount`。
+
+| 每帧的字偏移 | 内容 |
+| --- | --- |
+| 0 | bit 0–28 为 CAN ID，bit 29 为扩展帧，bit 30 为远程帧，bit 31 保留为 0。 |
+| 1 | DLC，值 0–8。 |
+| 2 | 数据字节 0–3，字节 0 占最低 8 位。 |
+| 3 | 数据字节 4–7，字节 4 占最低 8 位。 |
+
+PLC 在发送前校验整批，按顺序分组交给模块。返回码沿用单帧定义。结果 1 表示所有帧已交给模块，结果 2 或 3 表示整批拒绝，结果 4 表示仅能确认已交接的前缀，剩余帧的交付结果不确定。发生结果 4 时停止发送，检查对端状态后再决定是否重新初始化和重试。
+
+批量输入为 PLC 顶层的标量数组。Python `canloader` 使用批量接口发送段数据，控制帧仍走单帧接口。用 `--check` 确认批量接口就绪，再在隔离总线上验证帧顺序、整段吞吐和故障反馈。
+
 ## 在线验证
 
 在允许 PLC 暂停的维护窗口内，通过 PLCnext Engineer 将工程写入并启动。使用现有的工程在线诊断，或在已有安全配置下通过 PLCnext OPC UA 读取 `main12` 的诊断变量。

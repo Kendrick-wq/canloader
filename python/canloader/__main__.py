@@ -111,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
     if deps and deps not in sys.path:
         sys.path.insert(0, deps)
     try:
-        from .plc_gds import PlcCanStatus, PlcGdsCan
+        from .plc_gds import PlcGdsCan
     except ImportError as exc:
         log.error(str(exc))
         return 2
@@ -123,17 +123,22 @@ def main(argv: list[str] | None = None) -> int:
         timeout=args.timeout,
     )
     try:
+        backend.start()
+        batch = backend.read_batch_status()
         if args.check:
-            backend.start()
-            status: PlcCanStatus = backend.status
+            status = backend.status
             log.info(
                 "PLC CAN check: "
                 f"rx_ready={status.rx_ready}, diag=0x{status.rx_diag:04X}, "
                 f"add_diag=0x{status.rx_add_diag:04X}, "
                 f"tx_ready={status.tx_ready}, tx_fault={status.tx_fault}, "
-                f"bus_off={status.rx_bus_off}, overrun={status.rx_overrun}"
+                f"bus_off={status.rx_bus_off}, overrun={status.rx_overrun}, "
+                f"batch_ready={batch.ready}, batch_busy={batch.busy}"
             )
-            return 0
+            return 0 if batch.ready and not batch.tx_fault else 1
+
+        if not batch.ready or batch.tx_fault:
+            raise LoaderError("PLC CAN batch interface is not ready")
 
         loader = CanLoader(
             backend=backend,

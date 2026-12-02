@@ -32,6 +32,27 @@ VAR
     CanTxResult : USINT { Opc };
     CanTxFault : BOOL { Opc };
     CanTxModulePending : USINT { Opc };
+    CanBatchFrames : CAN_BATCH_FRAMES;
+    CanBatchRequest : CAN_BATCH_WORDS;
+    CanBatchExpected : UDINT;
+    CanBatchLength : INT;
+    CanBatchIndex : INT;
+    CanBatchOffset : INT;
+    CanBatchWord : DWORD;
+    CanBatchValid : BOOL;
+    CanBatchSlotsFree : BOOL;
+    CanBatchWaveSize : INT;
+    CanBatchWaveDone : INT;
+    CanBatchCounter : UDINT;
+    CanBatchDelta : UDINT;
+    CanBatchProgress : BOOL;
+    CanBatchTimer : TON;
+    CanBatchReady : BOOL { Opc };
+    CanBatchBusy : BOOL { Opc };
+    CanBatchAcceptedSequence : UDINT { Opc };
+    CanBatchResultSequence : UDINT { Opc };
+    CanBatchResult : USINT { Opc };
+    CanBatchHandoffCount : INT { Opc };
 END_VAR
 
 VAR_GLOBAL
@@ -39,4 +60,7 @@ VAR_GLOBAL
     CanOutputPD : CAN_ARR_B_0_63 { OutputPort } {Id('db40b636-e17f-4ff7-9219-d332e30f91ea')};
     CanTxFrame : CAN_UDT_MESSAGE { InputPort };
     CanTxSubmitSequence : UDINT { InputPort };
+    CanBatchPayload : CAN_BATCH_WORDS { InputPort };
+    CanBatchCount : INT { InputPort };
+    CanBatchSubmitSequence : UDINT { InputPort };
 END_VAR

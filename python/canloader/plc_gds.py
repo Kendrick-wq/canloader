@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from contextlib import contextmanager, suppress
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from queue import Empty, Queue
 from threading import Event, Lock, Thread, current_thread
@@ -32,10 +31,8 @@ except ImportError as exc:  # pragma: no cover - reported when a real PLC is use
 
 LAST_SEQUENCE = 0xFFFFFFFF
 HISTORY_SIZE = 200
-DIRECT_SEND_SLOTS = tuple(range(1, 200))
-PRELOAD_WRITE_LIMIT = 16
-PRELOAD_WORKERS = 8
-ACTIVATION_BATCH_SIZE = 199
+BATCH_CAPACITY = 208
+BATCH_WORDS = BATCH_CAPACITY * 4
 RX_VARIABLES = (
     "CanRxReady",
     "CanRxCount",
@@ -71,8 +68,19 @@ class PlcCanStatus:
     tx_module_pending: int
 
 
+@dataclass(frozen=True, slots=True)
+class PlcBatchStatus:
+    result_sequence: int
+    ready: bool
+    busy: bool
+    accepted_sequence: int
+    result: int
+    handoff_count: int
+    tx_fault: bool
+
+
 class PlcGdsCan:
-    """Receives PLC CAN history and submits single CAN frames through GDS."""
+    """Receives PLC CAN history and submits single frames or batches through GDS."""
 
     _TX_STATUS_VARIABLES = (
         "CanRxReady",
@@ -87,6 +95,15 @@ class PlcGdsCan:
         "CanTxResultSequence",
         "CanTxResult",
         "CanTxModulePending",
+    )
+    _BATCH_STATUS_VARIABLES = (
+        "CanBatchResultSequence",
+        "CanBatchReady",
+        "CanBatchBusy",
+        "CanBatchAcceptedSequence",
+        "CanBatchResult",
+        "CanBatchHandoffCount",
+        "CanTxFault",
     )
 
     def __init__(
@@ -106,6 +123,7 @@ class PlcGdsCan:
         self._channel = None
         self._data_stub = None
         self._send_lock = Lock()
+        self._unconfirmed_batch: int | None = None
         self._frame_lock = Lock()
         self._frames: Queue[CanFrame] = Queue(maxsize=2048)
         self._stopped = Event()
@@ -195,6 +213,7 @@ class PlcGdsCan:
 
     def send(self, frame: CanFrame, timeout: float | None = None) -> None:
         with self._send_lock:
+            self._ensure_no_unconfirmed_batch()
             deadline = time.monotonic() + (timeout if timeout is not None else self.timeout)
             status = self._wait_for_tx_ready(deadline)
             expected_sequence = (status.tx_result_sequence % LAST_SEQUENCE) + 1
@@ -250,80 +269,109 @@ class PlcGdsCan:
             )
 
     def send_batch(self, frames: list[CanFrame], timeout: float | None = None) -> None:
-        """Preload free PLC slots, then activate one frame at a time."""
+        """Stage packed frames and commit each PLC-owned batch exactly once."""
         if not frames:
             return
         with self._send_lock:
-            deadline = time.monotonic() + (
-                max(self.timeout, len(frames) * 0.02 + 1.0)
-                if timeout is None
-                else timeout
-            )
-            pending = list(frames)
-            while pending:
-                free_slots = self._free_direct_send_slots(deadline)
-                count = min(len(pending), len(free_slots))
-                if count == 0:
-                    time.sleep(self.poll_interval)
-                    continue
-                slots = free_slots[:count]
-                chunk = pending[:count]
-                preload_ranges = [
-                    (offset, min(offset + PRELOAD_WRITE_LIMIT, count))
-                    for offset in range(0, count, PRELOAD_WRITE_LIMIT)
-                ]
-                with ThreadPoolExecutor(
-                    max_workers=min(PRELOAD_WORKERS, len(preload_ranges)),
-                    thread_name_prefix="plc-can-preload",
-                ) as executor:
-                    futures = [
-                        executor.submit(
-                            self._preload_direct_slots,
-                            slots[start:end],
-                            chunk[start:end],
-                            deadline,
-                        )
-                        for start, end in preload_ranges
-                    ]
-                    for future in futures:
-                        future.result()
-                for offset in range(0, len(slots), ACTIVATION_BATCH_SIZE):
-                    active_slots = slots[offset : offset + ACTIVATION_BATCH_SIZE]
-                    activation_items = [
-                        self._write_item(
-                            self.prefix
-                            + f"CanData.arrMessagesSend[{slot}].xUsed",
-                            arp_types.CT_Boolean,
-                            BoolValue=True,
-                        )
-                        for slot in active_slots
-                    ]
-                    result = self._data_stub.Write(
-                        data_access.IDataAccessServiceWriteRequest(
-                            data=activation_items
-                        ),
-                        timeout=max(0.1, deadline - time.monotonic()),
-                    )._ReturnValue
-                    self._check_write_result(result, "activate CAN send batch")
-                    self._wait_direct_slots_clear(active_slots, deadline)
-                    self.sent_frames += len(active_slots)
-                pending = pending[count:]
+            self._ensure_no_unconfirmed_batch()
+            deadline = time.monotonic() + (self.timeout if timeout is None else timeout)
+            for offset in range(0, len(frames), BATCH_CAPACITY):
+                self._submit_batch(frames[offset : offset + BATCH_CAPACITY], deadline)
 
-    def _preload_direct_slots(
-        self,
-        slots: list[int],
-        frames: list[CanFrame],
-        deadline: float,
-    ) -> None:
-        items = []
-        for slot, frame in zip(slots, frames):
-            items.extend(self._direct_queue_items(slot, frame, activate=False))
-        self._check_write_result(
-            self._data_stub.Write(
-                data_access.IDataAccessServiceWriteRequest(data=items),
-                timeout=max(0.1, deadline - time.monotonic()),
-            )._ReturnValue,
-            "preload CAN send batch",
+    def _submit_batch(self, frames: list[CanFrame], deadline: float) -> None:
+        while time.monotonic() < deadline:
+            status = self.read_batch_status(min(self.timeout, deadline - time.monotonic()))
+            if status.tx_fault:
+                raise PlcSendError("PLC CAN transmit fault is latched")
+            if status.ready and not status.busy and status.accepted_sequence == status.result_sequence:
+                break
+            time.sleep(0.01)
+        else:
+            raise PlcSendError("timed out waiting for PLC CAN batch readiness")
+
+        sequence = (status.result_sequence % LAST_SEQUENCE) + 1
+        staging = [
+            self._write_item(
+                self.prefix + "CanBatchPayload",
+                arp_types.CT_Array,
+                ArrayValue=self._pack_batch(frames),
+            ),
+            self._write_item(self.prefix + "CanBatchCount", arp_types.CT_Int16, Int16Value=len(frames)),
+        ]
+        self._write_batch_items(staging, deadline, "stage PLC CAN batch")
+        commit = self._write_item(
+            self.prefix + "CanBatchSubmitSequence", arp_types.CT_Uint32, Uint32Value=sequence
+        )
+        self._unconfirmed_batch = sequence
+        try:
+            self._write_batch_items([commit], deadline, "commit PLC CAN batch")
+            while time.monotonic() < deadline:
+                status = self.read_batch_status(min(self.timeout, deadline - time.monotonic()))
+                if status.result_sequence == sequence:
+                    self._unconfirmed_batch = None
+                    if status.result != 1 or status.handoff_count != len(frames):
+                        raise PlcSendError(
+                            f"PLC CAN batch {sequence} result={status.result}, "
+                            f"module handoff={status.handoff_count}/{len(frames)}"
+                        )
+                    self.sent_frames += status.handoff_count
+                    return
+                time.sleep(0.01)
+        except (grpc.RpcError, PlcGdsError) as exc:
+            if self._unconfirmed_batch is None:
+                raise
+            raise PlcSendError(
+                f"PLC CAN batch {sequence} result is uncertain; check the PLC sequence before replay: {exc}"
+            ) from exc
+        self._ensure_no_unconfirmed_batch()
+
+    def _ensure_no_unconfirmed_batch(self) -> None:
+        if self._unconfirmed_batch is not None:
+            raise PlcSendError(
+                f"PLC CAN batch {self._unconfirmed_batch} result is uncertain; "
+                "check the PLC sequence before sending again"
+            )
+
+    def _write_batch_items(self, items: list, deadline: float, action: str) -> None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise PlcGdsError(f"{action}: deadline expired")
+        results = self._data_stub.Write(
+            data_access.IDataAccessServiceWriteRequest(data=items),
+            timeout=min(self.timeout, remaining),
+        )._ReturnValue
+        if len(results) != len(items):
+            raise PlcGdsError(f"{action}: incomplete response")
+        self._check_write_result(results, action)
+
+    @staticmethod
+    def _pack_batch(frames: list[CanFrame]):
+        words = []
+        for frame in frames:
+            flags = (int(frame.extended) << 29) | (int(frame.remote) << 30)
+            payload = frame.data.ljust(8, b"\x00")
+            words.extend((
+                frame.can_id | flags,
+                frame.dlc,
+                int.from_bytes(payload[:4], "little"),
+                int.from_bytes(payload[4:], "little"),
+            ))
+        words.extend([0] * (BATCH_WORDS - len(words)))
+        return arp_types.TypeArray(ArrayElements=[
+            arp_types.ObjectType(TypeCode=arp_types.CT_Uint32, Uint32Value=word)
+            for word in words
+        ])
+
+    def read_batch_status(self, timeout: float | None = None) -> PlcBatchStatus:
+        values = self._read_variables(self._BATCH_STATUS_VARIABLES, timeout)
+        return PlcBatchStatus(
+            result_sequence=int(values[0].Uint32Value),
+            ready=bool(values[1].BoolValue),
+            busy=bool(values[2].BoolValue),
+            accepted_sequence=int(values[3].Uint32Value),
+            result=int(values[4].Uint8Value),
+            handoff_count=int(values[5].Int16Value),
+            tx_fault=bool(values[6].BoolValue),
         )
 
     def _wait_for_tx_ready(self, deadline: float) -> PlcCanStatus:
@@ -372,98 +420,6 @@ class PlcGdsCan:
             )
         return items
 
-    def _direct_queue_items(self, slot: int, frame: CanFrame, activate: bool) -> list:
-        base = self.prefix + f"CanData.arrMessagesSend[{slot}]."
-        items = [
-            self._write_item(
-                base + "diID", arp_types.CT_Int32, Int32Value=frame.can_id
-            ),
-            self._write_item(base + "iDLC", arp_types.CT_Int16, Int16Value=frame.dlc),
-            self._write_item(base + "udiSequence", arp_types.CT_Uint32, Uint32Value=0),
-            self._write_item(
-                base + "xFrameFormat",
-                arp_types.CT_Boolean,
-                BoolValue=frame.extended,
-            ),
-            self._write_item(
-                base + "xFrameType",
-                arp_types.CT_Boolean,
-                BoolValue=frame.remote,
-            ),
-        ]
-        payload = frame.data + bytes(8 - frame.dlc)
-        for index, value in enumerate(payload, 1):
-            items.append(
-                self._write_item(
-                    base + f"arrData[{index}]",
-                    arp_types.CT_Uint8,
-                    Uint8Value=value,
-                )
-            )
-        items.append(
-            self._write_item(
-                base + "xUsed",
-                arp_types.CT_Boolean,
-                BoolValue=activate,
-            )
-        )
-        return items
-
-    def _free_direct_send_slots(self, deadline: float) -> list[int]:
-        names = [
-            self.prefix + f"CanData.arrMessagesSend[{slot}].xUsed"
-            for slot in DIRECT_SEND_SLOTS
-        ]
-        reply = self._data_stub.Read(
-            data_access.IDataAccessServiceReadRequest(portNames=names),
-            timeout=max(0.1, deadline - time.monotonic()),
-        )
-        if len(reply._ReturnValue) != len(names):
-            raise PlcGdsError("PLC returned an incomplete direct send queue")
-        free = []
-        for slot, item in zip(DIRECT_SEND_SLOTS, reply._ReturnValue):
-            if item.Error != data_errors.DAE_None:
-                raise PlcGdsError(
-                    f"read CAN send slot {slot} failed: "
-                    f"{data_errors.DataAccessError.Name(item.Error)}"
-                )
-            if not item.Value.BoolValue:
-                free.append(slot)
-        return free
-
-    def _wait_direct_slots_clear(self, slots: list[int], deadline: float) -> None:
-        names = [
-            *[
-                self.prefix + f"CanData.arrMessagesSend[{slot}].xUsed"
-                for slot in slots
-            ],
-            self.prefix + "CanRxReady",
-            self.prefix + "CanRxBusOff",
-            self.prefix + "CanTxFault",
-        ]
-        while time.monotonic() < deadline:
-            reply = self._data_stub.Read(
-                data_access.IDataAccessServiceReadRequest(portNames=names),
-                timeout=max(0.1, deadline - time.monotonic()),
-            )
-            items = list(reply._ReturnValue)
-            if len(items) != len(names):
-                raise PlcGdsError("PLC returned an incomplete send queue status")
-            for name, item in zip(names, items):
-                if item.Error != data_errors.DAE_None:
-                    raise PlcGdsError(
-                        f"read {name} failed: "
-                        f"{data_errors.DataAccessError.Name(item.Error)}"
-                    )
-            if items[-3].Value.BoolValue is False:
-                raise PlcSendError("PLC CAN interface is not ready")
-            if items[-2].Value.BoolValue or items[-1].Value.BoolValue:
-                raise PlcSendError("PLC CAN bus fault is latched")
-            if all(not item.Value.BoolValue for item in items[: len(slots)]):
-                return
-            time.sleep(self.poll_interval)
-        raise PlcSendError("timed out waiting for batched CAN frames to leave PLC")
-
     @staticmethod
     def _write_item(port_name: str, type_code: int, **value):
         return write_items.WriteItem(
@@ -481,15 +437,15 @@ class PlcGdsCan:
         if failures:
             raise PlcGdsError(f"{action} failed: {', '.join(failures)}")
 
-    def _read_tx_status(self) -> PlcCanStatus:
-        names = [self.prefix + name for name in self._TX_STATUS_VARIABLES]
+    def _read_variables(self, variables: tuple[str, ...], timeout: float | None = None) -> list:
+        names = [self.prefix + name for name in variables]
         reply = self._data_stub.Read(
             data_access.IDataAccessServiceReadRequest(portNames=names),
-            timeout=self.timeout,
+            timeout=self.timeout if timeout is None else max(0.001, timeout),
         )
-        items = list(reply._ReturnValue)
+        items = reply._ReturnValue
         if len(items) != len(names):
-            raise PlcGdsError("PLC returned an incomplete TX status")
+            raise PlcGdsError("PLC returned incomplete CAN status")
         values = []
         for name, item in zip(names, items):
             if item.Error != data_errors.DAE_None:
@@ -498,6 +454,10 @@ class PlcGdsCan:
                     f"{data_errors.DataAccessError.Name(item.Error)}"
                 )
             values.append(item.Value)
+        return values
+
+    def _read_tx_status(self) -> PlcCanStatus:
+        values = self._read_variables(self._TX_STATUS_VARIABLES)
         return PlcCanStatus(
             rx_ready=bool(values[0].BoolValue),
             rx_diag=int(values[1].Uint16Value),
