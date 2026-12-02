@@ -1,0 +1,42 @@
+VAR
+    CanComm : AXL_CAN_COMM_4;
+    CanInputCopy : CAN_ARR_B_0_63;
+    CanData : CAN_UDT_DATA;
+    CanRxFrame : CAN_UDT_MESSAGE;
+    CanSlot : INT;
+    CanByte : INT;
+    CanRxNext : INT;
+    CanRxReady : BOOL { Opc };
+    CanRxDiag : WORD { Opc };
+    CanRxAddDiag : WORD { Opc };
+    CanRxBusOff : BOOL { Opc };
+    CanRxOverrun : BOOL { Opc };
+    CanRxOverrunEvents : UDINT { Opc };
+    CanRxModulePending : USINT { Opc };
+    CanRxModuleHighWater : USINT { Opc };
+    CanRxInvalid : BOOL { Opc };
+    CanRxTxCount : UDINT { Opc };
+    CanRxCount : UDINT { Opc };
+    CanRxLastIndex : INT { Opc };
+    CanRxLast : CAN_UDT_MESSAGE { Opc };
+    CanRxHistory : CAN_ARR_MESSAGES_0_199 { Opc };
+    CanRxOverrunNow : BOOL;
+    CanRxOverrunPrevious : BOOL;
+    CanTxRequest : CAN_UDT_MESSAGE;
+    CanTxExpectedSequence : UDINT;
+    CanTxCounterBefore : UDINT;
+    CanTxTimer : TON;
+    CanTxReady : BOOL { Opc };
+    CanTxAcceptedSequence : UDINT { Opc };
+    CanTxResultSequence : UDINT { Opc };
+    CanTxResult : USINT { Opc };
+    CanTxFault : BOOL { Opc };
+    CanTxModulePending : USINT { Opc };
+END_VAR
+
+VAR_GLOBAL
+    CanInputPD : CAN_ARR_B_0_63 { InputPort } {Id('31a70823-095b-43d5-ab8b-36ac71281ee6')};
+    CanOutputPD : CAN_ARR_B_0_63 { OutputPort } {Id('db40b636-e17f-4ff7-9219-d332e30f91ea')};
+    CanTxFrame : CAN_UDT_MESSAGE { InputPort };
+    CanTxSubmitSequence : UDINT { InputPort };
+END_VAR
