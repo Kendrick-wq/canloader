@@ -8,7 +8,9 @@ from canloader.protocol import (
     enter_load,
     parse_device_status,
     search_device,
+    section_crc,
     section_data,
+    section_start,
 )
 
 
@@ -27,11 +29,22 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(0x01, frame.data[4])
 
     def test_section_data_encodes_length_and_offset(self):
-        frame = section_data(0, 0xFF, bytes(range(10)), 6, 4)
-        self.assertEqual(6, frame.data[0])
-        self.assertEqual(0x50, frame.data[1])
-        self.assertEqual(bytes((6, 7, 8, 9)), frame.data[2:6])
-        self.assertEqual(6, frame.dlc)
+        section = bytes(range(256)) + bytes(range(8))
+        full = section_data(0, 0xFF, section, 255, 5)
+        self.assertEqual(0x09E200FF, full.can_id)
+        self.assertEqual(bytes.fromhex("FF 50 FF 00 01 02 03 00"), full.data)
+        tail = section_data(0, 0xFF, section, 260, 4)
+        self.assertEqual(bytes.fromhex("04 41 04 05 06 07 00 00"), tail.data)
+        self.assertEqual(8, tail.dlc)
+
+    def test_section_crc_is_little_endian_in_header_and_trailer(self):
+        header = section_start(0, 0x50, 0x08008800, 1024, 0x4C20)
+        self.assertEqual(0x09E10050, header.can_id)
+        self.assertEqual(bytes.fromhex("00 88 00 08 00 04 20 4C"), header.data)
+        trailer = section_crc(0, 0x50, False, 0x4C20)
+        self.assertEqual(0x09E40050, trailer.can_id)
+        self.assertEqual(bytes.fromhex("01 20 4C 00 00 00 00 00"), trailer.data)
+        self.assertEqual(0xFF, section_crc(0, 0x50, True, 0x4C20).data[0])
 
     def test_device_status_uses_java_byte_order_for_versions(self):
         frame = CanFrame(

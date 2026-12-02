@@ -109,14 +109,9 @@ def section_data(
 
     data = bytearray(8)
     data[0] = index & 0xFF
-    # BMS protocol keeps the nominal five-byte frame length in the high nibble.
-    # The low nibble carries bits 8..11 of the section offset.
-    data[1] = 0x50 | ((index >> 8) & 0x0F)
+    data[1] = (length << 4) | ((index >> 8) & 0x0F)
     data[2 : 2 + length] = section[index : index + length]
-    return CanFrame.data_frame(
-        _extended_loader_id(net, ecu, MESSAGE_SECTION_DATA),
-        data[: 2 + length],
-    )
+    return CanFrame.data_frame(_extended_loader_id(net, ecu, MESSAGE_SECTION_DATA), data)
 
 
 def section_crc(net: int, ecu: int, is_last: bool, crc: int) -> CanFrame:

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import tempfile
 import unittest
 
-from canloader.firmware import FirmwareImage, FirmwareSection, modbus_crc
+from canloader.firmware import FirmwareImage, FirmwareSection, section_crc16
 from canloader.loader import CanLoader, LoaderTiming
 from canloader.log import LoaderLog
 from canloader.models import CanFrame
@@ -107,7 +107,7 @@ class LoaderTests(unittest.TestCase):
         data = bytes(range(12))
         firmware = FirmwareImage(
             Path("firmware.hex"),
-            (FirmwareSection(0x1000, data, modbus_crc(data)),),
+            (FirmwareSection(0x1000, data, section_crc16(data)),),
         )
         backend = ScenarioBackend()
         loader = CanLoader(
@@ -153,7 +153,7 @@ class LoaderTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         firmware = FirmwareImage(
-            Path("firmware.hex"), (FirmwareSection(0, b"\x01", modbus_crc(b"\x01")),)
+            Path("firmware.hex"), (FirmwareSection(0, b"\x01", section_crc16(b"\x01")),)
         )
         backend = ScenarioBackend()
         backend.set_state(RUN_LOAD, STATE_LOAD_TRANSMITTING)

@@ -2,7 +2,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from canloader.firmware import SECTION_CAPACITY, modbus_crc, parse_firmware
+from canloader.firmware import SECTION_CAPACITY, parse_firmware, section_crc16
 
 
 class FirmwareTests(unittest.TestCase):
@@ -13,8 +13,8 @@ class FirmwareTests(unittest.TestCase):
         path.write_text("\n".join((*lines, ":00000001FF", "")) + "\n", encoding="ascii")
         return path
 
-    def test_modbus_crc_matches_standard_vector(self):
-        self.assertEqual(0x4B37, modbus_crc(b"123456789"))
+    def test_section_crc_matches_java_vector(self):
+        self.assertEqual(0x4133, section_crc16(b"123456789"))
 
     def test_merges_contiguous_intel_hex_records(self):
         image = parse_firmware(
@@ -28,7 +28,7 @@ class FirmwareTests(unittest.TestCase):
         section = image.sections[0]
         self.assertEqual(0, section.start_address)
         self.assertEqual(b"\x01\x02\x03\x04\x05", section.data)
-        self.assertEqual(modbus_crc(section.data), section.crc)
+        self.assertEqual(0x07E1, section.crc)
 
     def test_rejects_bad_intel_hex_checksum(self):
         with self.assertRaisesRegex(ValueError, "checksum"):

@@ -26,15 +26,15 @@ class FirmwareImage:
         return len(self.sections)
 
 
-def modbus_crc(data: bytes) -> int:
+def section_crc16(data: bytes) -> int:
+    """Match the Java loader's CalcDataCrc bit order."""
     crc = 0xFFFF
     for value in data:
         crc ^= value
         for _ in range(8):
             if crc & 1:
-                crc = (crc >> 1) ^ 0xA001
-            else:
-                crc >>= 1
+                crc ^= 0xA001
+            crc >>= 1
     return crc & 0xFFFF
 
 
@@ -162,6 +162,6 @@ def _build_sections(records: list[tuple[int, bytes]]) -> list[FirmwareSection]:
             offset += len(chunk)
 
     return [
-        FirmwareSection(address, bytes(data), modbus_crc(data))
+        FirmwareSection(address, bytes(data), section_crc16(data))
         for address, data in merged
     ]
