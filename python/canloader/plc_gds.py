@@ -79,6 +79,12 @@ class PlcBatchStatus:
     tx_fault: bool
 
 
+@dataclass(frozen=True, slots=True)
+class StagedCanBatch:
+    count: int
+    write: grpc.Future
+
+
 class PlcGdsCan:
     """Receives PLC CAN history and submits single frames or batches through GDS."""
 
@@ -105,6 +111,14 @@ class PlcGdsCan:
         "CanBatchHandoffCount",
         "CanTxFault",
     )
+    _SINGLE_STATUS_VARIABLES = (
+        "CanTxResultSequence",
+        "CanTxReady",
+        "CanRxReady",
+        "CanTxFault",
+        "CanTxAcceptedSequence",
+        "CanTxResult",
+    )
 
     def __init__(
         self,
@@ -124,6 +138,7 @@ class PlcGdsCan:
         self._data_stub = None
         self._send_lock = Lock()
         self._unconfirmed_batch: int | None = None
+        self._staged_batch: StagedCanBatch | None = None
         self._frame_lock = Lock()
         self._frames: Queue[CanFrame] = Queue(maxsize=2048)
         self._stopped = Event()
@@ -215,8 +230,7 @@ class PlcGdsCan:
         with self._send_lock:
             self._ensure_no_unconfirmed_batch()
             deadline = time.monotonic() + (timeout if timeout is not None else self.timeout)
-            status = self._wait_for_tx_ready(deadline)
-            expected_sequence = (status.tx_result_sequence % LAST_SEQUENCE) + 1
+            expected_sequence = (self._wait_for_tx_ready(deadline) % LAST_SEQUENCE) + 1
 
             items = self._frame_write_items(frame)
             self._check_write_result(
@@ -241,14 +255,13 @@ class PlcGdsCan:
             )
 
             while time.monotonic() < deadline:
-                status = self._read_tx_status()
-                self._status = status
-                if status.tx_fault:
+                result_sequence, _, _, fault, _, result = self._read_single_status(deadline)
+                if fault:
                     raise PlcSendError(
                         "PLC CAN transmit fault is latched; restart the PLC application"
                     )
-                if status.tx_result_sequence == expected_sequence:
-                    if status.tx_result != 1:
+                if result_sequence == expected_sequence:
+                    if result != 1:
                         meanings = {
                             2: "invalid CAN ID or DLC",
                             3: "CAN interface not ready",
@@ -256,8 +269,7 @@ class PlcGdsCan:
                         }
                         raise PlcSendError(
                             f"PLC rejected CAN frame {frame.can_id:08X}: "
-                            f"result={status.tx_result} "
-                            f"({meanings.get(status.tx_result, 'unknown')})"
+                            f"result={result} ({meanings.get(result, 'unknown')})"
                         )
                     self.sent_frames += 1
                     return
@@ -270,15 +282,52 @@ class PlcGdsCan:
 
     def send_batch(self, frames: list[CanFrame], timeout: float | None = None) -> None:
         """Stage packed frames and commit each PLC-owned batch exactly once."""
-        if not frames:
-            return
+        deadline = time.monotonic() + (self.timeout if timeout is None else timeout)
+        for offset in range(0, len(frames), BATCH_CAPACITY):
+            batch = self.stage_batch(frames[offset : offset + BATCH_CAPACITY])
+            self.send_staged_batch(batch, timeout=deadline - time.monotonic())
+
+    def stage_batch(self, frames: list[CanFrame]) -> StagedCanBatch:
+        """Start uploading a batch, allowing a control frame to run in parallel."""
+        if not 1 <= len(frames) <= BATCH_CAPACITY:
+            raise ValueError(f"a PLC CAN batch must contain 1–{BATCH_CAPACITY} frames")
         with self._send_lock:
             self._ensure_no_unconfirmed_batch()
-            deadline = time.monotonic() + (self.timeout if timeout is None else timeout)
-            for offset in range(0, len(frames), BATCH_CAPACITY):
-                self._submit_batch(frames[offset : offset + BATCH_CAPACITY], deadline)
+            if self._staged_batch is not None and not self._staged_batch.write.done():
+                raise PlcSendError("a PLC CAN batch upload is already in flight")
+            items = [
+                self._write_item(
+                    self.prefix + "CanBatchPayload",
+                    arp_types.CT_Array,
+                    ArrayValue=self._pack_batch(frames),
+                ),
+                self._write_item(
+                    self.prefix + "CanBatchCount", arp_types.CT_Int16, Int16Value=len(frames)
+                ),
+            ]
+            write = self._data_stub.Write.future(
+                data_access.IDataAccessServiceWriteRequest(data=items), timeout=self.timeout
+            )
+            self._staged_batch = StagedCanBatch(len(frames), write)
+            return self._staged_batch
 
-    def _submit_batch(self, frames: list[CanFrame], deadline: float) -> None:
+    def send_staged_batch(self, batch: StagedCanBatch, timeout: float | None = None) -> None:
+        """Commit a successfully staged batch after the target acknowledges the header."""
+        deadline = time.monotonic() + (self.timeout if timeout is None else timeout)
+        with self._send_lock:
+            self._ensure_no_unconfirmed_batch()
+            if batch is not self._staged_batch:
+                raise PlcSendError("the staged PLC CAN batch has been replaced")
+            try:
+                results = batch.write.result(timeout=max(0, deadline - time.monotonic()))._ReturnValue
+            except (grpc.RpcError, grpc.FutureTimeoutError) as exc:
+                raise PlcSendError(f"could not stage PLC CAN batch: {exc}") from exc
+            if len(results) != 2:
+                raise PlcSendError("PLC returned an incomplete batch staging response")
+            self._check_write_result(results, "stage PLC CAN batch")
+            self._submit_batch(batch.count, deadline)
+
+    def _submit_batch(self, count: int, deadline: float) -> None:
         while time.monotonic() < deadline:
             status = self.read_batch_status(min(self.timeout, deadline - time.monotonic()))
             if status.tx_fault:
@@ -290,15 +339,6 @@ class PlcGdsCan:
             raise PlcSendError("timed out waiting for PLC CAN batch readiness")
 
         sequence = (status.result_sequence % LAST_SEQUENCE) + 1
-        staging = [
-            self._write_item(
-                self.prefix + "CanBatchPayload",
-                arp_types.CT_Array,
-                ArrayValue=self._pack_batch(frames),
-            ),
-            self._write_item(self.prefix + "CanBatchCount", arp_types.CT_Int16, Int16Value=len(frames)),
-        ]
-        self._write_batch_items(staging, deadline, "stage PLC CAN batch")
         commit = self._write_item(
             self.prefix + "CanBatchSubmitSequence", arp_types.CT_Uint32, Uint32Value=sequence
         )
@@ -309,10 +349,10 @@ class PlcGdsCan:
                 status = self.read_batch_status(min(self.timeout, deadline - time.monotonic()))
                 if status.result_sequence == sequence:
                     self._unconfirmed_batch = None
-                    if status.result != 1 or status.handoff_count != len(frames):
+                    if status.result != 1 or status.handoff_count != count:
                         raise PlcSendError(
                             f"PLC CAN batch {sequence} result={status.result}, "
-                            f"module handoff={status.handoff_count}/{len(frames)}"
+                            f"module handoff={status.handoff_count}/{count}"
                         )
                     self.sent_frames += status.handoff_count
                     return
@@ -324,6 +364,21 @@ class PlcGdsCan:
                 f"PLC CAN batch {sequence} result is uncertain; check the PLC sequence before replay: {exc}"
             ) from exc
         self._ensure_no_unconfirmed_batch()
+
+    def settle_interrupted_batch(self) -> None:
+        """Check a committed batch before sending recovery commands."""
+        with self._send_lock:
+            sequence = self._unconfirmed_batch
+            if sequence is None:
+                return
+            deadline = time.monotonic() + self.timeout
+            while time.monotonic() < deadline:
+                status = self.read_batch_status(deadline - time.monotonic())
+                if status.result_sequence == sequence and not status.busy:
+                    self._unconfirmed_batch = None
+                    return
+                time.sleep(0.01)
+            self._ensure_no_unconfirmed_batch()
 
     def _ensure_no_unconfirmed_batch(self) -> None:
         if self._unconfirmed_batch is not None:
@@ -374,20 +429,28 @@ class PlcGdsCan:
             tx_fault=bool(values[6].BoolValue),
         )
 
-    def _wait_for_tx_ready(self, deadline: float) -> PlcCanStatus:
+    def _read_single_status(self, deadline: float) -> tuple[int, bool, bool, bool, int, int]:
+        result_seq, ready, rx_ready, fault, accepted_seq, result = self._read_variables(
+            self._SINGLE_STATUS_VARIABLES, min(self.timeout, deadline - time.monotonic())
+        )
+        return (
+            result_seq.Uint32Value,
+            ready.BoolValue,
+            rx_ready.BoolValue,
+            fault.BoolValue,
+            accepted_seq.Uint32Value,
+            result.Uint8Value,
+        )
+
+    def _wait_for_tx_ready(self, deadline: float) -> int:
         while time.monotonic() < deadline:
-            status = self._read_tx_status()
-            self._status = status
-            if status.tx_fault:
+            result_seq, ready, rx_ready, fault, accepted_seq, _ = self._read_single_status(deadline)
+            if fault:
                 raise PlcSendError(
                     "PLC CAN transmit fault is latched; restart the PLC application"
                 )
-            if (
-                status.rx_ready
-                and status.tx_ready
-                and status.tx_accepted_sequence == status.tx_result_sequence
-            ):
-                return status
+            if rx_ready and ready and accepted_seq == result_seq:
+                return result_seq
             time.sleep(self.poll_interval)
         raise PlcSendError("timed out waiting for PLC CAN transmit readiness")
 
@@ -410,14 +473,14 @@ class PlcGdsCan:
             ),
         ]
         payload = frame.data + bytes(8 - frame.dlc)
-        for index, value in enumerate(payload, 1):
-            items.append(
-                self._write_item(
-                    base + f"arrData[{index}]",
-                    arp_types.CT_Uint8,
-                    Uint8Value=value,
-                )
-            )
+        items.append(self._write_item(
+            base + "arrData[1:8]",
+            arp_types.CT_Array,
+            ArrayValue=arp_types.TypeArray(ArrayElements=[
+                arp_types.ObjectType(TypeCode=arp_types.CT_Uint8, Uint8Value=value)
+                for value in payload
+            ]),
+        ))
         return items
 
     @staticmethod

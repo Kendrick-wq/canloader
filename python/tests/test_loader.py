@@ -101,6 +101,41 @@ class ScenarioBackend:
 
 
 class LoaderTests(unittest.TestCase):
+    def test_stages_section_before_header_and_commits_after_ready(self):
+        events = []
+
+        class BatchBackend(ScenarioBackend):
+            def stage_batch(self, frames):
+                events.append(("stage", len(frames)))
+                return frames
+
+            def send_staged_batch(self, frames, timeout=None):
+                events.append(("commit", self.run_state))
+                if len(frames) != 3:
+                    raise AssertionError("expected three frames")
+
+            def send(self, frame, timeout=None):
+                if (frame.can_id >> 16) & 0xFF == MESSAGE_SECTION_START:
+                    events.append(("header", None))
+                super().send(frame, timeout)
+
+        with tempfile.TemporaryDirectory() as directory:
+            data = bytes(range(12))
+            section = FirmwareSection(0x1000, data, section_crc16(data))
+            backend = BatchBackend()
+            loader = CanLoader(
+                backend,
+                FirmwareImage(Path("firmware.hex"), (section,)),
+                LoaderLog(directory),
+                timing=LoaderTiming(broadcast_delay=0, check_delay=0),
+            )
+            loader._flash_section(0, section, is_last=False)
+
+        self.assertEqual(
+            [("stage", 3), ("header", None), ("commit", STATE_LOAD_PREPARED)],
+            events,
+        )
+
     def test_happy_path_uses_transactional_plc_backend(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

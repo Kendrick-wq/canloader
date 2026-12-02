@@ -200,6 +200,12 @@ class CanLoader:
             self._flash_section(net, section, section_index + 1 == self.firmware.section_count)
 
     def _flash_section(self, net: int, section: FirmwareSection, is_last: bool) -> None:
+        frames = [
+            section_data(net, self.target_ecu, section.data, offset, min(5, len(section.data) - offset))
+            for offset in range(0, len(section.data), 5)
+        ]
+        stage_batch = getattr(self.backend, "stage_batch", None)
+        staged = stage_batch(frames) if stage_batch is not None else None
         header_ready = False
         for attempt in range(1, self.timing.max_section_retries + 1):
             self._send(
@@ -212,8 +218,7 @@ class CanLoader:
                 )
             )
             self._sleep(self.timing.broadcast_delay)
-            self._send(search_device())
-            self._sleep(self.timing.broadcast_delay)
+            self._send(search_device(net, self.target_ecu))
 
             def prepared() -> bool:
                 self._pump()
@@ -234,7 +239,10 @@ class CanLoader:
         resend_payload = True
         for attempt in range(1, self.timing.max_section_retries + 1):
             if resend_payload:
-                self._send_section_payload(net, section)
+                if staged is not None:
+                    self.backend.send_staged_batch(staged, timeout=self.timing.section_timeout)
+                else:
+                    self._send_section_payload(frames)
             self._send(section_crc(net, self.target_ecu, is_last, section.crc))
             self._sleep(self.timing.broadcast_delay)
             if is_last:
@@ -266,21 +274,7 @@ class CanLoader:
 
         raise LoaderError("BMS failed to flash a section after all retries")
 
-    def _send_section_payload(self, net: int, section: FirmwareSection) -> None:
-        frames: list[CanFrame] = []
-        index = 0
-        while index < len(section.data):
-            length = min(5, len(section.data) - index)
-            frames.append(
-                section_data(
-                    net,
-                    self.target_ecu,
-                    section.data,
-                    index,
-                    length,
-                )
-            )
-            index += length
+    def _send_section_payload(self, frames: list[CanFrame]) -> None:
         send_batch = getattr(self.backend, "send_batch", None)
         if send_batch is not None:
             send_batch(frames, timeout=self.timing.section_timeout)
@@ -295,7 +289,7 @@ class CanLoader:
         while time.monotonic() < deadline:
             now = time.monotonic()
             if now >= next_search:
-                self._send(search_device())
+                self._send(search_device(net, self.target_ecu))
                 next_search = now + 0.10
 
             self._pump()
@@ -362,6 +356,9 @@ class CanLoader:
     def _recover_from_failure(self) -> None:
         self.log.warning("Upgrade failed; attempting to restore the BMS state")
         try:
+            settle_batch = getattr(self.backend, "settle_interrupted_batch", None)
+            if settle_batch is not None:
+                settle_batch()
             for _ in range(3):
                 self._send(exit_load())
                 self._sleep(0.5)
