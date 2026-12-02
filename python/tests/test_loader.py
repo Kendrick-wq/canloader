@@ -23,6 +23,7 @@ from canloader.protocol import (
     STATE_FLASH_OK,
     STATE_LOAD_PREPARED,
     STATE_LOAD_READY,
+    STATE_LOAD_TRANSMITTING,
     STATE_LOAD_TRANSMIT_OK,
     STATE_TRANSMIT_APP,
 )
@@ -122,6 +123,7 @@ class LoaderTests(unittest.TestCase):
                 broadcast_delay=0,
                 check_delay=0,
                 final_flash_wait=0,
+                load_settle_delay=0,
                 max_section_retries=2,
             ),
         )
@@ -133,6 +135,11 @@ class LoaderTests(unittest.TestCase):
         message_types = [(frame.can_id >> 16) & 0xFF for frame in backend.sent]
         self.assertIn(MESSAGE_SECTION_START, message_types)
         self.assertIn(MESSAGE_SECTION_CRC, message_types)
+        handle_commands = [
+            frame.data[1]
+            for frame in backend.sent
+            if (frame.can_id >> 16) & 0xFF == MESSAGE_HANDLE
+        ]
         self.assertTrue(
             any(
                 (frame.can_id >> 16) & 0xFF == MESSAGE_HANDLE
@@ -140,7 +147,25 @@ class LoaderTests(unittest.TestCase):
                 for frame in backend.sent
             )
         )
-        self.assertEqual(0xAA, backend.sent[-1].data[0])
+        self.assertEqual(MESSAGE_SEARCH, (backend.sent[-1].can_id >> 16) & 0xFF)
+
+    def test_transmitting_state_requests_crc_resend(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        firmware = FirmwareImage(
+            Path("firmware.hex"), (FirmwareSection(0, b"\x01", modbus_crc(b"\x01")),)
+        )
+        backend = ScenarioBackend()
+        backend.set_state(RUN_LOAD, STATE_LOAD_TRANSMITTING)
+        loader = CanLoader(
+            backend,
+            firmware,
+            LoaderLog(directory.name),
+            preferred_net=0,
+            timing=LoaderTiming(check_delay=0),
+        )
+
+        self.assertEqual("crc", loader._wait_section_outcome(0, 0.2))
 
 
 if __name__ == "__main__":

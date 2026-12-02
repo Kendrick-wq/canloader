@@ -109,9 +109,14 @@ def section_data(
 
     data = bytearray(8)
     data[0] = index & 0xFF
-    data[1] = ((length << 4) & 0xF0) | ((index >> 8) & 0x0F)
+    # BMS protocol keeps the nominal five-byte frame length in the high nibble.
+    # The low nibble carries bits 8..11 of the section offset.
+    data[1] = 0x50 | ((index >> 8) & 0x0F)
     data[2 : 2 + length] = section[index : index + length]
-    return CanFrame.data_frame(_extended_loader_id(net, ecu, MESSAGE_SECTION_DATA), data)
+    return CanFrame.data_frame(
+        _extended_loader_id(net, ecu, MESSAGE_SECTION_DATA),
+        data[: 2 + length],
+    )
 
 
 def section_crc(net: int, ecu: int, is_last: bool, crc: int) -> CanFrame:
@@ -120,12 +125,6 @@ def section_crc(net: int, ecu: int, is_last: bool, crc: int) -> CanFrame:
     data[1] = crc & 0xFF
     data[2] = (crc >> 8) & 0xFF
     return CanFrame.data_frame(_extended_loader_id(net, ecu, MESSAGE_SECTION_CRC), data)
-
-
-def bcmu_service_control(start: bool) -> CanFrame:
-    data = bytearray(8)
-    data[0] = 0xAA if start else 0x55
-    return CanFrame(0x750, data, extended=False)
 
 
 def parse_device_status(frame: CanFrame):

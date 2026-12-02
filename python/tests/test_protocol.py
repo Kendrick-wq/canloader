@@ -29,8 +29,9 @@ class ProtocolTests(unittest.TestCase):
     def test_section_data_encodes_length_and_offset(self):
         frame = section_data(0, 0xFF, bytes(range(10)), 6, 4)
         self.assertEqual(6, frame.data[0])
-        self.assertEqual(0x40, frame.data[1])
+        self.assertEqual(0x50, frame.data[1])
         self.assertEqual(bytes((6, 7, 8, 9)), frame.data[2:6])
+        self.assertEqual(6, frame.dlc)
 
     def test_device_status_uses_java_byte_order_for_versions(self):
         frame = CanFrame(

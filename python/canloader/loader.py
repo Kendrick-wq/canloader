@@ -20,10 +20,10 @@ from .protocol import (
     STATE_LOAD_TRANSMIT_FAILED,
     STATE_LOAD_TRANSMIT_OK,
     STATE_LOAD_TRANSMITTING,
-    bcmu_service_control,
     enter_load,
     enter_transmit,
     exit_load,
+    exit_transmit,
     parse_device_status,
     reset_devices,
     search_device,
@@ -42,10 +42,11 @@ class LoaderTiming:
     response_timeout: float = 3.0
     section_timeout: float = 120.0
     final_section_timeout: float = 60.0
-    section_send_delay: float = 0.003
+    section_send_delay: float = 0.005
     broadcast_delay: float = 0.02
     check_delay: float = 0.03
     final_flash_wait: float = 20.0
+    load_settle_delay: float = 3.0
     max_section_retries: int = 20
 
 
@@ -99,10 +100,10 @@ class CanLoader:
         self.target_ecu = target_ecu
         self.timing = timing or LoaderTiming()
         self.devices = DeviceRegistry()
-        self._bus_stopped = False
         self._last_progress = -1
 
     def run(self) -> None:
+        completed = False
         try:
             self.backend.start()
             self._log_status()
@@ -110,12 +111,9 @@ class CanLoader:
             self._sleep(1.0)
             self._pump()
 
-            self._set_bcmu_service(False)
             net = self.devices.choose_net(self.preferred_net)
             self.log.info(f"Selected BMS network {net}")
 
-            self._enter_transmit(net)
-            self._rescan(net)
             self._prepare_target(net)
 
             self._send(
@@ -126,25 +124,15 @@ class CanLoader:
                 f"sections={self.firmware.section_count}"
             )
             self._wait_target_ready(net)
+            self._sleep(self.timing.load_settle_delay)
             self._flash_sections(net)
             self._exit_flashing(net)
+            completed = True
             self.log.info("CAN firmware upgrade completed")
         finally:
-            if self._bus_stopped:
-                try:
-                    self._set_bcmu_service(True)
-                except Exception as exc:
-                    self.log.error(f"Failed to restore 0x750 CAN service: {exc}")
+            if not completed:
+                self._recover_from_failure()
             self.backend.close()
-
-    def _set_bcmu_service(self, start: bool) -> None:
-        action = "start" if start else "stop"
-        self.log.info(f"Sending 0x750 CAN service {action} command")
-        for attempt in range(2):
-            self._send(bcmu_service_control(start))
-            if attempt == 0:
-                self._sleep(0.5)
-        self._bus_stopped = not start
 
     def _enter_transmit(self, net: int) -> None:
         for attempt in range(1, 5):
@@ -172,7 +160,7 @@ class CanLoader:
     def _prepare_target(self, net: int) -> None:
         devices = self.devices.matching(net, self.target_ecu)
         if any(device.run_model == RUN_LOAD for device in devices):
-            self.log.warning("BMS is already in load mode; exiting before restart")
+            self.log.warning("BMS is in load mode; exiting before restart")
             self._send(exit_load())
             self._sleep(1.0)
             self._rescan(net)
@@ -243,8 +231,10 @@ class CanLoader:
         if not header_ready:
             raise LoaderError("BMS did not acknowledge the section header")
 
+        resend_payload = True
         for attempt in range(1, self.timing.max_section_retries + 1):
-            self._send_section_payload(net, section)
+            if resend_payload:
+                self._send_section_payload(net, section)
             self._send(section_crc(net, self.target_ecu, is_last, section.crc))
             self._sleep(self.timing.broadcast_delay)
             if is_last:
@@ -260,21 +250,28 @@ class CanLoader:
                 return
             if outcome == "complete":
                 return
+            if outcome == "crc":
+                self.log.info("BMS is still transmitting; resending section CRC")
+                resend_payload = False
+                self._sleep(0.05)
+                continue
             if outcome == "retry":
                 self.log.warning(
                     f"BMS reported transmit failure, retry {attempt}/"
                     f"{self.timing.max_section_retries}"
                 )
+                resend_payload = True
                 continue
             raise LoaderError(f"unexpected section result: {outcome}")
 
         raise LoaderError("BMS failed to flash a section after all retries")
 
     def _send_section_payload(self, net: int, section: FirmwareSection) -> None:
+        frames: list[CanFrame] = []
         index = 0
         while index < len(section.data):
             length = min(5, len(section.data) - index)
-            self._send(
+            frames.append(
                 section_data(
                     net,
                     self.target_ecu,
@@ -284,7 +281,13 @@ class CanLoader:
                 )
             )
             index += length
-            self._sleep(self.timing.section_send_delay)
+        send_batch = getattr(self.backend, "send_batch", None)
+        if send_batch is not None:
+            send_batch(frames, timeout=self.timing.section_timeout)
+        else:
+            for frame in frames:
+                self._send(frame)
+                self._sleep(self.timing.section_send_delay)
 
     def _wait_section_outcome(self, net: int, timeout: float) -> str:
         deadline = time.monotonic() + timeout
@@ -319,7 +322,12 @@ class CanLoader:
                 return "next"
             if any(
                 model == RUN_LOAD
-                and state in {STATE_LOAD_TRANSMITTING, STATE_LOAD_PREPARED}
+                and state == STATE_LOAD_TRANSMITTING
+                for model, state in states
+            ):
+                return "crc"
+            if any(
+                model == RUN_LOAD and state == STATE_LOAD_PREPARED
                 for model, state in states
             ):
                 self._sleep(0.05)
@@ -350,6 +358,25 @@ class CanLoader:
                 return
             self.log.warning(f"Exit load attempt {attempt}/20 did not complete")
         raise LoaderError("BMS did not leave load mode")
+
+    def _recover_from_failure(self) -> None:
+        self.log.warning("Upgrade failed; attempting to restore the BMS state")
+        try:
+            for _ in range(3):
+                self._send(exit_load())
+                self._sleep(0.5)
+            self._send(search_device())
+            self._sleep(1.0)
+            self._send(exit_transmit(0xFF, 0xFF))
+            self._sleep(0.5)
+            self._send(reset_devices())
+            self._sleep(3.0)
+            self.devices.clear()
+            self._send(search_device())
+            self._sleep(2.0)
+            self.log.info("BMS recovery command sequence completed")
+        except Exception as exc:
+            self.log.error(f"Failed to restore the BMS state: {exc}")
 
     def _send(self, frame: CanFrame) -> None:
         self.backend.send(frame, timeout=self.timing.response_timeout)
