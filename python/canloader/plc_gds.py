@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager, suppress
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from queue import Empty, Queue
 from threading import Event, Lock, Thread, current_thread
@@ -32,7 +33,9 @@ except ImportError as exc:  # pragma: no cover - reported when a real PLC is use
 LAST_SEQUENCE = 0xFFFFFFFF
 HISTORY_SIZE = 200
 DIRECT_SEND_SLOTS = tuple(range(1, 200))
-PRELOAD_WRITE_LIMIT = 32
+PRELOAD_WRITE_LIMIT = 16
+PRELOAD_WORKERS = 8
+ACTIVATION_BATCH_SIZE = 199
 RX_VARIABLES = (
     "CanRxReady",
     "CanRxCount",
@@ -265,38 +268,63 @@ class PlcGdsCan:
                     continue
                 slots = free_slots[:count]
                 chunk = pending[:count]
-                for offset in range(0, count, PRELOAD_WRITE_LIMIT):
-                    batch_slots = slots[offset : offset + PRELOAD_WRITE_LIMIT]
-                    batch_frames = chunk[offset : offset + PRELOAD_WRITE_LIMIT]
-                    items = []
-                    for slot, frame in zip(batch_slots, batch_frames):
-                        items.extend(
-                            self._direct_queue_items(slot, frame, activate=False)
+                preload_ranges = [
+                    (offset, min(offset + PRELOAD_WRITE_LIMIT, count))
+                    for offset in range(0, count, PRELOAD_WRITE_LIMIT)
+                ]
+                with ThreadPoolExecutor(
+                    max_workers=min(PRELOAD_WORKERS, len(preload_ranges)),
+                    thread_name_prefix="plc-can-preload",
+                ) as executor:
+                    futures = [
+                        executor.submit(
+                            self._preload_direct_slots,
+                            slots[start:end],
+                            chunk[start:end],
+                            deadline,
                         )
-                    self._check_write_result(
-                        self._data_stub.Write(
-                            data_access.IDataAccessServiceWriteRequest(data=items),
-                            timeout=max(0.1, deadline - time.monotonic()),
-                        )._ReturnValue,
-                        "preload CAN send batch",
-                    )
-                for slot in slots:
-                    activate_item = self._write_item(
-                        self.prefix
-                        + f"CanData.arrMessagesSend[{slot}].xUsed",
-                        arp_types.CT_Boolean,
-                        BoolValue=True,
-                    )
+                        for start, end in preload_ranges
+                    ]
+                    for future in futures:
+                        future.result()
+                for offset in range(0, len(slots), ACTIVATION_BATCH_SIZE):
+                    active_slots = slots[offset : offset + ACTIVATION_BATCH_SIZE]
+                    activation_items = [
+                        self._write_item(
+                            self.prefix
+                            + f"CanData.arrMessagesSend[{slot}].xUsed",
+                            arp_types.CT_Boolean,
+                            BoolValue=True,
+                        )
+                        for slot in active_slots
+                    ]
                     result = self._data_stub.Write(
                         data_access.IDataAccessServiceWriteRequest(
-                            data=[activate_item]
+                            data=activation_items
                         ),
                         timeout=max(0.1, deadline - time.monotonic()),
                     )._ReturnValue
-                    self._check_write_result(result, f"activate CAN send slot {slot}")
-                    self._wait_direct_slots_clear([slot], deadline)
-                    self.sent_frames += 1
+                    self._check_write_result(result, "activate CAN send batch")
+                    self._wait_direct_slots_clear(active_slots, deadline)
+                    self.sent_frames += len(active_slots)
                 pending = pending[count:]
+
+    def _preload_direct_slots(
+        self,
+        slots: list[int],
+        frames: list[CanFrame],
+        deadline: float,
+    ) -> None:
+        items = []
+        for slot, frame in zip(slots, frames):
+            items.extend(self._direct_queue_items(slot, frame, activate=False))
+        self._check_write_result(
+            self._data_stub.Write(
+                data_access.IDataAccessServiceWriteRequest(data=items),
+                timeout=max(0.1, deadline - time.monotonic()),
+            )._ReturnValue,
+            "preload CAN send batch",
+        )
 
     def _wait_for_tx_ready(self, deadline: float) -> PlcCanStatus:
         while time.monotonic() < deadline:
