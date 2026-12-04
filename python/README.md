@@ -20,6 +20,30 @@ diagnostic modes.
 
 ## Usage
 
+On the PLC, keep one `.hex`, `.s19`, or `.glo` firmware file in
+`/opt/canloader`, alongside the `canloader` entry script and its `python/`
+directory. The launcher picks the firmware from the working directory and
+stops if it finds zero or multiple candidates.
+
+```sh
+cd /opt/canloader
+python3 canloader --check
+python3 canloader --dry-run
+python3 canloader
+```
+
+The first command with `--check` checks PLC CAN readiness. `--dry-run`
+parses the local firmware. The command without a flag starts the upgrade.
+All modes print to the console. Diagnostic modes append to `canloader.log`.
+The working directory retains logs for the two most recent upgrade attempts,
+named `upgrade-YYYY-MM-DD_HH-MM-SS.log` using the PLC local start time.
+Upgrade logs include the
+firmware name, device addresses and versions reported over CAN, and progress
+with cumulative retries and elapsed time. Per-section addresses and lengths
+are printed only by `--dry-run`.
+
+The repository wrapper also accepts explicit loader options.
+
 ```sh
 ./scripts/run-canloader-python.sh --check
 

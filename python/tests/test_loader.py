@@ -2,15 +2,17 @@ from pathlib import Path
 from types import SimpleNamespace
 import tempfile
 import unittest
+from unittest.mock import Mock
 
 from canloader.firmware import FirmwareImage, FirmwareSection, section_crc16
-from canloader.loader import CanLoader, LoaderTiming
+from canloader.loader import CanLoader, LoaderError, LoaderTiming
 from canloader.log import LoaderLog
 from canloader.models import CanFrame
 from canloader.protocol import (
     COMMAND_ENTER_LOAD,
     COMMAND_ENTER_TRANSMIT,
     COMMAND_EXIT_LOAD,
+    COMMAND_EXIT_TRANSMIT,
     COMMAND_RESET,
     MESSAGE_HANDLE,
     MESSAGE_SEARCH,
@@ -45,6 +47,7 @@ class ScenarioBackend:
         self.run_state = STATE_APP_RUNNING
         self.started = False
         self.closed = False
+        self.app_minor_version = 4
 
     def start(self):
         self.started = True
@@ -67,7 +70,10 @@ class ScenarioBackend:
                 self.set_state(RUN_LOAD, STATE_LOAD_READY)
             elif command == COMMAND_EXIT_LOAD:
                 self.set_state(RUN_TRANSMIT, STATE_TRANSMIT_APP)
+            elif command == COMMAND_EXIT_TRANSMIT:
+                self.set_state(RUN_APPLICATION, STATE_APP_RUNNING)
             elif command == COMMAND_RESET:
+                self.app_minor_version = 5
                 self.set_state(RUN_APPLICATION, STATE_APP_RUNNING)
         elif message_type == MESSAGE_SECTION_START:
             self.set_state(RUN_LOAD, STATE_LOAD_PREPARED)
@@ -92,7 +98,7 @@ class ScenarioBackend:
                 self.run_state,
                 0x02,
                 0x01,
-                0x04,
+                self.app_minor_version,
                 0x03,
             )
         )
@@ -160,6 +166,9 @@ class LoaderTests(unittest.TestCase):
                 final_flash_wait=0,
                 load_settle_delay=0,
                 max_section_retries=2,
+                mode_exit_delay=0,
+                reset_settle_delay=0,
+                reset_response_timeout=0.02,
             ),
         )
 
@@ -170,19 +179,76 @@ class LoaderTests(unittest.TestCase):
         message_types = [(frame.can_id >> 16) & 0xFF for frame in backend.sent]
         self.assertIn(MESSAGE_SECTION_START, message_types)
         self.assertIn(MESSAGE_SECTION_CRC, message_types)
+        search_targets = {
+            frame.can_id & 0xFFFF
+            for frame, message_type in zip(backend.sent, message_types)
+            if message_type == MESSAGE_SEARCH
+        }
+        self.assertEqual({0xFFFF}, search_targets)
         handle_commands = [
             frame.data[1]
             for frame in backend.sent
             if (frame.can_id >> 16) & 0xFF == MESSAGE_HANDLE
         ]
-        self.assertTrue(
-            any(
-                (frame.can_id >> 16) & 0xFF == MESSAGE_HANDLE
-                and frame.data[1] == COMMAND_RESET
-                for frame in backend.sent
-            )
-        )
+        self.assertEqual([COMMAND_EXIT_LOAD, COMMAND_EXIT_TRANSMIT, COMMAND_RESET], handle_commands[-3:])
         self.assertEqual(MESSAGE_SEARCH, (backend.sent[-1].can_id >> 16) & 0xFF)
+        log = (Path(directory.name) / "canloader.log").read_text(encoding="utf-8")
+        before_reset = next(line for line in log.splitlines() if "Before reset: net=0, addr=80" in line)
+        after_reset = next(line for line in log.splitlines() if "After reset: net=0, addr=80" in line)
+        self.assertIn("app=v3.4", before_reset)
+        self.assertIn("app=v3.5", after_reset)
+        self.assertIn("After reset: 1/1 target devices confirmed online", log)
+
+    def test_target_still_in_transmit_mode_blocks_reset(self):
+        class SecondTargetStaysInTransmit(ScenarioBackend):
+            def drain_frames(self):
+                frames = super().drain_frames()
+                for frame in frames.copy():
+                    data = bytearray(frame.data)
+                    data[2], data[3] = RUN_TRANSMIT, STATE_TRANSMIT_APP
+                    frames.append(CanFrame(frame.can_id + 1, data, extended=True))
+                return frames
+
+        backend = SecondTargetStaysInTransmit()
+        loader = CanLoader(
+            backend, FirmwareImage(Path("firmware.hex"), ()), Mock(),
+            timing=LoaderTiming(mode_exit_delay=0),
+        )
+        with self.assertRaisesRegex(LoaderError, r"Exit transmit: 1/2 confirmed.*81"):
+            loader._finish_upgrade(0, {0x50, 0x51})
+        self.assertFalse(any(frame.data[1] == COMMAND_RESET for frame in backend.sent))
+
+    def test_missing_post_reset_reply_does_not_use_pre_reset_version(self):
+        class OfflineAfterReset(ScenarioBackend):
+            reset = False
+
+            def send(self, frame, timeout=None):
+                super().send(frame, timeout)
+                if (frame.can_id >> 16) & 0xFF == MESSAGE_HANDLE and frame.data[1] == COMMAND_RESET:
+                    self.reset = True
+                if self.reset:
+                    self.frames.clear()
+
+        backend = OfflineAfterReset()
+        log = Mock()
+        loader = CanLoader(
+            backend, FirmwareImage(Path("firmware.hex"), ()), log,
+            timing=LoaderTiming(mode_exit_delay=0, reset_settle_delay=0, reset_response_timeout=0.02),
+        )
+        with self.assertRaisesRegex(LoaderError, r"Post-reset application versions not confirmed.*80"):
+            loader._finish_upgrade(0, {0x50})
+        log.info.assert_any_call("After reset: 0/1 target devices confirmed online")
+        self.assertEqual(1, sum(frame.data[1] == COMMAND_RESET for frame in backend.sent))
+
+    def test_last_section_waits_for_all_target_flash_results(self):
+        backend = ScenarioBackend()
+        backend.set_state(RUN_LOAD, STATE_FLASH_OK)
+        loader = CanLoader(
+            backend, FirmwareImage(Path("firmware.hex"), ()), Mock(),
+            timing=LoaderTiming(check_delay=0.001),
+        )
+        with self.assertRaisesRegex(LoaderError, "timed out waiting for BMS section result"):
+            loader._wait_section_outcome(0, 0.02, {0x50, 0x51})
 
     def test_transmitting_state_requests_crc_resend(self):
         directory = tempfile.TemporaryDirectory()

@@ -9,7 +9,7 @@ import sys
 
 from .firmware import parse_firmware
 from .loader import CanLoader, LoaderError, LoaderTiming
-from .log import LoaderLog
+from .log import LoaderLog, upgrade_log
 
 
 def byte_value(value: str) -> int:
@@ -81,14 +81,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.check and args.dry_run:
         parser.error("--check and --dry-run cannot be used together")
     storage_dir = Path(args.storage_dir)
-    firmware_path = Path(
-        args.firmware
-        or storage_dir / "otafile" / "S3G_BCMU_Release.hex"
-    )
-    log = LoaderLog(storage_dir)
+    if args.check or args.dry_run:
+        return run(args, LoaderLog(storage_dir))
+    try:
+        with upgrade_log(storage_dir) as log:
+            return run(args, log)
+    except (OSError, RuntimeError) as exc:
+        print(f"CAN upgrade failed: {exc}", file=sys.stderr, flush=True)
+        return 1
 
+
+def run(args: argparse.Namespace, log: LoaderLog) -> int:
+    firmware_path = Path(args.firmware or log.directory / "otafile" / "S3G_BCMU_Release.hex")
     image = None
     if not args.check:
+        log.info(f"Firmware selected: {firmware_path.name} ({firmware_path})")
         try:
             image = parse_firmware(firmware_path)
         except (OSError, ValueError) as exc:

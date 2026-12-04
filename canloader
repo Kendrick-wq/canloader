@@ -1,0 +1,34 @@
+from pathlib import Path
+import sys
+
+
+def main() -> int:
+    options = sys.argv[1:]
+    if options not in ([], ["--check"], ["--dry-run"]):
+        print("Usage: python3 canloader [--check | --dry-run]", file=sys.stderr)
+        return 2
+
+    directory = Path.cwd()
+    args = ["--storage-dir", str(directory), *options]
+    if options != ["--check"]:
+        firmware = sorted(
+            path for path in directory.iterdir()
+            if path.suffix.lower() in {".hex", ".s19", ".glo"} and path.is_file()
+        )
+        if not firmware:
+            print(f"No .hex, .s19 or .glo firmware file in {directory}", file=sys.stderr)
+            return 2
+        if len(firmware) > 1:
+            names = ", ".join(path.name for path in firmware)
+            print(f"Keep only one firmware file in {directory}. Found: {names}", file=sys.stderr)
+            return 2
+        args.extend(["--firmware", str(firmware[0])])
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "python"))
+    from canloader.__main__ import main as run_loader
+
+    return run_loader(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
