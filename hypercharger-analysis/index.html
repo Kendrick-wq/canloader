@@ -60,6 +60,7 @@
           <summary>规则口径</summary>
           <p>偏低取最低电压 V2 − V1，偏高取最高电压 V1 − V2。编号变化、偏差不足或超过断点间隔时结束当前事件。</p>
           <p>反复极值按同一簇、同一高低方向计算编号出现次数占比。缺失或无效编号不计入占比。</p>
+          <p>同一站点、同一电池簇、同一编号上，持续偏低与反复最低（持续偏高与反复最高）时段重合时只保留持续类。结果按站点分组，同一站点的行排在一起。</p>
         </details>
       </section>
     </aside>
@@ -97,7 +98,7 @@
       </section>
       <section class="panel results-panel" aria-labelledby="results-title">
         <div class="section-head">
-          <div><h2 id="results-title">识别结果</h2><p class="description">同类结果按站点、电池簇和编号合并。时间为日本标准时间（JST）。</p></div>
+          <div><h2 id="results-title">识别结果</h2><p class="description">同类结果按站点、电池簇和编号合并；同一站点的行排在一起，持续类与反复类重合时只显示持续类。时间为日本标准时间（JST）。</p></div>
           <div class="result-tools">
             <label class="visually-hidden" for="event-search">按站点或电池编号筛选</label>
             <input id="event-search" type="search" placeholder="按站点或电池编号筛选" disabled>
@@ -112,7 +113,7 @@
         <p id="results-empty" class="results-empty">导入后将在这里显示命中的规则。</p>
         <div class="table-wrap" id="results-table" hidden tabindex="0" aria-label="异常候选列表">
           <table>
-            <thead><tr><th>站点数据</th><th>规则</th><th>电池簇 / 编号</th><th>开始 / 结束（JST）</th><th>最大偏差</th><th>采样点 / 占比</th><th>曲线</th></tr></thead>
+            <thead><tr><th>序号</th><th>站点数据</th><th>规则</th><th>电池簇 / 编号</th><th>开始 / 结束（JST）</th><th>最大偏差</th><th>采样点 / 占比</th><th>曲线</th></tr></thead>
             <tbody id="events"></tbody>
           </table>
         </div>

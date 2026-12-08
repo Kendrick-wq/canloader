@@ -204,8 +204,13 @@
     $("previous").disabled = page === 0;
     $("next").disabled = (page + 1) * pageSize >= filtered.length;
     $("page-status").textContent = `第 ${page + 1} / ${Math.ceil(filtered.length / pageSize)} 页`;
+    let previousSite = null;
+    let index = page * pageSize;
     for (const {event, others} of filtered.slice(page * pageSize, (page + 1) * pageSize)) {
       const row = $("events").insertRow();
+      if (previousSite === null || event.dataset !== previousSite) row.className = "site-start";
+      previousSite = event.dataset;
+      cell(row, integer.format(++index)).className = "row-index";
       const dataset = datasets[event.dataset];
       cell(row, dataset.label).title = dataset.path;
       cell(row, names[event.kind]).className = "rule-tag";
@@ -226,6 +231,13 @@
       return String(event.cell) === search || `no.${event.cell}` === search
         || [event, ...others].some(period => datasets[period.dataset].label.toLowerCase().includes(search));
     });
+    // 同一个站点的结果排在一起；站点内按电池簇、编号、规则、开始时间排列。
+    const kindOrder = {low: 0, high: 1, repeatLow: 2, repeatHigh: 3};
+    filtered.sort((a, b) => a.event.dataset - b.event.dataset
+      || a.event.cluster.localeCompare(b.event.cluster)
+      || a.event.cell - b.event.cell
+      || kindOrder[a.event.kind] - kindOrder[b.event.kind]
+      || a.event.start - b.event.start);
     page = 0;
     renderEvents();
   }
