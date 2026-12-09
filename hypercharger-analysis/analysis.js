@@ -186,7 +186,27 @@
       if (!groups.has(key)) groups.set(key, {event, others: []});
       else groups.get(key).others.push(event);
     }
-    return Array.from(groups.values());
+    const list = Array.from(groups.values());
+    // 同一站点、同一簇、同一编号上，持续类与反复类时段重合时只保留持续类。
+    const continuous = new Map();
+    for (const group of list) {
+      const {kind, cluster, cell} = group.event;
+      if (kind !== "low" && kind !== "high") continue;
+      const key = JSON.stringify([sites[group.event.dataset], cluster, kind, cell]);
+      if (!continuous.has(key)) continuous.set(key, []);
+      continuous.get(key).push(...[group.event, ...group.others]);
+    }
+    const overlap = (a, b) => a.start <= b.end && b.start <= a.end;
+    return list.filter(group => {
+      const {kind, cluster, cell} = group.event;
+      if (kind !== "repeatLow" && kind !== "repeatHigh") return true;
+      const periods = continuous.get(JSON.stringify([
+        sites[group.event.dataset], cluster, kind === "repeatLow" ? "low" : "high", cell,
+      ]));
+      if (!periods) return true;
+      const own = [group.event, ...group.others];
+      return !own.some(period => periods.some(other => overlap(period, other)));
+    });
   }
 
   globalThis.SiteAnalysis = {csvRows, parseRows, importFile, analyzeDataset, groupEvents};
