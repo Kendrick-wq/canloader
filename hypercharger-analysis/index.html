@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Hypercharger 站点数据分析</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="vendor/xlsx.mini.min.js"></script>
+  <script defer src="analysis.js"></script>
+  <script defer src="chart.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34" fill="none">
+        <rect width="34" height="34" rx="9" fill="#15382e"/>
+        <path d="M7 20h5l3-9 4 13 3-7h5" stroke="#63e1ae" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <h1>Hypercharger <span>站点数据分析</span></h1>
+    </div>
+    <span class="privacy"><i></i> 本地离线</span>
+  </header>
+  <main>
+    <aside class="sidebar" aria-label="数据与规则设置">
+      <section class="panel">
+        <h2>数据导入</h2>
+        <p class="description">选择包含 CSV 或 Excel (.xlsx) 的文件夹，或一次选择多个文件。</p>
+        <input id="folder-input" type="file" multiple webkitdirectory hidden>
+        <input id="file-input" type="file" accept=".csv,.xlsx" multiple hidden>
+        <div class="import-actions">
+          <button type="button" class="primary" id="choose-folder">选择文件夹</button>
+          <button type="button" id="choose-files">选择文件</button>
+        </div>
+        <progress id="import-progress" max="1" value="0" aria-label="导入进度" hidden></progress>
+        <p id="import-status" class="feedback" role="status">等待导入数据。</p>
+        <details id="quality" hidden>
+          <summary>查看导入明细</summary>
+          <ul id="quality-list" class="quality-list"></ul>
+        </details>
+      </section>
+      <section class="panel">
+        <h2>识别规则</h2>
+        <p class="description">初始阈值用于筛查，建议用已知案例校准。</p>
+        <form id="rules">
+          <label for="threshold">同簇极值偏差（原始单位）</label>
+          <input id="threshold" type="number" min="0.1" step="any" value="50" required>
+          <div class="field-row">
+            <div><label for="duration">持续时间（分钟）</label><input id="duration" type="number" min="1" value="10" required></div>
+            <div><label for="gap">断点间隔（分钟）</label><input id="gap" type="number" min="0.1" step="any" value="2" required></div>
+          </div>
+          <div class="field-row">
+            <div><label for="frequency">反复极值占比（%）</label><input id="frequency" type="number" min="1" max="100" value="80" required></div>
+            <div><label for="samples">最少有效点数</label><input id="samples" type="number" min="2" value="60" required></div>
+          </div>
+          <button id="run-rules" type="submit" disabled>重新分析全部数据</button>
+        </form>
+        <details>
+          <summary>规则口径</summary>
+          <p>偏低取最低电压 V2 − V1，偏高取最高电压 V1 − V2。编号变化、偏差不足或超过断点间隔时结束当前事件。</p>
+          <p>反复极值按同一簇、同一高低方向计算编号出现次数占比。缺失或无效编号不计入占比。</p>
+          <p>同一站点、同一电池簇、同一编号上，持续偏低与反复最低（持续偏高与反复最高）时段重合时只保留持续类。结果按站点分组，同一站点的行排在一起。</p>
+        </details>
+      </section>
+    </aside>
+    <div class="workspace">
+      <section class="metrics" aria-label="分析概览">
+        <div><span>已导入数据集</span><strong id="data-count">0</strong></div>
+        <div><span>有效采样</span><strong id="sample-count">0</strong></div>
+        <div><span>候选异常组</span><strong id="event-count">0</strong></div>
+        <div><span>采样断点</span><strong id="gap-count">0</strong></div>
+      </section>
+      <section class="panel chart-panel" aria-labelledby="chart-heading">
+        <div class="section-head">
+          <div><h2 id="chart-heading">站点曲线</h2><p id="source-note" class="description">导入数据后可查看站点曲线，或从下方识别结果定位。</p></div>
+          <div class="chart-controls">
+            <label for="site"><span>站点数据</span><select id="site" disabled><option>等待导入</option></select></label>
+            <label for="cluster"><span>电池簇</span><select id="cluster" disabled><option value="C1">Cluster 1</option><option value="C2">Cluster 2</option></select></label>
+            <label for="metric"><span>曲线</span><select id="metric" disabled><option value="voltage">电压 / 电流</option><option value="temp">温度 / 电流</option></select></label>
+          </div>
+        </div>
+        <div id="chart-empty" class="chart-empty">选择文件夹或文件以开始分析</div>
+        <div id="chart-content" hidden>
+          <div class="chart-toolbar">
+            <div id="legend" class="legend" aria-label="已显示的曲线"></div>
+            <div class="zoom-controls" aria-label="曲线缩放">
+              <button id="zoom-in" type="button" aria-label="放大时间范围">放大</button>
+              <button id="zoom-out" type="button" aria-label="缩小时间范围">缩小</button>
+              <button id="zoom-reset" type="button">全时段</button>
+            </div>
+          </div>
+          <div id="chart-frame" class="chart-frame">
+            <canvas id="chart" tabindex="0" aria-label="站点时间曲线。左右方向键查看采样，鼠标拖动选择时间范围。" aria-describedby="point-readout"></canvas>
+          </div>
+          <p id="point-readout" class="point-readout">拖动曲线可缩放。将鼠标移到曲线或使用方向键查看采样值。</p>
+        </div>
+      </section>
+      <section class="panel results-panel" aria-labelledby="results-title">
+        <div class="section-head">
+          <div><h2 id="results-title">识别结果</h2><p class="description">同类结果按站点、电池簇和编号合并；同一站点的行排在一起，持续类与反复类重合时只显示持续类。时间为日本标准时间（JST）。</p></div>
+          <div class="result-tools">
+            <label class="visually-hidden" for="event-search">按站点或电池编号筛选</label>
+            <input id="event-search" type="search" placeholder="按站点或电池编号筛选" disabled>
+            <label class="visually-hidden" for="event-filter">筛选规则</label>
+            <select id="event-filter" disabled>
+              <option value="all">所有规则</option><option value="low">持续偏低</option><option value="high">持续偏高</option>
+              <option value="repeatLow">反复最低</option><option value="repeatHigh">反复最高</option>
+            </select>
+            <button id="export" type="button" disabled>导出 CSV</button>
+          </div>
+        </div>
+        <p id="results-empty" class="results-empty">导入后将在这里显示命中的规则。</p>
+        <div class="table-wrap" id="results-table" hidden tabindex="0" aria-label="异常候选列表">
+          <table>
+            <thead><tr><th>序号</th><th>站点数据</th><th>规则</th><th>电池簇 / 编号</th><th>开始 / 结束（JST）</th><th>最大偏差</th><th>采样点 / 占比</th><th>曲线</th></tr></thead>
+            <tbody id="events"></tbody>
+          </table>
+        </div>
+        <nav id="pagination" class="pagination" aria-label="识别结果翻页" hidden>
+          <button type="button" id="previous">上一页</button>
+          <span id="page-status"></span>
+          <button type="button" id="next">下一页</button>
+        </nav>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

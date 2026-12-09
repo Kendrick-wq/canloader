@@ -1,0 +1,521 @@
+"""PLC CAN one-click BMS loader state machine."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import time
+from typing import Callable
+
+from .firmware import FirmwareImage, FirmwareSection
+from .models import CanFrame, Device
+from .protocol import (
+    RUN_APPLICATION,
+    RUN_LOAD,
+    RUN_TRANSMIT,
+    STATE_APP_RUNNING,
+    STATE_FLASH_FAILED,
+    STATE_FLASH_OK,
+    STATE_LOAD_PREPARED,
+    STATE_LOAD_READY,
+    STATE_LOAD_TRANSMIT_FAILED,
+    STATE_LOAD_TRANSMIT_OK,
+    STATE_LOAD_TRANSMITTING,
+    enter_load,
+    enter_transmit,
+    exit_load,
+    exit_transmit,
+    parse_device_status,
+    reset_devices,
+    search_device,
+    section_crc,
+    section_data,
+    section_start,
+)
+
+
+class LoaderError(RuntimeError):
+    """The one-click loader could not complete safely."""
+
+
+@dataclass(slots=True)
+class LoaderTiming:
+    response_timeout: float = 3.0
+    section_timeout: float = 120.0
+    final_section_timeout: float = 60.0
+    section_send_delay: float = 0.005
+    broadcast_delay: float = 0.02
+    check_delay: float = 0.03
+    final_flash_wait: float = 20.0
+    load_settle_delay: float = 3.0
+    max_section_retries: int = 20
+    mode_exit_delay: float = 0.2
+    reset_settle_delay: float = 3.0
+    reset_response_timeout: float = 10.0
+
+
+class DeviceRegistry:
+    def __init__(self) -> None:
+        self._devices: dict[tuple[int, int], Device] = {}
+
+    def clear(self) -> None:
+        self._devices.clear()
+
+    def update_frame(self, frame: CanFrame) -> Device | None:
+        device = parse_device_status(frame)
+        if device is None or device.net == 0xFF:
+            return None
+        self._devices[device.key] = device
+        return device
+
+    def matching(self, net: int, ecu: int = 0xFF) -> list[Device]:
+        if ecu == 0xFF:
+            return [device for device in self._devices.values() if device.net == net]
+        device = self._devices.get((net, ecu))
+        return [] if device is None else [device]
+
+    def all(self) -> list[Device]:
+        return list(self._devices.values())
+
+    def choose_net(self, preferred_net: int | None = None) -> int:
+        if preferred_net is not None:
+            if not self.matching(preferred_net):
+                raise LoaderError(f"no BMS device found on network {preferred_net}")
+            return preferred_net
+        for device in self._devices.values():
+            return device.net
+        raise LoaderError("no BMS device detected")
+
+
+def device_status_line(phase: str, device: Device) -> str:
+    return (
+        f"{phase}: net={device.net}, addr={device.ecu} (0x{device.ecu:02X}), "
+        f"chip_type={device.chip_type}, can_num={device.can_num}, "
+        f"run_model={device.run_model}, run_state={device.run_state}, "
+        f"boot={device.boot_version_text}, app={device.app_version_text}"
+    )
+
+
+def discover_devices(backend, timeout: float, on_device: Callable[[Device], None] | None = None) -> list[Device]:
+    devices = DeviceRegistry()
+    reported: dict[tuple[int, int], Device] = {}
+    backend.drain_frames()
+    # Stagger queries on the same CAN channel, then allow a full final reply window.
+    for net, reply_window in ((0xFF, 0.15), (0, 0.15), (1, 1.0)):
+        backend.send(search_device(net), timeout=timeout)
+        deadline = time.monotonic() + reply_window
+        while True:
+            for frame in backend.drain_frames():
+                device = devices.update_frame(frame)
+                if device is not None and on_device is not None and device != reported.get(device.key):
+                    on_device(device)
+                    reported[device.key] = device
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(remaining, 0.02))
+    return sorted(devices.all(), key=lambda device: device.key)
+
+
+class CanLoader:
+    def __init__(
+        self,
+        backend,
+        firmware: FirmwareImage,
+        logger,
+        preferred_net: int | None = None,
+        target_ecu: int = 0xFF,
+        timing: LoaderTiming | None = None,
+    ) -> None:
+        self.backend = backend
+        self.firmware = firmware
+        self.log = logger
+        self.preferred_net = preferred_net
+        self.target_ecu = target_ecu
+        self.timing = timing or LoaderTiming()
+        self.devices = DeviceRegistry()
+        self._started_at = time.monotonic()
+        self._progress = 0
+        self._retry_count = 0
+
+    def run(self) -> None:
+        completed = False
+        recovery_needed = False
+        net = None
+        self._started_at = time.monotonic()
+        self._progress = 0
+        self._retry_count = 0
+        try:
+            self.backend.start()
+            self._log_status()
+            self._send(search_device())
+            self._sleep(1.0)
+            self._pump()
+
+            if self.preferred_net is not None and not self.devices.matching(self.preferred_net, self.target_ecu):
+                self._send(search_device(self.preferred_net, self.target_ecu))
+                self._sleep(1.0)
+            net = self.devices.choose_net(self.preferred_net)
+            self.log.info(f"Selected BMS network {net}")
+            targets = self.devices.matching(net, self.target_ecu)
+            target_addresses = {device.ecu for device in targets}
+            if not target_addresses:
+                raise LoaderError(f"no target BMS found on network {net}, addr={self.target_ecu}")
+            for device in targets:
+                self._log_device_status("Before upgrade", device)
+
+            recovery_needed = True
+            self._prepare_target(net)
+
+            self._send(
+                enter_load(net, self.target_ecu, self.firmware.section_count)
+            )
+            self.log.info(
+                f"Entered load mode: net={net}, ecu={self.target_ecu}, "
+                f"sections={self.firmware.section_count}"
+            )
+            self._wait_target_ready(net, target_addresses)
+            target_addresses.update(device.ecu for device in self.devices.matching(net, self.target_ecu))
+            self._sleep(self.timing.load_settle_delay)
+            self._flash_sections(net, target_addresses)
+            # The normal exit sequence controls when a reset is safe to send.
+            recovery_needed = False
+            self._finish_upgrade(net, target_addresses)
+            completed = True
+            self._log_progress(100)
+            self.log.info("CAN firmware upgrade completed")
+        finally:
+            if not completed:
+                self._log_progress(self._progress, failed=True)
+            if recovery_needed and net is not None:
+                self._recover_from_failure(net)
+            self.backend.close()
+
+    def _enter_transmit(self, net: int) -> None:
+        for attempt in range(1, 5):
+            if attempt > 1:
+                self._retry_count += 1
+            self._send(enter_transmit(net, self.target_ecu if self.preferred_net is not None else 0xFF))
+            self._sleep(1.0)
+            self._send(search_device())
+            self._sleep(1.0)
+            self._pump()
+            devices = self.devices.matching(net, self.target_ecu)
+            if devices and all(device.run_model == RUN_TRANSMIT for device in devices):
+                return
+        raise LoaderError("BMS did not enter transmit mode")
+
+    def _rescan(self, net: int) -> None:
+        self.devices.clear()
+        self._send(search_device())
+        self._sleep(2.0)
+        self._pump()
+        if not self.devices.matching(net, self.target_ecu):
+            raise LoaderError(f"BMS disappeared while rescanning network {net}")
+
+    def _prepare_target(self, net: int) -> None:
+        devices = self.devices.matching(net, self.target_ecu)
+        if any(device.run_model == RUN_LOAD for device in devices):
+            self.log.warning("BMS is in load mode; exiting before restart")
+            self._send(exit_load(*self._control_target(net)))
+            self._sleep(1.0)
+            self._rescan(net)
+            devices = self.devices.matching(net, self.target_ecu)
+        if not devices or any(device.run_model != RUN_TRANSMIT for device in devices):
+            self._enter_transmit(net)
+
+    def _wait_target_ready(self, net: int, targets: set[int]) -> None:
+        deadline = time.monotonic() + self.timing.response_timeout
+        next_search = 0.0
+        while time.monotonic() < deadline:
+            now = time.monotonic()
+            if now >= next_search:
+                self._send(search_device())
+                next_search = now + 0.20
+            self._pump()
+            devices = self.devices.matching(net, self.target_ecu)
+            if targets.issubset(device.ecu for device in devices) and all(
+                device.run_model == RUN_LOAD
+                and device.run_state == STATE_LOAD_READY
+                for device in devices
+            ):
+                return
+            self._sleep(self.timing.check_delay)
+        raise LoaderError("BMS did not report load-ready state")
+
+    def _flash_sections(self, net: int, targets: set[int]) -> None:
+        total = self.firmware.section_count
+        for index, section in enumerate(self.firmware.sections, 1):
+            is_last = index == total
+            self._flash_section(net, section, is_last, targets if is_last else None)
+            progress = min(99, index * 100 // total)
+            if progress > self._progress:
+                self._log_progress(progress)
+
+    def _log_progress(self, percent: int, *, failed: bool = False) -> None:
+        self._progress = percent
+        elapsed = time.monotonic() - self._started_at
+        statistics = f"retries={self._retry_count}, elapsed={elapsed:.1f}s"
+        if failed:
+            position = f"at {percent}%" if percent else "before 1%"
+            self.log.warning(f"Upgrade stopped {position}, {statistics}")
+        else:
+            self.log.info(f"Progress {percent}%, {statistics}")
+
+    def _log_device_status(self, phase: str, device: Device) -> None:
+        self.log.info(device_status_line(phase, device))
+
+    def _flash_section(
+        self, net: int, section: FirmwareSection, is_last: bool, final_targets: set[int] | None = None
+    ) -> None:
+        frames = [
+            section_data(net, self.target_ecu, section.data, offset, min(5, len(section.data) - offset))
+            for offset in range(0, len(section.data), 5)
+        ]
+        stage_batch = getattr(self.backend, "stage_batch", None)
+        staged = stage_batch(frames) if stage_batch is not None else None
+        header_ready = False
+        for attempt in range(1, self.timing.max_section_retries + 1):
+            if attempt > 1:
+                self._retry_count += 1
+            self._send(
+                section_start(
+                    net,
+                    self.target_ecu,
+                    section.start_address,
+                    len(section.data),
+                    section.crc,
+                )
+            )
+            self._sleep(self.timing.broadcast_delay)
+            self._send(search_device())
+
+            def prepared() -> bool:
+                self._pump()
+                devices = self.devices.matching(net, self.target_ecu)
+                return bool(devices) and all(
+                    device.run_model == RUN_LOAD
+                    and device.run_state == STATE_LOAD_PREPARED
+                    for device in devices
+                )
+
+            if self._wait(prepared, self.timing.response_timeout):
+                header_ready = True
+                break
+        if not header_ready:
+            raise LoaderError("BMS did not acknowledge the section header")
+
+        resend_payload = True
+        for attempt in range(1, self.timing.max_section_retries + 1):
+            if attempt > 1:
+                self._retry_count += 1
+            if resend_payload:
+                if staged is not None:
+                    self.backend.send_staged_batch(staged, timeout=self.timing.section_timeout)
+                else:
+                    self._send_section_payload(frames)
+            self._send(section_crc(net, self.target_ecu, is_last, section.crc))
+            self._sleep(self.timing.broadcast_delay)
+            if is_last:
+                self._sleep(self.timing.final_flash_wait)
+                self.devices.clear()
+
+            outcome = self._wait_section_outcome(
+                net,
+                self.timing.final_section_timeout if is_last else self.timing.section_timeout,
+                final_targets,
+            )
+            if outcome == "next":
+                return
+            if outcome == "complete":
+                return
+            if outcome == "crc":
+                resend_payload = False
+                self._sleep(0.05)
+                continue
+            if outcome == "retry":
+                resend_payload = True
+                continue
+            raise LoaderError(f"unexpected section result: {outcome}")
+
+        raise LoaderError("BMS failed to flash a section after all retries")
+
+    def _send_section_payload(self, frames: list[CanFrame]) -> None:
+        send_batch = getattr(self.backend, "send_batch", None)
+        if send_batch is not None:
+            send_batch(frames, timeout=self.timing.section_timeout)
+        else:
+            for frame in frames:
+                self._send(frame)
+                self._sleep(self.timing.section_send_delay)
+
+    def _wait_section_outcome(
+        self, net: int, timeout: float, final_targets: set[int] | None = None
+    ) -> str:
+        deadline = time.monotonic() + timeout
+        next_search = 0.0
+        while time.monotonic() < deadline:
+            now = time.monotonic()
+            if now >= next_search:
+                self._send(search_device())
+                next_search = now + 0.10
+
+            self._pump()
+            devices = self.devices.matching(net, self.target_ecu)
+            if not devices:
+                self._sleep(self.timing.check_delay)
+                continue
+            states = [(device.run_model, device.run_state) for device in devices]
+            if any(state == STATE_LOAD_TRANSMIT_FAILED for _, state in states):
+                return "retry"
+            if any(model == RUN_LOAD and state == STATE_FLASH_FAILED for model, state in states):
+                raise LoaderError("BMS reported a flash failure")
+            if final_targets is not None:
+                flashed = {
+                    device.ecu for device in devices
+                    if (device.run_model, device.run_state) in {
+                        (RUN_LOAD, STATE_FLASH_OK), (RUN_APPLICATION, STATE_APP_RUNNING)
+                    }
+                }
+                if final_targets.issubset(flashed):
+                    return "complete"
+            elif any(state == STATE_APP_RUNNING for _, state in states) or all(
+                model == RUN_LOAD and state == STATE_FLASH_OK for model, state in states
+            ):
+                return "complete"
+            if final_targets is None and all(
+                model == RUN_LOAD and state == STATE_LOAD_TRANSMIT_OK
+                for model, state in states
+            ):
+                return "next"
+            if any(
+                model == RUN_LOAD
+                and state == STATE_LOAD_TRANSMITTING
+                for model, state in states
+            ):
+                return "crc"
+            if any(
+                model == RUN_LOAD and state == STATE_LOAD_PREPARED
+                for model, state in states
+            ):
+                self._sleep(0.05)
+                continue
+            self._sleep(self.timing.check_delay)
+        raise LoaderError("timed out waiting for BMS section result")
+
+    def _finish_upgrade(self, net: int, targets: set[int]) -> None:
+        control = self._control_target(net)
+        self._confirm_exit(net, targets, exit_load(*control), {RUN_TRANSMIT, RUN_APPLICATION}, "Exit load")
+        transmit_exit = exit_transmit() if self.preferred_net is None else exit_transmit(*control)
+        running = self._confirm_exit(net, targets, transmit_exit, {RUN_APPLICATION}, "Exit transmit")
+        for device in running:
+            self._log_device_status("Before reset", device)
+
+        self._send(reset_devices(*control))
+        self.log.info(f"Reset command sent after confirming all {len(targets)} target devices")
+        self._sleep(self.timing.reset_settle_delay)
+        self._pump()
+        self.devices.clear()
+
+        deadline = time.monotonic() + self.timing.reset_response_timeout
+        verified: list[Device] = []
+        while time.monotonic() < deadline:
+            self._send(search_device())
+            self._sleep(min(0.25, max(0.0, deadline - time.monotonic())))
+            verified = [
+                device for device in self.devices.matching(net, self.target_ecu)
+                if device.ecu in targets
+                and device.run_model == RUN_APPLICATION and device.run_state == STATE_APP_RUNNING
+            ]
+            if len(verified) == len(targets):
+                break
+
+        self.log.info(f"After reset: {len(verified)}/{len(targets)} target devices confirmed online")
+        for device in sorted(verified, key=lambda device: device.ecu):
+            self._log_device_status("After reset", device)
+        if len(verified) != len(targets):
+            missing = sorted(targets.difference(device.ecu for device in verified))
+            raise LoaderError(f"Post-reset application versions not confirmed: net={net}, addresses={missing}")
+
+    def _confirm_exit(
+        self, net: int, targets: set[int], command: CanFrame, models: set[int], phase: str
+    ) -> list[Device]:
+        for attempt in range(1, 21):
+            if attempt > 1:
+                self._retry_count += 1
+            self._pump()
+            self.devices.clear()
+            self._send(command)
+            self._sleep(self.timing.mode_exit_delay)
+            self._send(search_device())
+            self._sleep(self.timing.mode_exit_delay)
+            confirmed = [
+                device for device in self.devices.matching(net, self.target_ecu)
+                if device.ecu in targets and device.run_model in models
+            ]
+            if len(confirmed) == len(targets):
+                self.log.info(f"{phase}: {len(confirmed)}/{len(targets)} target devices confirmed")
+                return sorted(confirmed, key=lambda device: device.ecu)
+        missing = sorted(targets.difference(device.ecu for device in confirmed))
+        raise LoaderError(
+            f"{phase}: {len(confirmed)}/{len(targets)} confirmed; net={net}, unconfirmed addresses={missing}"
+        )
+
+    def _control_target(self, net: int) -> tuple[int, int]:
+        # Preserve legacy auto-detect behavior. Explicit jobs scope all control writes.
+        return (0xFF, 0xFF) if self.preferred_net is None else (net, self.target_ecu)
+
+    def _recover_from_failure(self, net: int) -> None:
+        self.log.warning("Upgrade failed; attempting to restore the BMS state")
+        control = self._control_target(net)
+        try:
+            settle_batch = getattr(self.backend, "settle_interrupted_batch", None)
+            if settle_batch is not None:
+                settle_batch()
+            for _ in range(3):
+                self._send(exit_load(*control))
+                self._sleep(0.5)
+            self._send(search_device())
+            self._sleep(1.0)
+            self._send(exit_transmit(*control))
+            self._sleep(0.5)
+            self._send(reset_devices(*control))
+            self._sleep(3.0)
+            self.devices.clear()
+            self._send(search_device())
+            self._sleep(2.0)
+            self.log.info("BMS recovery command sequence completed")
+        except Exception as exc:
+            self.log.error(f"Failed to restore the BMS state: {exc}")
+
+    def _send(self, frame: CanFrame) -> None:
+        self.backend.send(frame, timeout=self.timing.response_timeout)
+
+    def _pump(self) -> None:
+        for frame in self.backend.drain_frames():
+            self.devices.update_frame(frame)
+
+    def _wait(self, predicate: Callable[[], bool], timeout: float) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if predicate():
+                return True
+            self._sleep(self.timing.check_delay)
+        return predicate()
+
+    def _sleep(self, seconds: float) -> None:
+        deadline = time.monotonic() + max(0.0, seconds)
+        while True:
+            self._pump()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            time.sleep(min(remaining, 0.02))
+
+    def _log_status(self) -> None:
+        status = getattr(self.backend, "status", None)
+        if status is not None:
+            self.log.info(
+                f"PLC CAN status: rx_ready={status.rx_ready}, "
+                f"diag=0x{status.rx_diag:04X}, tx_ready={status.tx_ready}, "
+                f"bus_off={status.rx_bus_off}, overrun={status.rx_overrun}"
+            )
