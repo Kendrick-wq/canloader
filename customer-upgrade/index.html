@@ -822,6 +822,105 @@
   .field-type { display: inline-block; padding: 1px 6px; border-radius: 5px; background: #eef2f6; color: #526174; font-size: 10.5px; white-space: nowrap; }
   .field-desc { color: var(--muted); font-size: 11.5px; line-height: 1.45; }
   .field-empty { margin: 0; padding: 18px 14px; color: var(--muted); font-size: 12.5px; }
+  .data-view-tabs {
+    display: flex;
+    gap: 2px;
+    margin: 0 0 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .data-view-tab {
+    padding: 9px 14px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 7px 7px 0 0;
+    background: transparent;
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 650;
+  }
+  .data-view-tab:hover { background: #f1f5f9; color: #1d3448; }
+  .data-view-tabs .data-view-tab:hover:not(:disabled) { background: #f1f5f9; color: #1d3448; }
+  .data-view-tab[aria-selected=true],
+  .data-view-tabs .data-view-tab[aria-selected=true]:hover { background: transparent; border-bottom-color: #0f766e; color: #0b4f3c; }
+  .data-view-panel { min-width: 0; }
+  .overview-grid {
+    display: grid;
+    grid-template-columns: minmax(260px, .78fr) minmax(0, 1.7fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .overview-left, .overview-right { display: grid; gap: 12px; min-width: 0; }
+  .overview-battery-card {
+    display: flex;
+    align-items: center;
+    gap: clamp(14px, 2vw, 24px);
+    min-height: 214px;
+    padding: clamp(16px, 2vw, 24px);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: linear-gradient(135deg, #f4fbf8 0%, #eef6fb 100%);
+  }
+  .battery-icon { display: flex; flex-direction: column; align-items: center; flex: none; }
+  .battery-cap { width: 34px; height: 8px; margin-bottom: -2px; border: 3px solid #1d3448; border-bottom: 0; border-radius: 4px 4px 0 0; background: #fff; }
+  .battery-body { position: relative; width: 78px; height: 154px; overflow: hidden; border: 4px solid #1d3448; border-radius: 11px; background: #e8f0f5; }
+  .battery-fill { position: absolute; inset: auto 0 0; height: 0%; background: linear-gradient(180deg, #34d399, #059669); transition: height .45s ease, background .25s ease; }
+  .battery-fill[data-level=mid] { background: linear-gradient(180deg, #fbbf24, #d97706); }
+  .battery-fill[data-level=low] { background: linear-gradient(180deg, #fb7185, #dc2626); }
+  #battery-percent { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; color: #0f2a3a; font: 700 20px/1 Inter, "Segoe UI", sans-serif; text-shadow: 0 1px 0 #fff; }
+  .battery-caption { display: grid; gap: 4px; min-width: 0; }
+  .battery-caption span { color: #1d3448; font-size: 15px; font-weight: 700; }
+  .battery-caption small { color: var(--muted); font-size: 11.5px; }
+  .overview-live-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .overview-live-values article,
+  .overview-metric {
+    min-width: 0;
+    padding: 13px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fff;
+  }
+  .overview-live-values span, .overview-metric span { display: block; color: #64748b; font-size: 11px; font-weight: 650; }
+  .overview-live-values strong { display: block; margin-top: 5px; color: #122c3f; font-size: clamp(21px, 2.3vw, 30px); font-variant-numeric: tabular-nums; line-height: 1.15; overflow-wrap: anywhere; }
+  .overview-live-values small, .overview-metric small { display: block; margin-top: 4px; color: var(--muted); font-size: 10.5px; }
+  .overview-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .overview-metric strong { display: block; margin-top: 5px; color: #122c3f; font-size: 19px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .alarm-panel { overflow: hidden; }
+  .alarm-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .alarm-head h3 { margin: 0; font-size: 14px; }
+  .alarm-head p { margin: 3px 0 0; color: var(--muted); font-size: 11.5px; }
+  .alarm-list { max-height: 410px; margin: 0; padding: 4px 0; overflow: auto; list-style: none; }
+  .alarm-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 7px 14px; border-bottom: 1px solid #f0f4f7; }
+  .alarm-row:last-child { border-bottom: 0; }
+  .alarm-dot { width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; }
+  .alarm-row[data-state=normal] .alarm-dot { background: #10b981; box-shadow: 0 0 0 3px #d1fae5; }
+  .alarm-row[data-state=active] .alarm-dot { background: #ef4444; box-shadow: 0 0 0 3px #fee2e2; }
+  .alarm-copy { min-width: 0; }
+  .alarm-copy strong { display: block; overflow: hidden; color: #1d3448; font-size: 11.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .alarm-copy small { display: block; margin-top: 1px; color: var(--muted); font-size: 10px; }
+  .alarm-state { color: #64748b; font-size: 10px; white-space: nowrap; }
+  .alarm-row[data-state=active] .alarm-state { color: #b91c1c; font-weight: 700; }
+  .alarm-row[data-state=normal] .alarm-state { color: #047857; }
+  .placeholder-panel { display: grid; place-items: center; min-height: 360px; padding: 30px; border: 1px dashed #c3d0dc; border-radius: 12px; background: var(--surface); text-align: center; }
+  .placeholder-panel h2 { margin: 10px 0 4px; font-size: 18px; }
+  .placeholder-panel p { max-width: 460px; margin: 0; color: var(--muted); font-size: 12.5px; }
+  .data-detail-layout { display: grid; grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); gap: 12px; align-items: start; }
+  .main-index-sidebar { display: grid; gap: 5px; max-height: 70vh; overflow: auto; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: #fbfcfe; }
+  .main-index-item { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; width: 100%; padding: 8px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #1d3448; text-align: left; }
+  .main-index-item:hover { border-color: #cfe0ea; background: #fff; }
+  .main-index-sidebar .main-index-item:hover:not(:disabled) { border-color: #cfe0ea; background: #fff; color: #1d3448; }
+  .main-index-item[aria-current=true] { border-color: #8bcbb8; background: #eaf8f3; }
+  .main-index-sidebar .main-index-item[aria-current=true]:hover:not(:disabled) { border-color: #8bcbb8; background: #eaf8f3; color: #1d3448; }
+  .main-index-item .index-number { padding: 3px 5px; border-radius: 5px; background: #e8eef3; color: #334155; font: 700 10.5px Consolas, monospace; white-space: nowrap; }
+  .main-index-item[aria-current=true] .index-number { background: #c9efdf; color: #065f46; }
+  .main-index-item span:last-child { min-width: 0; }
+  .main-index-item strong { display: block; overflow: hidden; font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+  .main-index-item small { display: block; margin-top: 1px; color: var(--muted); font-size: 10px; }
+  .main-index-detail { min-width: 0; }
+  .main-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 2px 2px 11px; }
+  .main-detail-head h3 { margin: 3px 0 0; font-size: 16px; }
+  .main-detail-head p { margin: 3px 0 0; color: var(--muted); font-size: 11.5px; }
+  .main-detail-head .main-index-index { display: inline-block; }
+  .skip-login { width: 100%; margin-top: 8px; }
   .params-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
   .params-toolbar input { max-width: 320px; min-height: 38px; margin: 0; }
 
@@ -850,6 +949,10 @@
     .device-tree { max-height: 240px; }
     .module-header { flex-direction: column; }
     .module-actions { justify-content: flex-start; }
+    .overview-grid { grid-template-columns: minmax(0, 1fr); }
+    .data-detail-layout { grid-template-columns: minmax(0, 1fr); }
+    .main-index-sidebar { display: flex; max-height: none; overflow-x: auto; }
+    .main-index-item { min-width: 210px; }
   }
   @media (max-width: 760px) {
     header.app-header { position: static; }
@@ -877,6 +980,14 @@
     .category-tabs::-webkit-scrollbar { display: none; }
     .category-tab { flex: none; }
     #data-search { width: 100%; }
+    .data-view-tabs { overflow-x: auto; }
+    .data-view-tab { flex: none; }
+    .overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .overview-battery-card { min-height: 190px; }
+    .battery-body { width: 66px; height: 132px; }
+    .battery-cap { width: 30px; }
+    #battery-percent { font-size: 17px; }
+    .alarm-list { max-height: 340px; }
     .main-index-summary { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 10px 30px 10px 11px; }
     .main-index-index { padding: 3px 6px; font-size: 11px; }
     .main-index-copy strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -968,6 +1079,7 @@
         <button id="close-connection" type="button">取消</button>
       </div>
     </form>
+    <button id="skip-login" class="outline skip-login" type="button">免登录进入</button>
 </dialog>
 <main class="workspace" id="workspace">
   <aside class="panel device-tree-panel" aria-labelledby="device-tree-title">
@@ -1022,15 +1134,58 @@
       </div>
       <div id="data-shell" hidden>
         <p id="data-live-status" class="notice" role="status">连接 PLC 并查询设备后开始读取 CAN 报文。</p>
-        <p id="data-summary" class="data-summary"></p>
-        <div id="data-kpis" class="metric-grid"></div>
-        <section class="panel data-browser" aria-labelledby="data-browser-title">
-          <div class="data-browser-head">
-            <div id="data-categories" class="category-tabs" role="tablist" aria-label="数据类别"></div>
-            <input id="data-search" type="search" placeholder="搜索主索引、类别或变量" aria-label="搜索数据点">
+        <div class="data-view-tabs" role="tablist" aria-label="数据查看页面">
+          <button id="data-view-overview" class="data-view-tab" type="button" role="tab" aria-selected="true" aria-controls="data-overview-panel" data-view="overview">状态概览</button>
+          <button id="data-view-detail" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-detail-panel" data-view="detail">详细状态</button>
+          <button id="data-view-reserved" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-reserved-panel" data-view="reserved">预留</button>
+        </div>
+        <div id="data-overview-panel" class="data-view-panel" role="tabpanel" aria-labelledby="data-view-overview">
+          <div class="overview-grid">
+            <section class="overview-left" aria-label="电池簇概览">
+              <article class="overview-battery-card">
+                <div class="battery-icon" aria-hidden="true">
+                  <span class="battery-cap"></span>
+                  <div class="battery-body"><div id="battery-fill" class="battery-fill"></div><span id="battery-percent">—</span></div>
+                </div>
+                <div class="battery-caption"><span>电池簇 SOC</span><small>实时剩余电量</small></div>
+              </article>
+              <div class="overview-live-values">
+                <article><span>总电压</span><strong id="overview-voltage">—</strong><small>电池组整体</small></article>
+                <article><span>输出电流</span><strong id="overview-current">—</strong><small>负数表示充电</small></article>
+              </div>
+            </section>
+            <section class="overview-right" aria-label="关键参数与告警">
+              <div id="overview-metrics" class="overview-metrics"></div>
+              <section class="panel alarm-panel" aria-labelledby="alarm-title">
+                <header class="alarm-head">
+                  <div><h3 id="alarm-title">告警</h3><p id="alarm-summary">加载模板后显示全部告警定义。</p></div>
+                  <span class="context-chip">索引 52 / 53</span>
+                </header>
+                <ul id="alarm-list" class="alarm-list"></ul>
+              </section>
+            </section>
           </div>
-          <div id="data-main-list" class="main-index-list"></div>
-        </section>
+        </div>
+        <div id="data-detail-panel" class="data-view-panel" role="tabpanel" aria-labelledby="data-view-detail" hidden>
+          <p id="data-summary" class="data-summary"></p>
+          <section class="panel data-browser" aria-labelledby="data-browser-title">
+            <div class="data-browser-head">
+              <div id="data-categories" class="category-tabs" role="tablist" aria-label="数据类别"></div>
+              <input id="data-search" type="search" placeholder="搜索主索引、类别或变量" aria-label="搜索数据点">
+            </div>
+            <div class="data-detail-layout">
+              <aside id="data-main-sidebar" class="main-index-sidebar" aria-label="主索引列表"></aside>
+              <section id="data-main-detail" class="main-index-detail" aria-live="polite"></section>
+            </div>
+          </section>
+        </div>
+        <div id="data-reserved-panel" class="data-view-panel" role="tabpanel" aria-labelledby="data-view-reserved" hidden>
+          <div class="placeholder-panel">
+            <div class="gate-icon" aria-hidden="true">···</div>
+            <h2>预留页面</h2>
+            <p>后续可在这里接入趋势曲线、历史数据或自定义看板。</p>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1269,6 +1424,10 @@
   let template = {state:'none', name:'', size:0};
   let activeModule = 'upgrade';
   let dataPage = 'all';
+  let dataView = 'overview';
+  let selectedMainIndex = null;
+  let currentDataMains = [];
+  let overviewAlarmRows = [];
   let dataRenderedToken = null;
   let dataQuery = '';
   let clusterAddress = 80;
@@ -1454,6 +1613,8 @@
       if (!response.ok) throw new Error(result.error || '模板解析失败。');
       template = {state: 'ready', name: file.name, size: file.size, data: result};
       dataPage = 'all';
+      dataView = 'overview';
+      selectedMainIndex = null;
       dataQuery = '';
       byId('data-search').value = '';
       renderTemplate();
@@ -1488,44 +1649,152 @@
     const data = template.data;
     if (!data) return;
     if (dataPage !== 'all' && !data.pages.some(page => page.name === dataPage)) dataPage = 'all';
-    renderDataKpis(data);
+    renderDataOverview(data);
     renderDataCategories();
     renderDataMainList();
+    selectDataView(dataView, false);
     dataRenderedToken = data.token ?? template.name;
   }
-  function renderDataKpis(data) {
-    const container = byId('data-kpis');
+  function fieldFor(data, main, sub) {
+    const group = data.mainIndices.find(item => item.index === String(main));
+    return group?.fields.find(item => String(item.sub) === String(sub));
+  }
+  function numberFromText(text) {
+    const number = Number.parseFloat(String(text ?? '').replace(/[^\d.+-]/g, ''));
+    return Number.isFinite(number) ? number : null;
+  }
+  function bitfieldValue(text) {
+    if (text == null || text === '—') return null;
+    const source = String(text).trim();
+    const binary = source.match(/^0b([01]+)$/i);
+    if (binary) return Number.parseInt(binary[1], 2);
+    if (/^-?\d+$/.test(source)) return Number.parseInt(source, 10);
+    return null;
+  }
+  function selectDataView(name, rerender = true) {
+    if (!['overview', 'detail', 'reserved'].includes(name)) name = 'overview';
+    dataView = name;
+    for (const tab of document.querySelectorAll('.data-view-tab')) {
+      tab.setAttribute('aria-selected', String(tab.dataset.view === name));
+    }
+    for (const panel of ['overview', 'detail', 'reserved']) {
+      byId(`data-${panel}-panel`).hidden = panel !== name;
+    }
+    if (!rerender) return;
+    if (name === 'overview') updateOverview();
+    if (name === 'detail') renderDataMainList();
+  }
+  function renderDataOverview(data) {
+    const voltage = fieldFor(data, 80, 0);
+    const current = fieldFor(data, 80, 1);
+    const voltageElement = byId('overview-voltage');
+    const currentElement = byId('overview-current');
+    voltageElement.replaceChildren();
+    currentElement.replaceChildren();
+    if (voltage) bindLiveValue(voltageElement, 80, voltage.sub);
+    else voltageElement.textContent = '—';
+    if (current) bindLiveValue(currentElement, 80, current.sub);
+    else currentElement.textContent = '—';
+
+    const metrics = [
+      ['最高单体电压', 93, 0, 93, 5, '电池 #'],
+      ['最低单体电压', 93, 15, 93, 20, '电池 #'],
+      ['最高单体温度', 82, 4, 82, 3, '电池 #'],
+      ['最低单体温度', 82, 1, 82, 0, '电池 #'],
+      ['最高连接器温度', 99, 0, 99, 1, '连接器 #'],
+      ['最低连接器温度', 99, 2, 99, 3, '连接器 #'],
+    ];
+    const container = byId('overview-metrics');
     container.replaceChildren();
-    const preferred = data.mainIndices.find(main => main.index === '80' && main.readOnly);
-    const fallback = data.mainIndices.find(main => main.readOnly && main.fields.length);
-    const source = preferred ?? fallback;
-    const fields = source ? source.fields.slice(0, 4) : [];
-    if (!fields.length) {
+    for (const [label, main, sub, noteMain, noteSub, notePrefix] of metrics) {
       const card = document.createElement('article');
-      card.className = 'metric-card';
-      const label = document.createElement('span');
-      label.textContent = '模板数据点';
+      card.className = 'overview-metric';
+      const title = document.createElement('span');
+      title.textContent = label;
       const value = document.createElement('strong');
       value.textContent = '—';
+      if (fieldFor(data, main, sub)) bindLiveValue(value, main, sub);
       const note = document.createElement('small');
-      note.textContent = '当前状态中没有可用的只读主索引';
-      card.append(label, value, note);
-      container.append(card);
-      return;
-    }
-    for (const field of fields) {
-      const card = document.createElement('article');
-      card.className = 'metric-card';
-      const label = document.createElement('span');
-      label.textContent = field.name;
-      const value = document.createElement('strong');
-      bindLiveValue(value, source.index, field.sub);
-      const note = document.createElement('small');
-      note.textContent = [field.type, field.description].filter(Boolean).join(' · ');
-      note.title = field.description || '';
-      card.append(label, value, note);
+      note.textContent = '等待数据';
+      if (fieldFor(data, noteMain, noteSub)) bindLiveValue(note, noteMain, noteSub, notePrefix);
+      card.append(title, value, note);
       container.append(card);
     }
+
+    const alarms = Array.isArray(data.alarms) ? data.alarms : [];
+    const list = byId('alarm-list');
+    list.replaceChildren();
+    overviewAlarmRows = [];
+    if (!alarms.length) {
+      const empty = document.createElement('li');
+      empty.className = 'alarm-row';
+      empty.dataset.state = 'unknown';
+      empty.innerHTML = '<span class="alarm-dot"></span><span class="alarm-copy"><strong>模板没有告警定义</strong><small>故障告警信息表为空</small></span><span class="alarm-state">—</span>';
+      list.append(empty);
+    }
+    for (const alarm of alarms) {
+      const row = document.createElement('li');
+      row.className = 'alarm-row';
+      row.dataset.state = 'unknown';
+      const dot = document.createElement('span');
+      dot.className = 'alarm-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      const copy = document.createElement('span');
+      copy.className = 'alarm-copy';
+      const name = document.createElement('strong');
+      name.textContent = alarm.name;
+      const meta = document.createElement('small');
+      meta.textContent = `${alarm.label} · 索引 ${alarm.address} / 子索引 ${alarm.word} / bit ${alarm.bit}`;
+      copy.append(name, meta);
+      const state = document.createElement('span');
+      state.className = 'alarm-state';
+      state.textContent = '未收到';
+      row.append(dot, copy, state);
+      list.append(row);
+      overviewAlarmRows.push({element: row, state, address: alarm.address, word: alarm.word, bit: alarm.bit});
+    }
+    updateOverview();
+  }
+  function updateOverview() {
+    const socText = liveValues['80:3']?.text;
+    const soc = numberFromText(socText);
+    const fill = byId('battery-fill');
+    const percent = byId('battery-percent');
+    if (soc == null) {
+      fill.style.height = '0%';
+      fill.dataset.level = '';
+      percent.textContent = '—';
+    } else {
+      const level = Math.max(0, Math.min(100, soc));
+      fill.style.height = `${level}%`;
+      fill.dataset.level = level < 20 ? 'low' : level < 50 ? 'mid' : '';
+      percent.textContent = socText;
+    }
+    let active = 0;
+    let normal = 0;
+    let unknown = 0;
+    for (const row of overviewAlarmRows) {
+      const value = bitfieldValue(liveValues[`${row.address}:${row.word}`]?.text);
+      const triggered = value != null && ((value >> row.bit) & 1) === 1;
+      if (value == null) {
+        row.element.dataset.state = 'unknown';
+        row.state.textContent = '未收到';
+        unknown += 1;
+      } else if (triggered) {
+        row.element.dataset.state = 'active';
+        row.state.textContent = row.address === 52 ? '告警' : '故障';
+        active += 1;
+      } else {
+        row.element.dataset.state = 'normal';
+        row.state.textContent = '正常';
+        normal += 1;
+      }
+    }
+    const summary = byId('alarm-summary');
+    const total = overviewAlarmRows.length;
+    summary.textContent = total
+      ? `已触发 ${active} 条 · 正常 ${normal} 条` + (unknown ? ` · 未收到 ${unknown} 条` : '')
+      : '模板没有告警定义';
   }
   function selectDataPage(page) {
     dataPage = page;
@@ -1562,14 +1831,16 @@
   function clusterLabel(address) {
     return `第 ${address - 79} 簇 · ${address} (${deviceHex({address})})`;
   }
-  function bindLiveValue(element, main, sub) {
+  function bindLiveValue(element, main, sub, prefix = '') {
     element.dataset.liveMain = main;
     element.dataset.liveSub = sub;
+    element.dataset.livePrefix = prefix;
     element.dataset.array = String(Boolean(arrayLength(sub)));
     updateLiveValue(element);
   }
   function updateLiveValue(element) {
     const {liveMain: main, liveSub: sub} = element.dataset;
+    const prefix = element.dataset.livePrefix || '';
     const count = arrayLength(sub);
     const first = Number.parseInt(sub, 10);
     const entries = [];
@@ -1579,18 +1850,20 @@
         if (value) entries.push({index, ...value});
       }
     }
-    const text = entries.length
+    let text = entries.length
       ? count
         ? `${entries.slice(0, 3).map(value => `[${value.index}] ${value.text}`).join('、')}`
           + (entries.length > 3 ? ` … 已收 ${entries.length}/${count} 项` : `（${entries.length}/${count} 项）`)
         : entries.map(value => value.stale ? `${value.text}（过期）` : value.text).join('、')
       : count ? `等待数据（${count} 项）` : '—';
+    if (prefix && !count && text !== '—') text = `${prefix}${text}`;
     if (element.textContent !== text) element.textContent = text;
     element.dataset.liveStale = String(entries.length > 0 && entries.every(value => value.stale));
   }
   function applyLiveValues(values) {
     liveValues = values;
     document.querySelectorAll('[data-live-main]').forEach(updateLiveValue);
+    updateOverview();
   }
   function setLiveStatus(message) {
     const status = byId('data-live-status');
@@ -1655,8 +1928,8 @@
   function renderDataMainList() {
     const data = template.data;
     if (!data) return;
-    const list = byId('data-main-list');
-    list.replaceChildren();
+    const sidebar = byId('data-main-sidebar');
+    sidebar.replaceChildren();
     const query = dataQuery.trim().toLowerCase();
     const selected = [];
     for (const main of data.mainIndices) {
@@ -1672,95 +1945,124 @@
       }
       selected.push({main, fields});
     }
+    currentDataMains = selected;
     const summary = byId('data-summary');
     const shownFields = selected.reduce((total, item) => total + item.fields.length, 0);
     summary.textContent = `当前状态 · ${selected.length} 个只读主索引 · ${shownFields} 个字段`
       + (dataPage === 'all' ? ` · 共 ${data.summary.mainIndexCount} 个主索引` : ` · 类别：${dataPage}`);
     if (!selected.length) {
+      selectedMainIndex = null;
       const empty = document.createElement('p');
       empty.className = 'empty';
       empty.textContent = '没有匹配的只读主索引。';
-      list.append(empty);
+      sidebar.append(empty);
+      byId('data-main-detail').replaceChildren(empty.cloneNode(true));
       return;
     }
+    if (!selected.some(item => item.main.index === selectedMainIndex)) {
+      selectedMainIndex = selected[0].main.index;
+    }
     for (const {main, fields} of selected) {
-      const card = document.createElement('details');
-      card.className = 'main-index-card';
-      card.open = Boolean(query);
-      const summaryRow = document.createElement('summary');
-      summaryRow.className = 'main-index-summary';
-      const index = document.createElement('span');
-      index.className = 'main-index-index';
-      const number = Number(main.index);
-      const hex = Number.isFinite(number) ? ` (0x${number.toString(16).toUpperCase().padStart(2, '0')})` : '';
-      index.textContent = `主索引 ${main.index}${hex}`;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'main-index-item';
+      button.dataset.mainIndex = main.index;
+      button.setAttribute('aria-current', String(main.index === selectedMainIndex));
+      const number = document.createElement('span');
+      number.className = 'index-number';
+      number.textContent = main.index;
       const copy = document.createElement('span');
-      copy.className = 'main-index-copy';
       const title = document.createElement('strong');
       title.textContent = main.category;
       const subtitle = document.createElement('small');
-      subtitle.textContent = `${main.page} · ${main.device || '设备'} · ${fields.length} 项`;
+      subtitle.textContent = `${fields.length} 项 · ${main.page}`;
       copy.append(title, subtitle);
-      const meta = document.createElement('span');
-      meta.className = 'main-index-meta';
-      const access = document.createElement('span');
-      access.className = 'access-badge';
-      access.dataset.access = main.access;
-      access.textContent = dataAccessLabel(main);
-      const chevron = document.createElement('span');
-      chevron.className = 'main-index-chevron';
-      chevron.setAttribute('aria-hidden', 'true');
-      chevron.textContent = '▾';
-      meta.append(access, chevron);
-      summaryRow.append(index, copy, meta);
-      const body = document.createElement('div');
-      body.className = 'main-index-body';
-      const wrap = document.createElement('div');
-      wrap.className = 'field-table-wrap';
-      const table = document.createElement('table');
-      table.className = 'field-table';
-      const head = document.createElement('tr');
-      for (const name of ['子索引', '变量名称', '数值', '类型', '说明']) {
-        const cell = document.createElement('th');
-        cell.scope = 'col';
-        cell.textContent = name;
-        head.append(cell);
-      }
-      const thead = document.createElement('thead');
-      thead.append(head);
-      const tbody = document.createElement('tbody');
-      for (const field of fields) {
-        const row = document.createElement('tr');
-        const sub = document.createElement('td');
-        sub.className = 'field-sub';
-        sub.textContent = field.sub || '—';
-        const name = document.createElement('td');
-        name.className = 'field-name';
-        name.textContent = field.name;
-        const value = document.createElement('td');
-        value.className = 'field-value';
-        bindLiveValue(value, main.index, field.sub);
-        const type = document.createElement('td');
-        const badge = document.createElement('span');
-        badge.className = 'field-type';
-        const parts = [field.type];
-        if (field.format === 2) parts.push('位域');
-        if (field.scale != null && field.scale !== '') parts.push(`×${field.scale}`);
-        if (field.offset != null && field.offset !== '') parts.push(`+${field.offset}`);
-        badge.textContent = parts.filter(Boolean).join(' · ') || '—';
-        type.append(badge);
-        const description = document.createElement('td');
-        description.className = 'field-desc';
-        description.textContent = field.description || '';
-        row.append(sub, name, value, type, description);
-        tbody.append(row);
-      }
-      table.append(thead, tbody);
-      wrap.append(table);
-      body.append(wrap);
-      card.append(summaryRow, body);
-      list.append(card);
+      button.append(number, copy);
+      button.addEventListener('click', () => selectMainIndex(main.index));
+      sidebar.append(button);
     }
+    renderMainDetail();
+  }
+  function selectMainIndex(index) {
+    selectedMainIndex = String(index);
+    for (const button of document.querySelectorAll('#data-main-sidebar .main-index-item')) {
+      button.setAttribute('aria-current', String(button.dataset.mainIndex === selectedMainIndex));
+    }
+    renderMainDetail();
+  }
+  function renderMainDetail() {
+    const detail = byId('data-main-detail');
+    detail.replaceChildren();
+    const entry = currentDataMains.find(item => item.main.index === selectedMainIndex);
+    if (!entry) {
+      const empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = '选择左侧主索引查看数据。';
+      detail.append(empty);
+      return;
+    }
+    const {main, fields} = entry;
+    const number = Number(main.index);
+    const hex = Number.isFinite(number) ? ` (0x${number.toString(16).toUpperCase().padStart(2, '0')})` : '';
+    const head = document.createElement('div');
+    head.className = 'main-detail-head';
+    const copy = document.createElement('div');
+    const index = document.createElement('span');
+    index.className = 'main-index-index';
+    index.textContent = `主索引 ${main.index}${hex}`;
+    const title = document.createElement('h3');
+    title.textContent = main.category;
+    const subtitle = document.createElement('p');
+    subtitle.textContent = `${main.page} · ${main.device || '设备'} · ${fields.length} 项`;
+    copy.append(index, title, subtitle);
+    const access = document.createElement('span');
+    access.className = 'access-badge';
+    access.dataset.access = main.access;
+    access.textContent = dataAccessLabel(main);
+    head.append(copy, access);
+    const wrap = document.createElement('div');
+    wrap.className = 'field-table-wrap';
+    const table = document.createElement('table');
+    table.className = 'field-table';
+    const headRow = document.createElement('tr');
+    for (const name of ['子索引', '变量名称', '数值', '类型', '说明']) {
+      const cell = document.createElement('th');
+      cell.scope = 'col';
+      cell.textContent = name;
+      headRow.append(cell);
+    }
+    const thead = document.createElement('thead');
+    thead.append(headRow);
+    const tbody = document.createElement('tbody');
+    for (const field of fields) {
+      const row = document.createElement('tr');
+      const sub = document.createElement('td');
+      sub.className = 'field-sub';
+      sub.textContent = field.sub || '—';
+      const name = document.createElement('td');
+      name.className = 'field-name';
+      name.textContent = field.name;
+      const value = document.createElement('td');
+      value.className = 'field-value';
+      bindLiveValue(value, main.index, field.sub);
+      const type = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = 'field-type';
+      const parts = [field.type];
+      if (field.format === 2) parts.push('位域');
+      if (field.scale != null && field.scale !== '') parts.push(`×${field.scale}`);
+      if (field.offset != null && field.offset !== '') parts.push(`+${field.offset}`);
+      badge.textContent = parts.filter(Boolean).join(' · ') || '—';
+      type.append(badge);
+      const description = document.createElement('td');
+      description.className = 'field-desc';
+      description.textContent = field.description || '';
+      row.append(sub, name, value, type, description);
+      tbody.append(row);
+    }
+    table.append(thead, tbody);
+    wrap.append(table);
+    detail.append(head, wrap);
   }
   function renderDiscoveryCount() {
     const count = discovery.devices.length;
@@ -2298,6 +2600,11 @@
     if (!dialog.open) dialog.showModal();
   }
   byId('close-connection').addEventListener('click', () => byId('connection-dialog').close());
+  byId('skip-login').addEventListener('click', () => {
+    initialStatus = false;
+    byId('connection-dialog').close();
+    showToast('已免登录进入，可加载 Excel 模板查看数据结构。');
+  });
   byId('connection-dialog').addEventListener('close', () => { byId('password').value = ''; });
   byId('connection-action').addEventListener('click', () => {
     initialStatus = false;
@@ -2419,6 +2726,9 @@
     button.addEventListener('click', () => selectModule('upgrade', true));
   }
   byId('template-file').addEventListener('change', event => applyTemplateFile(event.target.files[0]));
+  for (const tab of document.querySelectorAll('.data-view-tab')) {
+    tab.addEventListener('click', () => selectDataView(tab.dataset.view));
+  }
   for (let address = 80; address <= 88; address++) {
     byId('data-cluster').add(new Option(clusterLabel(address), address));
   }

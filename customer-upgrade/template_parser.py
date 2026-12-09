@@ -34,41 +34,101 @@ def _number(value: Any) -> int | float | str | None:
     return int(number) if number.is_integer() else number
 
 
-def _read_xls(path: Path) -> list[list[Any]]:
-    try:
-        import xlrd
-    except ImportError as exc:  # pragma: no cover - packaging guard
-        raise TemplateError('缺少 xlrd 依赖，无法读取 .xls 文件。') from exc
-    book = xlrd.open_workbook(str(path))
-    sheet = next((item for item in book.sheets() if item.name.strip() == '当前状态'), None)
-    if sheet is None:
-        raise TemplateError('模板缺少「当前状态」工作表。')
-    return [[sheet.cell_value(row, col) for col in range(sheet.ncols)] for row in range(sheet.nrows)]
-
-
-def _read_xlsx(path: Path) -> list[list[Any]]:
-    try:
-        from openpyxl import load_workbook
-    except ImportError as exc:  # pragma: no cover - packaging guard
-        raise TemplateError('缺少 openpyxl 依赖，无法读取 .xlsx 文件。') from exc
-    book = load_workbook(str(path), read_only=True, data_only=True)
-    try:
-        sheet = next((item for item in book.worksheets if item.title.strip() == '当前状态'), None)
+def _read_sheet(path: Path, sheet_name: str) -> list[list[Any]]:
+    suffix = path.suffix.lower()
+    if suffix == '.xls':
+        try:
+            import xlrd
+        except ImportError as exc:  # pragma: no cover - packaging guard
+            raise TemplateError('缺少 xlrd 依赖，无法读取 .xls 文件。') from exc
+        book = xlrd.open_workbook(str(path))
+        sheet = next((item for item in book.sheets() if item.name.strip() == sheet_name), None)
         if sheet is None:
-            raise TemplateError('模板缺少「当前状态」工作表。')
-        return [list(row) for row in sheet.iter_rows(values_only=True)]
-    finally:
-        book.close()
+            raise TemplateError(f'模板缺少「{sheet_name}」工作表。')
+        return [[sheet.cell_value(row, col) for col in range(sheet.ncols)] for row in range(sheet.nrows)]
+    if suffix == '.xlsx':
+        try:
+            from openpyxl import load_workbook
+        except ImportError as exc:  # pragma: no cover - packaging guard
+            raise TemplateError('缺少 openpyxl 依赖，无法读取 .xlsx 文件。') from exc
+        book = load_workbook(str(path), read_only=True, data_only=True)
+        try:
+            sheet = next((item for item in book.worksheets if item.title.strip() == sheet_name), None)
+            if sheet is None:
+                raise TemplateError(f'模板缺少「{sheet_name}」工作表。')
+            return [list(row) for row in sheet.iter_rows(values_only=True)]
+        finally:
+            book.close()
+    raise TemplateError('只支持 .xls 或 .xlsx 文件。')
+
+
+def parse_alarms(path: Path) -> list[dict[str, Any]]:
+    try:
+        rows = _read_sheet(path, '故障告警信息')
+    except TemplateError:
+        return []
+    header_row = None
+    headers: list[str] = []
+    for index, row in enumerate(rows[:20]):
+        values = [_text(value) for value in row]
+        if {'地址', 'bit', '变量名称', '子索引'} <= set(values):
+            header_row = index
+            headers = values
+            break
+    if header_row is None:
+        return []
+    columns: dict[str, int] = {}
+    for index, header in enumerate(headers):
+        if header and header not in columns:
+            columns[header] = index
+
+    current_address = ''
+    current_word = ''
+    alarms = []
+    seen = set()
+    for row in rows[header_row + 1:]:
+        def value(name: str) -> Any:
+            index = columns.get(name)
+            return row[index] if index is not None and index < len(row) else None
+
+        address = _text(value('地址')) or current_address
+        if address:
+            current_address = address
+        word = _text(value('子索引')) or current_word
+        if word:
+            current_word = word
+        name = _text(value('变量名称'))
+        bit = _number(value('bit'))
+        if not name or not address or bit is None or not word:
+            continue
+        try:
+            address_number = int(float(address))
+            word_number = int(float(word))
+            bit_number = int(float(bit))
+        except (TypeError, ValueError):
+            continue
+        if address_number not in (52, 53) or not 0 <= word_number <= 3 or not 0 <= bit_number <= 15:
+            continue
+        key = (address_number, word_number, bit_number)
+        if key in seen:
+            continue
+        seen.add(key)
+        alarms.append({
+            'address': address_number,
+            'word': word_number,
+            'bit': bit_number,
+            'name': name,
+            'description': _text(value('含义说明')),
+            'level': 'alarm' if address_number == 52 else 'fault',
+            'label': '告警' if address_number == 52 else '故障',
+        })
+    alarms.sort(key=lambda item: (item['address'], item['word'], item['bit']))
+    return alarms
+
 
 
 def parse_template(path: Path) -> dict[str, Any]:
-    suffix = path.suffix.lower()
-    if suffix == '.xls':
-        rows = _read_xls(path)
-    elif suffix == '.xlsx':
-        rows = _read_xlsx(path)
-    else:
-        raise TemplateError('只支持 .xls 或 .xlsx 文件。')
+    rows = _read_sheet(path, '当前状态')
 
     header_row = None
     headers: list[str] = []
@@ -175,6 +235,7 @@ def parse_template(path: Path) -> dict[str, Any]:
                 'mainIndices': [item['index'] for item in items],
             })
     ro_main = sum(1 for item in main_indices if item['readOnly'])
+    alarms = parse_alarms(path)
     return {
         'sheet': '当前状态',
         'summary': {
@@ -182,7 +243,9 @@ def parse_template(path: Path) -> dict[str, Any]:
             'fieldCount': sum(item['fieldCount'] for item in main_indices),
             'pageCount': len(pages),
             'readOnlyMainIndexCount': ro_main,
+            'alarmCount': len(alarms),
         },
         'pages': pages,
         'mainIndices': main_indices,
+        'alarms': alarms,
     }
