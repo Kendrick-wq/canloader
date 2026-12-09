@@ -1,10 +1,13 @@
 """Loopback-only web UI for the PLC CAN firmware upgrader."""
 
 import argparse
+import base64
+import binascii
 from contextlib import closing, nullcontext
 from datetime import datetime
 import errno
 import gzip
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
@@ -23,11 +26,15 @@ import webbrowser
 
 import paramiko
 from canloader.firmware import parse_firmware
+from live_data import CanFeed, index_fields
+from template_parser import TemplateError, parse_template
 
 
 ASSETS = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 RELEASE_FILES = ("release.tar.gz", "dependencies.tar.gz", "dependencies.json")
 MAX_REQUEST = 5 * 1024 * 1024
+MAX_TEMPLATE = 4 * 1024 * 1024
+MAX_TEMPLATE_REQUEST = 4 * ((MAX_TEMPLATE + 2) // 3) + 1024
 PROGRESS = re.compile(r"\bProgress (\d+)%, retries=(\d+), elapsed=([\d.]+)s")
 DEVICE_STATUS = re.compile(r"\b(Discovered|Before upgrade|Before reset|After reset): net=(\d+), addr=(\d+).*?\bboot=([^,\s]+), app=([^,\s]+)")
 DRIVER_INSTALL_REQUIRED = 3
@@ -65,6 +72,7 @@ class Job:
         self.net = net
         self.discover = discover
         self.install = install
+        self.reader_command = None
         self.lock = Lock()
         self.cancel_requested = Event()
         self.lines = []
@@ -347,6 +355,10 @@ def run_upgrade(job, device, name=None, source=None):
                 return
             if not all((ASSETS / name).is_file() for name in RELEASE_FILES):
                 raise RuntimeError("The package is missing the compiled CAN driver or Canloader dependencies.")
+            if job.discover:
+                with (ASSETS / "release.tar.gz").open("rb") as archive:
+                    release = hashlib.file_digest(archive, "sha256").hexdigest()
+                job.reader_command = f"python3 -B {quote(folder + '/device_job.py')} --read-can {release}"
             job.transfer("release", total=(ASSETS / "release.tar.gz").stat().st_size, state="pending")
             job.transfer("dependencies", total=(ASSETS / "dependencies.tar.gz").stat().st_size, state="pending")
             if packed is not None:
@@ -377,6 +389,9 @@ class LocalServer(ThreadingHTTPServer):
         self.job = None
         self.discovery = None
         self.device = None
+        self.template_token = None
+        self.template_index = None
+        self.can_feed = None
         self.lock = Lock()
 
     def busy(self):
@@ -384,9 +399,34 @@ class LocalServer(ThreadingHTTPServer):
                 or self.discovery is not None and self.discovery.snapshot()["state"] == "running")
 
     def server_close(self):
+        self.stop_can_feed()
         if self.device:
             self.device.close()
         super().server_close()
+
+    def stop_can_feed(self):
+        if self.can_feed is not None:
+            self.can_feed.close()
+            self.can_feed = None
+
+    def can_data(self, address, token):
+        with self.lock:
+            if self.template_token != token:
+                return {"state": "template-required"}
+            if not self.device or not self.device.connected():
+                self.stop_can_feed()
+                return {"state": "disconnected"}
+            if self.busy():
+                return {"state": "paused"}
+            scan = self.discovery
+            if not scan or scan.snapshot()["state"] != "success" or not scan.reader_command:
+                return {"state": "query-required"}
+            feed = self.can_feed
+            if feed is None or feed.stopped.is_set() or (
+                    feed.retry_after is not None and feed.retry_after <= time.monotonic()):
+                self.stop_can_feed()
+                feed = self.can_feed = CanFeed(self.device.client, scan.reader_command, self.template_index)
+            return feed.snapshot(address)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -422,6 +462,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_data(200, page.replace("__UPGRADE_TOKEN__", self.server.token).encode(), "text/html; charset=utf-8")
         if not self.permitted():
             return self.send_error(403)
+        if match := re.fullmatch(r"/can-data\?(8[0-8])&([0-9a-f]{32})", self.path):
+            return self.send_json(200, self.server.can_data(int(match[1]), match[2]))
         if match := re.fullmatch(r"/status\?(\d{1,8})", self.path):
             job = self.server.job
             device = self.server.device
@@ -472,6 +514,45 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(413, {"error": "This log exceeds 16 MiB. Download it over SSH."})
         return self.send_data(200, content, "application/octet-stream", attachment=name)
 
+    def import_template(self):
+        try:
+            size = int(self.headers["Content-Length"])
+            if not 0 < size <= MAX_TEMPLATE_REQUEST:
+                return self.send_json(413, {"error": "模板文件过大。"})
+            data = json.loads(self.rfile.read(size))
+            name = data["name"]
+            encoded = data["data"]
+            if not isinstance(name, str) or not isinstance(encoded, str):
+                raise ValueError()
+        except (KeyError, TypeError, ValueError):
+            return self.send_json(400, {"error": "模板请求格式不正确。"})
+        suffix = Path(name).suffix.lower()
+        if (not name or len(name) > 160 or Path(name).name != name
+                or "/" in name or "\\" in name or suffix not in {".xls", ".xlsx"}):
+            return self.send_json(400, {"error": "模板文件名无效，只支持 .xls 或 .xlsx。"})
+        try:
+            raw = base64.b64decode(encoded, validate=True)
+        except (binascii.Error, ValueError):
+            return self.send_json(400, {"error": "模板文件内容不完整。"})
+        if not raw or len(raw) > MAX_TEMPLATE:
+            return self.send_json(413, {"error": "模板文件为空或超过 4 MiB。"})
+        try:
+            with TemporaryDirectory() as temporary:
+                path = Path(temporary) / name
+                path.write_bytes(raw)
+                result = parse_template(path)
+        except TemplateError as exc:
+            return self.send_json(400, {"error": str(exc)})
+        except Exception:
+            logging.exception("Could not parse the uploaded template.")
+            return self.send_json(400, {"error": "无法解析 Excel 模板，请检查当前状态工作表。"})
+        with self.server.lock:
+            self.server.stop_can_feed()
+            self.server.template_token = result["token"] = secrets.token_hex(16)
+            self.server.template_index = index_fields(result)
+        result["name"] = name
+        return self.send_json(200, result)
+
     def clear_upgrade_history(self):
         with self.server.lock:
             job = self.server.job
@@ -501,6 +582,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.permitted():
             return self.send_error(403)
+        if self.path == "/import-template":
+            return self.import_template()
         if self.path == "/clear-upgrade-history":
             return self.clear_upgrade_history()
         if self.path == "/cancel":
@@ -515,6 +598,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self.server.busy() or (device and device.state == "connecting"):
                     return self.send_json(409, {"error": "Wait for the current operation to finish before disconnecting."})
                 if device:
+                    self.server.stop_can_feed()
                     device.close()
                 self.server.device = None
                 self.server.discovery = None
@@ -551,6 +635,7 @@ class Handler(BaseHTTPRequestHandler):
             if not scan or scan["state"] != "success" or not any(item["net"] == net for item in scan["devices"]):
                 return self.send_json(409, {"error": "Query the devices first. The selected network must have reported a device."})
             job = self.server.job = Job(net=net)
+            self.server.stop_can_feed()
             Thread(target=run_upgrade, args=(job, device, name, source), daemon=True).start()
         self.send_json(202, {"state": "running", "net": net})
 
@@ -566,6 +651,7 @@ class Handler(BaseHTTPRequestHandler):
             if install and (not previous or previous.snapshot()["state"] != "install-required"):
                 return self.send_json(409, {"error": "Query devices before requesting driver installation."})
             job = self.server.discovery = Job(discover=True, install=install)
+            self.server.stop_can_feed()
             self.server.job = None
             Thread(target=run_upgrade, args=(job, device), daemon=True).start()
         return self.send_json(202, {"state": "running"})
@@ -585,6 +671,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.busy() or (previous and previous.state == "connecting"):
                 return self.send_json(409, {"error": "A connection or upgrade is already in progress."})
             if previous:
+                self.server.stop_can_feed()
                 previous.close()
             self.server.device = device = DeviceConnection(str(address), password)
             self.server.discovery = None

@@ -3,6 +3,8 @@ target
 .vscode
 build
 /dist/
+/dist.zip
+/data/
 /customer-upgrade/PLC升级BCMU.exe
 __pycache__/
 *.py[cod]

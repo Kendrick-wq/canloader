@@ -289,6 +289,7 @@ def main():
     parser.add_argument("--discover", action="store_true")
     parser.add_argument("--install", action="store_true")
     parser.add_argument("--net", type=int, choices=(0, 1))
+    parser.add_argument("--read-can")
     args = parser.parse_args()
     if args.install and not args.discover:
         parser.error("--install requires --discover")
@@ -298,6 +299,16 @@ def main():
         run_worker(job, args)
     elif args.probe_deps:
         print("CANLOADER_DEPS_PRESENT" if find_dependencies(job) else "CANLOADER_DEPS_NEEDED")
+    elif args.read_can:
+        if len(args.read_can) != 64 or any(c not in "0123456789abcdef" for c in args.read_can):
+            parser.error("invalid CAN runtime identifier")
+        dependencies = find_dependencies(job)
+        release = ROOT / "releases" / args.read_can / "python"
+        if dependencies is None or not (release / "canloader/telemetry.py").is_file():
+            parser.error("CAN runtime files are missing. Query devices again.")
+        command = [sys.executable, "-B", "-u", "-m", "canloader.telemetry"]
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (release, dependencies))))
+        os.execve(sys.executable, command, env)
     else:
         start_worker(job, sys.argv[1:])
 

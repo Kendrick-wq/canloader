@@ -31,10 +31,10 @@ if defined PYTHONPATH (
 ) else (
     set "PYTHONPATH=%PLC_DEPENDENCIES%"
 )
-"%PLC_PYTHON%" %PLC_PYTHON_ARGS% -c "import paramiko; import sys; sys.exit(paramiko.__version__ != '5.1.0')" >nul 2>nul
+"%PLC_PYTHON%" %PLC_PYTHON_ARGS% -c "import openpyxl, paramiko, sys, xlrd; sys.exit((paramiko.__version__, openpyxl.__version__, xlrd.__version__) != ('5.1.0', '3.1.5', '2.0.2'))" >nul 2>nul
 if not errorlevel 1 goto run_upgrader
 
-echo Preparing SSH dependencies. This step runs once.
+echo Preparing application dependencies. This step runs once.
 "%PLC_PYTHON%" %PLC_PYTHON_ARGS% -m pip install --disable-pip-version-check --no-index --find-links "%CD%\wheels" --only-binary=:all: --upgrade --target "%PLC_DEPENDENCIES%" -r requirements.txt
 if errorlevel 1 goto dependencies_error
 
