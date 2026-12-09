@@ -2,6 +2,8 @@
 target
 .vscode
 build
+/dist/
+/customer-upgrade/PLC升级BCMU.exe
 __pycache__/
 *.py[cod]
 .venv/

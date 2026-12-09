@@ -1,0 +1,306 @@
+"""Runs on the PLC. Input consists of one password line on the SSH channel."""
+
+import argparse
+from contextlib import contextmanager
+import errno
+import fcntl
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import time
+
+
+ROOT = Path("/opt/canloader")
+PROJECTS = Path("/opt/plcnext/projects")
+FIRMWARE_VERSION = "Arpversion: 26.0.5.107"
+DRIVER_INSTALL_REQUIRED = 3
+
+
+class DriverInstallRequired(RuntimeError):
+    pass
+
+
+@contextmanager
+def exclusive(path):
+    with path.open("a+b") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("An upgrade is already running on the PLC. Wait for it to finish.") from exc
+        yield
+
+
+def fingerprint(path):
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def dependency_manifest(job):
+    manifest = job / "dependencies.json"
+    expected = json.loads(manifest.read_text(encoding="ascii"))
+    if not isinstance(expected, dict) or not expected or any(
+        Path(name).is_absolute() or ".." in Path(name).parts for name in expected
+    ):
+        raise RuntimeError("Invalid upgrade dependency manifest.")
+    return ROOT / "dependencies" / fingerprint(manifest), expected
+
+
+def verify_dependencies(folder, expected):
+    return bool(expected) and folder.is_dir() and all(
+        (folder / name).is_file() and fingerprint(folder / name) == digest
+        for name, digest in expected.items()
+    )
+
+
+def find_dependencies(job):
+    cache, expected = dependency_manifest(job)
+    choices = (cache, Path("/opt/plcnext/canlog/deps"), *(ROOT / "releases").glob("*/deps"))
+    return next((path for path in choices if verify_dependencies(path, expected)), None)
+
+
+def matches_driver(installed, packaged):
+    expected = {path.relative_to(packaged) for path in packaged.rglob("*") if path.is_file()}
+    active = {path.relative_to(installed) for path in installed.rglob("*") if path.is_file()}
+    return bool(expected) and active == expected and all(
+        not (installed / path).is_symlink() and fingerprint(installed / path) == fingerprint(packaged / path)
+        for path in expected
+    )
+
+
+def run_loader(release, dependencies, firmware=None, *, net=None, discover=False):
+    command = [sys.executable, "-B", "-u", "-m", "canloader", "--storage-dir", str(ROOT),
+               "--deps", str(dependencies)]
+    command.extend(["--firmware", str(firmware)] if firmware else ["--discover" if discover else "--check"])
+    if net is not None:
+        command.extend(["--net", str(net)])
+    env = dict(os.environ, PYTHONPATH=str(release / "python"), PYTHONIOENCODING="utf-8")
+    if firmware is None:
+        return subprocess.run(command, env=env, cwd=ROOT, check=False).returncode
+
+    cancel = firmware.parent / "cancel"
+    if cancel_before_flashing(cancel):
+        return 130
+    with subprocess.Popen(command, env=env, cwd=ROOT) as loader:
+        while (result := loader.poll()) is None:
+            if cancel.exists():
+                print("Cancellation requested. Waiting for Canloader to stop safely.")
+                loader.send_signal(signal.SIGINT)
+                result = loader.wait()
+                break
+            time.sleep(0.2)
+        return 130 if result == -signal.SIGINT else result
+
+
+def cancel_before_flashing(cancel):
+    if cancel.exists():
+        print("Cancelled before flashing began.")
+        return True
+    return False
+
+
+def wait_for_can(release, dependencies):
+    until = time.monotonic() + 75
+    while time.monotonic() < until:
+        if Path("/run/plcnext/grpc.sock").is_socket() and run_loader(release, dependencies) == 0:
+            return
+        time.sleep(2)
+    raise RuntimeError("The CAN interface is not ready.")
+
+
+def provision_driver(release, dependencies, password, job_id, *, install=True, check_running=True):
+    packaged = release / "PCWE"
+    installed = PROJECTS / "PCWE"
+    current = PROJECTS / "current"
+    if current.exists() and not current.is_symlink():
+        raise RuntimeError("The PLC uses a different project entry point. Ask an engineer to verify the CAN interface.")
+    previous = os.readlink(current) if current.is_symlink() else None
+    if previous not in {None, "Default", "PCWE"} or installed.is_symlink():
+        raise RuntimeError("Another PLC project is installed. Ask an engineer to verify the CAN interface.")
+
+    if previous == "PCWE" and matches_driver(installed, packaged):
+        print("Verified that the active CAN driver matches the uploaded package.")
+        if check_running:
+            wait_for_can(release, dependencies)
+        return
+    if installed.exists() and (not installed.is_dir() or any(installed.iterdir())):
+        raise RuntimeError("A different PCWE project is already installed. An engineer must integrate the CAN interface first.")
+    if not install:
+        raise DriverInstallRequired("Install the CAN driver before querying devices.")
+
+    def service(action):
+        subprocess.run(["sudo", "-S", "-p", "", "/bin/systemctl", action, "plcnext"],
+                       input=password + "\n", text=True, check=True, timeout=110)
+
+    backup = PROJECTS / f".canloader-backup-{job_id}"
+    staging = PROJECTS / f".canloader-stage-{job_id}"
+    shutil.copytree(packaged, staging)
+    switched = False
+    print("Installing the CAN driver. PLC Runtime will restart.")
+    try:
+        service("stop")
+        if installed.exists():
+            installed.rename(backup)
+        staging.rename(installed)
+        switched = True
+        if previous != "PCWE":
+            staging.symlink_to("PCWE")
+            staging.replace(current)
+        service("start")
+        wait_for_can(release, dependencies)
+    except Exception:
+        print("Could not deploy the CAN driver. Restoring the original PLC project.")
+        # Stop and start are retried manually if systemd reports that access is denied.
+        try:
+            service("stop")
+        finally:
+            if switched:
+                installed.rename(PROJECTS / f".canloader-failed-{job_id}")
+            if backup.exists():
+                backup.rename(installed)
+            if previous != "PCWE" and current.is_symlink() and os.readlink(current) == "PCWE":
+                if previous is None:
+                    current.unlink()
+                else:
+                    current.unlink()
+                    current.symlink_to(previous)
+            service("start")
+        raise
+
+
+def upgrade(job, password, *, net=None, discover=False, install=False):
+    version = Path("/etc/plcnext/arpversion").read_text()
+    if (FIRMWARE_VERSION not in version.splitlines()
+            or os.uname().machine != "x86_64" or sys.version_info[:2] != (3, 12)
+            or "Yocto_AXCF3152-" not in version):
+        raise RuntimeError("The CAN driver requires an AXC F 3152 running PLCnext Runtime 26.0.5.107.")
+    if not discover:
+        packed_image, = (path for path in job.iterdir() if path.name.lower().endswith(".hex.gz"))
+        image = packed_image.with_suffix("")
+    payload = job / "release.tar.gz"
+    release = ROOT / "releases" / fingerprint(payload)
+    with exclusive(ROOT / "web-upgrade.lock"):
+        with exclusive(ROOT / "upgrade.lock"):
+            if cancel_before_flashing(job / "cancel"):
+                return 130
+            dependencies = find_dependencies(job)
+            if dependencies is None:
+                print("Extracting and verifying Python dependencies.")
+                cache, expected = dependency_manifest(job)
+                temporary_deps = job / "deps"
+                with tarfile.open(job / "dependencies.tar.gz") as archive:
+                    archive.extractall(temporary_deps, filter="data")
+                if not verify_dependencies(temporary_deps, expected):
+                    raise RuntimeError("Python dependency verification failed.")
+                cache.parent.mkdir(exist_ok=True)
+                if cache.exists():
+                    cache.rename(job / "invalid-deps")
+                temporary_deps.rename(cache)
+                dependencies = cache
+            else:
+                print("Reused the Python dependencies already on the PLC.")
+            (job / "dependencies.tar.gz").unlink(missing_ok=True)
+            if not release.is_dir():
+                release.parent.mkdir(exist_ok=True)
+                temporary = job / "release"
+                temporary.mkdir()
+                with tarfile.open(payload) as archive:
+                    archive.extractall(temporary, filter="data")
+                temporary.rename(release)
+            payload.unlink()
+            if cancel_before_flashing(job / "cancel"):
+                return 130
+            provision_driver(release, dependencies, password, job.name,
+                             install=not discover or install, check_running=not discover)
+            if discover:
+                return run_loader(release, dependencies, discover=True)
+        if cancel_before_flashing(job / "cancel"):
+            return 130
+        with gzip.open(packed_image, "rb") as source, image.open("xb") as output:
+            shutil.copyfileobj(source, output)
+        print(f"Starting firmware upgrade: {image.name}")
+        return run_loader(release, dependencies, image, net=net)
+
+
+def start_worker(job, arguments):
+    password = sys.stdin.readline().encode("utf-8")
+    fifo = job / "credential"
+    os.mkfifo(fifo, 0o600)
+    unit = "canloader-" + job.name
+    try:
+        subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={unit}",
+                        "--property=Type=exec", sys.executable, "-B", "-u",
+                        str(Path(sys.argv[0]).resolve()), "--worker", *arguments], check=True, timeout=8)
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                writer = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+                break
+            except OSError as exc:
+                if exc.errno != errno.ENXIO or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.05)
+        with os.fdopen(writer, "wb") as output:
+            output.write(password)
+    except Exception:
+        subprocess.run(["systemctl", "--user", "stop", unit], check=False, timeout=5)
+        fifo.unlink(missing_ok=True)
+        raise
+    print(f"PLC_JOB_STARTED {unit}")
+
+
+def run_worker(job, args):
+    with (job / "output.log").open("ab", buffering=0) as output:
+        os.dup2(output.fileno(), 1)
+        os.dup2(output.fileno(), 2)
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
+    code = 1
+    try:
+        fifo = job / "credential"
+        with fifo.open(encoding="utf-8") as source:
+            password = source.readline().rstrip("\n")
+        fifo.unlink()
+        code = upgrade(job, password, net=args.net, discover=args.discover, install=args.install)
+    except DriverInstallRequired as exc:
+        print(f"ERROR {exc}")
+        code = DRIVER_INSTALL_REQUIRED
+    except Exception as exc:
+        print(f"ERROR {exc}")
+    finally:
+        result = job / "exit.tmp"
+        result.write_text(str(code), encoding="ascii")
+        result.replace(job / "exit")
+        for path in job.iterdir():
+            if path.name.lower().endswith((".hex", ".hex.gz")) or path.name in {"release.tar.gz", "dependencies.tar.gz"}:
+                path.unlink()
+
+
+def main():
+    job = Path(__file__).resolve().parent
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--worker", action="store_true")
+    parser.add_argument("--probe-deps", action="store_true")
+    parser.add_argument("--discover", action="store_true")
+    parser.add_argument("--install", action="store_true")
+    parser.add_argument("--net", type=int, choices=(0, 1))
+    args = parser.parse_args()
+    if args.install and not args.discover:
+        parser.error("--install requires --discover")
+    if args.discover and args.net is not None:
+        parser.error("--discover queries both networks")
+    if args.worker:
+        run_worker(job, args)
+    elif args.probe_deps:
+        print("CANLOADER_DEPS_PRESENT" if find_dependencies(job) else "CANLOADER_DEPS_NEEDED")
+    else:
+        start_worker(job, sys.argv[1:])
+
+
+if __name__ == "__main__":
+    main()

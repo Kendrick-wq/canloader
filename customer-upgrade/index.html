@@ -1,0 +1,1265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLC BCMU / BMU Upgrader</title>
+<style>
+  :root {
+    color-scheme: light;
+    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+    color: #0f172a;
+    background: #f2f5f9;
+    --muted: #526174;
+    --line: #dbe2ea;
+    --line-strong: #c3d0dc;
+    --surface: #f7f9fb;
+    --accent: #047857;
+    --accent-dark: #065f46;
+    --ink: #203e59;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    min-height: 100vh;
+    margin: 0;
+    background:
+      radial-gradient(1100px 340px at 18% -8%, #e3eef7 0, #eef4f9 42%, transparent 78%),
+      #f3f6fa;
+  }
+  .header-inner, main { width: min(calc(100% - clamp(28px, 3vw, 64px)), 1680px); margin-inline: auto; }
+  header.app-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    border-bottom: 1px solid #cbdce8;
+    background: linear-gradient(180deg, #eef6fb 0%, #e8f1f8 100%);
+    box-shadow: 0 1px 0 #ffffffcc inset;
+  }
+  .header-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .brand-mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border: 1px solid #035e45;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #047857 0%, #0f766e 100%);
+    color: #ecfdf5;
+    box-shadow: 0 5px 14px #04785733, inset 0 1px 0 #ffffff33;
+  }
+  .brand-copy { min-width: 0; }
+  h1 { margin: 0; color: #203e59; font-size: clamp(21px, 2.4vw, 28px); font-weight: 700; letter-spacing: .012em; }
+  .brand-copy p {
+    margin: 3px 0 0;
+    color: #4d6b80;
+    font-size: 11.5px;
+    font-weight: 650;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+  }
+  .connection-tools {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 6px;
+    min-width: 0;
+    padding: 5px;
+    border: 1px solid #c7d9e6;
+    border-radius: 11px;
+    background: #f9fcfe;
+    box-shadow: 0 1px 2px #0f172a0a;
+  }
+  .connection-details { display: grid; gap: 2px; padding-inline: 8px; min-width: 0; }
+  #connection-state { padding: 0; background: transparent; color: #475569; font-size: 12px; white-space: nowrap; }
+  #connection-state[data-state=connected] { color: #16634f; }
+  #connection-state[data-state=failed], #connection-state[data-state=dropped] { color: #942d25; }
+  #connected-address { color: #1e3448; font: 600 13px Consolas, monospace; }
+  #connection-action { padding-inline: 14px; white-space: nowrap; }
+  #connection-action.disconnect { border-left: 1px solid #cbdce8; border-radius: 0 7px 7px 0; background: transparent; color: #355b75; }
+  #connection-action.disconnect:hover:not(:disabled) { background: #e7f1f8; }
+  #connection-action.disconnect:disabled { color: #526174; }
+
+  main { display: grid; gap: 16px; margin-block: 18px 28px; align-items: start; }
+  .workflow {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .workflow-step {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 11px 13px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #ffffffd9;
+    color: var(--muted);
+  }
+  .workflow-index {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #e9eef4;
+    color: #526174;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .workflow-copy { min-width: 0; }
+  .workflow-copy strong { display: block; font-size: 13.5px; color: #334155; }
+  .workflow-copy small { display: block; margin-top: 1px; overflow: hidden; color: #64748b; font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+  .workflow-step[data-state=active] { border-color: #86c7b3; background: #f1faf6; box-shadow: 0 0 0 1px #86c7b344; }
+  .workflow-step[data-state=active] .workflow-index { background: #d9f4e8; color: #065f46; }
+  .workflow-step[data-state=active] .workflow-copy strong { color: #0b4f3c; }
+  .workflow-step[data-state=done] { border-color: #b4d9cb; background: #f7fcfa; }
+  .workflow-step[data-state=done] .workflow-index { background: #047857; color: #fff; }
+  .workflow-step[data-state=done] .workflow-copy strong { color: #155843; }
+  .workflow-step[data-state=failed] { border-color: #e8b9b3; background: #fff7f6; }
+  .workflow-step[data-state=failed] .workflow-index { background: #ffe8e3; color: #942d25; }
+
+  .dashboard { display: grid; grid-template-columns: clamp(300px, 24vw, 372px) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .setup-column, .monitor { display: grid; gap: 16px; min-width: 0; align-content: start; }
+  .panel { min-width: 0; padding: clamp(16px, 1.8vw, 22px); border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 1px 2px #0f172a0a; }
+  .panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .panel-heading h2, .panel-heading h3 { margin: 0; font-size: 16px; color: #172b3d; }
+  .panel-heading p { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+
+  .scan-block { margin-bottom: 18px; padding: 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
+  .field-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .field-label { color: #5b6b7c; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .count-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; background: #e8edf3; color: #475569; font-size: 11.5px; font-weight: 650; white-space: nowrap; }
+  .count-pill[data-state=running], .count-pill[data-state=warn] { background: #fff0d4; color: #734a13; }
+  .count-pill[data-state=success] { background: #d9f4e8; color: #155843; }
+  .count-pill[data-state=failed] { background: #ffe8e3; color: #942d25; }
+  .scan-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .scan-actions button { flex: 1 1 auto; }
+  .field { margin-bottom: 16px; }
+  .field > label, #firmware-label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 650; color: #24384b; }
+  input, select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 9px 11px;
+    border: 1px solid #a9b7c6;
+    border-radius: 8px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+  }
+  input:disabled, select:disabled { background: var(--surface); color: #64748b; }
+  input:focus, select:focus { border-color: #6cb49d; }
+  input[type=file] { display: none; }
+  .file-picker {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 9px;
+    border: 1px dashed #b9cad8;
+    border-radius: 9px;
+    background: var(--surface);
+  }
+  #firmware-name { min-width: 0; overflow-wrap: anywhere; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+  .actions { display: grid; gap: 8px; margin-top: 4px; }
+  #start { min-height: 48px; font-size: 15px; }
+  .hint { margin: 10px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+  .error { margin: 10px 0 0; color: #9b312a; font-size: 13px; }
+  .tool-actions { display: grid; gap: 8px; }
+  #history-notice { margin-bottom: 0; }
+
+  .overview .panel-heading { margin-bottom: 18px; }
+  .progress-block { margin: 0 0 18px; }
+  .progress-heading { display: flex; align-items: baseline; gap: 10px; margin-bottom: 9px; }
+  .progress-number {
+    color: var(--ink);
+    font-size: clamp(34px, 4.4vw, 46px);
+    font-variant-numeric: tabular-nums;
+    font-weight: 750;
+    letter-spacing: -.03em;
+    line-height: 1;
+  }
+  .progress-caption { color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  progress { display: block; width: 100%; height: 12px; border: 0; border-radius: 999px; background: #e2e8f0; overflow: hidden; accent-color: var(--accent); }
+  progress::-webkit-progress-bar { background: #e2e8f0; }
+  progress::-webkit-progress-value { background: linear-gradient(90deg, #059669, #047857); border-radius: 999px; }
+  progress::-moz-progress-bar { background: var(--accent); }
+  .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .metric { min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+  .metric span { display: block; margin-bottom: 4px; color: var(--muted); font-size: 11.5px; }
+  .metric strong { display: block; overflow-wrap: anywhere; font-size: 15px; font-variant-numeric: tabular-nums; color: #1d3448; }
+
+  .transfer-entry + .transfer-entry { margin-top: 14px; }
+  .transfer-empty { padding: 0 0 12px; }
+  .transfer-plan { display: grid; gap: 8px; }
+  .transfer-plan-row {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 9px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    font-size: 12.5px;
+  }
+  .transfer-plan-index {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #e9eef4;
+    color: #526174;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .transfer-plan-row small { color: var(--muted); font-size: 10.5px; text-align: right; }
+  .transfer-meta { display: flex; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; margin-bottom: 6px; font-size: 12.5px; }
+  .transfer-values { display: flex; align-items: baseline; gap: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .transfer-percent { color: var(--ink); font-weight: 700; }
+  .transfer progress { height: 7px; }
+  .transfer progress[data-reused]::-webkit-progress-value { background: #7b94a8; }
+  .transfer progress[data-reused]::-moz-progress-bar { background: #7b94a8; }
+  .empty { margin: 0; padding: 10px 2px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+
+  .devices { padding-bottom: 16px; }
+  .devices-heading { align-items: center; margin-bottom: 12px; }
+  .devices-key { display: flex; align-items: center; gap: 6px; flex: none; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .key-dot { display: inline-block; width: 10px; height: 10px; border: 1px solid #7bbfa9; border-radius: 3px; background: #e9f8f2; }
+  .device-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .device-group { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+  .device-group.is-target { border-color: #7bbfa9; box-shadow: 0 0 0 1px #7bbfa966; }
+  .device-group-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .device-group-head h3 { margin: 0; font-size: 13.5px; color: #1d3448; }
+  .target-flag { padding: 2px 7px; border-radius: 999px; background: #d9f4e8; color: #065f46; font-size: 10px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+  .device-count { margin-left: auto; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .device-scroll { max-height: 360px; overflow: auto; }
+  .device-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .device-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--line);
+    background: #fbfcfe;
+    color: #64748b;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .device-table td { padding: 7px 12px; border-bottom: 1px solid #eef2f6; vertical-align: middle; }
+  .device-table tbody tr:last-child td { border-bottom: 0; }
+  .device-table tbody tr:hover td { background: #f7fbf9; }
+  .device-address { color: var(--ink); font-family: Consolas, monospace; font-weight: 700; white-space: nowrap; }
+  .device-version { font-family: Consolas, monospace; color: #334155; white-space: nowrap; }
+  .phase-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; background: #e8edf3; color: #334155; font-size: 10.5px; font-weight: 650; white-space: nowrap; }
+  .phase-badge[data-phase="Before upgrade"] { background: #fff0d4; color: #734a13; }
+  .phase-badge[data-phase="Before reset"] { background: #e3eefc; color: #1e4d7b; }
+  .phase-badge[data-phase="After reset"] { background: #d9f4e8; color: #155843; }
+  #device-list > .empty { grid-column: 1 / -1; }
+
+  button {
+    min-height: 44px;
+    padding: 10px 14px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+  }
+  button:hover:not(:disabled) { background: var(--accent-dark); }
+  button:disabled, button.secondary:disabled, button.outline:disabled { border-color: var(--line); background: #edf1f5; color: #7a8797; cursor: not-allowed; }
+  button.secondary { border-color: #e2bcb8; background: #fff; color: #9b312a; }
+  button.secondary:hover:not(:disabled) { background: #fbefee; }
+  button.outline { border-color: #b9cad8; background: #fff; color: #355b75; }
+  button.outline:hover:not(:disabled) { background: #edf5fa; }
+  :focus-visible { outline: 3px solid #0369a1; outline-offset: 2px; }
+
+  .state { display: inline-flex; align-items: center; flex: none; gap: 6px; padding: 5px 9px; border-radius: 6px; background: #e8edf3; color: #334155; font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+  .state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .state[data-state=running], .state[data-state=success], .state[data-state=connected] { background: #d9f4e8; color: #155843; }
+  .state[data-state=cancelling], .state[data-state=unknown], .state[data-state=connecting], .state[data-state=reconnecting] { background: #fff0d4; color: #734a13; }
+  .state[data-state=failed], .state[data-state=dropped] { background: #ffe8e3; color: #942d25; }
+
+  dialog { border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 26px 70px #0f172a38; }
+  dialog::backdrop { background: #0f172ab8; }
+  .connect-dialog {
+    width: min(440px, calc(100% - 24px));
+    max-height: calc(100dvh - 24px);
+    padding: clamp(14px, 4vmin, 24px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    color: inherit;
+  }
+  .connect-dialog h2 { margin: 0; font-size: 19px; }
+  .connect-dialog form { display: grid; gap: 12px; margin-top: 15px; }
+  .connection-field { display: grid; gap: 5px; min-width: 0; }
+  .connection-field label { font-size: 13px; font-weight: 650; }
+  .connect-dialog .error { margin: 0; overflow-wrap: anywhere; }
+  .connection-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  #close-connection { border-color: var(--line); background: #fff; color: #334155; }
+  #close-connection:hover { background: var(--surface); }
+  @media (max-width: 340px) {
+    .connect-dialog .connection-actions { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-height: 430px) {
+    .connect-dialog form { gap: 8px; margin-top: 10px; }
+  }
+  #saved-logs { width: min(680px, calc(100% - 28px)); }
+  .log-actions { display: flex; gap: 8px; }
+  .log-list { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+  .log-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 7px; }
+  .log-row strong { display: block; overflow-wrap: anywhere; font-size: 13px; }
+  .log-row small { color: var(--muted); }
+
+  .terminal-tab {
+    position: fixed;
+    top: 50%;
+    left: 0;
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 0;
+    padding: 14px 9px;
+    border: 1px solid #17324a;
+    border-left: 0;
+    border-radius: 0 10px 10px 0;
+    background: #203e59;
+    color: #eef6fb;
+    box-shadow: 5px 5px 18px #0f172a2e;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    transform: translateY(-50%);
+    writing-mode: vertical-rl;
+  }
+  .terminal-tab:hover:not(:disabled) { background: #2b5272; }
+  .terminal-tab-dot { width: 7px; height: 7px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 3px #34d39926; }
+  .terminal-drawer {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(620px, 94vw);
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-right: 1px solid #26374a;
+    border-radius: 0 14px 14px 0;
+    background: #0f1c2c;
+    color: #e2e8f0;
+    box-shadow: 24px 0 70px #0f172a66;
+  }
+  .terminal-drawer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  .terminal-drawer::backdrop { background: #0f172a80; backdrop-filter: blur(2px); }
+  .terminal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 18px 14px; border-bottom: 1px solid #24364a; background: #142235; }
+  .terminal-head h2 { margin: 0; color: #f8fbff; font-size: 16px; }
+  .terminal-head p { margin: 4px 0 0; color: #93a4b8; font-size: 12px; }
+  .terminal-actions { display: flex; flex: none; gap: 8px; }
+  .terminal-actions button { min-height: 36px; padding: 7px 10px; font-size: 12px; }
+  .terminal-actions .outline { border-color: #3a5068; background: #1a2a3d; color: #dbe7f3; }
+  .terminal-actions .outline:hover:not(:disabled) { background: #243a52; }
+  #log {
+    height: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 16px 18px 28px;
+    overflow: auto;
+    background: #0f1c2c;
+    color: #d7e2ee;
+    font: 12.5px/1.6 Consolas, "Cascadia Mono", monospace;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  @media (min-width: 1241px) {
+    .monitor { grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); }
+    .devices { grid-column: 1 / -1; }
+    .device-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 1020px) {
+    .dashboard { grid-template-columns: minmax(0, 1fr); }
+    .setup-column { display: contents; }
+    .setup { order: 1; }
+    .monitor { order: 2; }
+    .tools { order: 3; }
+  }
+  @media (max-width: 760px) {
+    .header-inner, main { width: calc(100% - 28px); }
+    .dashboard { gap: 13px; }
+    .workflow { gap: 6px; }
+    .workflow-step { align-items: flex-start; flex-direction: column; gap: 6px; padding: 8px; }
+    .workflow-index { width: 24px; height: 24px; font-size: 12px; }
+    .workflow-copy strong { font-size: 11.5px; line-height: 1.25; }
+    .workflow-copy small { display: none; }
+    .panel { padding: 15px; border-radius: 12px; }
+    .device-table th, .device-table td { padding-inline: 8px; }
+    .terminal-tab { display: none; }
+    .terminal-drawer { width: 100vw; border-radius: 0; }
+  }
+  @media (max-width: 560px) {
+    .overview .panel-heading { flex-direction: column; }
+    .overview .state { align-self: flex-start; }
+    .device-table th:nth-child(2), .device-table td:nth-child(2) { display: none; }
+    .device-table th, .device-table td { padding-inline: 7px; }
+    .phase-badge { padding: 2px 6px; }
+  }
+  @media (max-width: 480px) {
+    .header-inner { flex-wrap: wrap; }
+    .connection-tools { width: 100%; justify-content: space-between; }
+    .metrics { gap: 5px; }
+    .metric { padding-inline: 8px; }
+    .metric strong { font-size: 13.5px; }
+    .devices-key { display: none; }
+    .scan-actions { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<header class="app-header">
+  <div class="header-inner">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="7" y="7" width="10" height="10" rx="2"></rect>
+          <path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"></path>
+        </svg>
+      </span>
+      <div class="brand-copy">
+        <h1>PLC BCMU / BMU Upgrader</h1>
+        <p>CAN firmware upgrade console</p>
+      </div>
+    </div>
+    <div class="connection-tools">
+      <div class="connection-details">
+        <span class="state" id="connection-state" role="status">Disconnected</span>
+        <span id="connected-address" hidden></span>
+      </div>
+      <button id="connection-action" type="button">Connect to PLC</button>
+    </div>
+  </div>
+</header>
+<dialog id="connection-dialog" class="panel connect-dialog" aria-labelledby="connection-title">
+    <h2 id="connection-title">Connect to PLC</h2>
+    <form id="connection-form" autocomplete="off" novalidate>
+      <div class="connection-field">
+        <label for="address">PLC IP address</label>
+        <input id="address" type="text" inputmode="decimal" placeholder="192.168.1.12" required autofocus>
+      </div>
+      <div class="connection-field">
+        <label for="password">PLC password</label>
+        <input id="password" type="password" maxlength="256" required>
+      </div>
+      <p id="connection-error" class="error" role="alert" hidden></p>
+      <div class="connection-actions">
+        <button id="connect" type="submit">Connect to PLC</button>
+        <button id="close-connection" type="button">Cancel</button>
+      </div>
+    </form>
+</dialog>
+<main id="upgrade-workspace" hidden>
+  <ol class="workflow" aria-label="Upgrade workflow">
+    <li id="flow-discover" class="workflow-step" data-state="active">
+      <span class="workflow-index" aria-hidden="true">1</span>
+      <span class="workflow-copy"><strong>Discover</strong><small>Query CAN Net 0 and Net 1</small></span>
+    </li>
+    <li id="flow-configure" class="workflow-step" data-state="pending">
+      <span class="workflow-index" aria-hidden="true">2</span>
+      <span class="workflow-copy"><strong>Configure</strong><small>Choose target and HEX firmware</small></span>
+    </li>
+    <li id="flow-upgrade" class="workflow-step" data-state="pending">
+      <span class="workflow-index" aria-hidden="true">3</span>
+      <span class="workflow-copy"><strong>Upgrade</strong><small>Start and monitor the flash</small></span>
+    </li>
+  </ol>
+  <div class="dashboard">
+    <aside class="setup-column">
+      <section class="panel setup" aria-labelledby="settings">
+        <div class="panel-heading">
+          <div>
+            <h2 id="settings" tabindex="-1">Upgrade setup</h2>
+            <p>Discover devices, then choose a CAN target and firmware.</p>
+          </div>
+        </div>
+        <div class="scan-block">
+          <div class="field-heading">
+            <span class="field-label">Devices</span>
+            <span id="discovery-count" class="count-pill" data-state="idle">Not queried</span>
+          </div>
+          <div class="scan-actions">
+            <button id="query-devices" class="outline" type="button">Query devices</button>
+            <button id="install-and-query" class="outline" type="button" hidden>Install CAN driver and query</button>
+          </div>
+          <p id="discovery-status" class="hint" role="status">Query the connected PLC before selecting a target.</p>
+        </div>
+        <form id="form" autocomplete="off" novalidate>
+          <div class="field">
+            <label for="target-network">Upgrade target (CAN Net)</label>
+            <select id="target-network" disabled>
+              <option value="">Select a target</option>
+              <option value="0" disabled>BCMU (Net 0)</option>
+              <option value="1" disabled>BMU (Net 1)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label id="firmware-label" for="firmware">HEX firmware</label>
+            <div class="file-picker">
+              <input id="firmware" type="file" accept=".hex" required disabled hidden>
+              <button id="choose-firmware" type="button" class="outline" aria-describedby="firmware-label firmware-name" disabled>Choose file</button>
+              <span id="firmware-name" role="status">No file selected</span>
+            </div>
+          </div>
+          <div class="actions">
+            <button id="start" type="submit" disabled>Start upgrade</button>
+            <button id="cancel" class="secondary" type="button" disabled>Cancel upgrade</button>
+          </div>
+          <p id="error" class="error" role="alert" hidden></p>
+        </form>
+      </section>
+      <section class="panel tools" aria-labelledby="tools-title">
+        <div class="panel-heading">
+          <div>
+            <h2 id="tools-title">PLC tools</h2>
+            <p>Logs are stored on the connected PLC.</p>
+          </div>
+        </div>
+        <div class="tool-actions">
+          <button id="open-terminal" class="outline" type="button" aria-haspopup="dialog" aria-controls="terminal-drawer" aria-expanded="false">Open terminal log</button>
+          <button id="open-logs" class="outline" type="button" aria-haspopup="dialog" aria-controls="saved-logs">Download upgrade logs</button>
+          <button id="open-clear-history" class="secondary" type="button" aria-haspopup="dialog" aria-controls="clear-history">Clear logs and status</button>
+        </div>
+        <p id="history-notice" class="hint" role="status" hidden></p>
+      </section>
+    </aside>
+    <div class="monitor" id="upgrade-monitor">
+      <section class="panel overview" aria-labelledby="progress-title">
+        <div class="panel-heading">
+          <div>
+            <h2 id="progress-title">Upgrade status</h2>
+            <p>Flash progress reported by the PLC.</p>
+          </div>
+          <span class="state" id="state" role="status">Ready</span>
+        </div>
+        <div class="progress-block">
+          <div class="progress-heading">
+            <span class="progress-number" id="percent">—</span>
+            <span class="progress-caption">Flash progress</span>
+          </div>
+          <progress id="progress" max="100" value="0" aria-label="Flash progress"></progress>
+        </div>
+        <div class="metrics">
+          <div class="metric"><span>Target</span><strong id="target-label">—</strong></div>
+          <div class="metric"><span>Retries</span><strong id="retries">—</strong></div>
+          <div class="metric"><span>Elapsed time</span><strong id="elapsed">—</strong></div>
+        </div>
+      </section>
+      <section class="panel transfer" aria-labelledby="transfer-title">
+        <div class="panel-heading">
+          <div>
+            <h2 id="transfer-title">Upload progress</h2>
+            <p>Driver, dependencies and firmware over SSH.</p>
+          </div>
+        </div>
+        <div id="transfer-list"><p class="empty">Files used for the next upgrade.</p></div>
+      </section>
+      <section class="panel devices" aria-labelledby="devices-title">
+        <div class="panel-heading devices-heading">
+          <div>
+            <h2 id="devices-title">Discovered devices</h2>
+            <p id="devices-summary">Query the PLC to discover devices on Net 0 and Net 1.</p>
+          </div>
+          <div class="devices-key" aria-hidden="true"><span class="key-dot"></span> Target net</div>
+        </div>
+        <div id="device-list" class="device-groups">
+          <p class="empty">Query the PLC to discover devices on Net 0 and Net 1.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+<button id="terminal-tab" class="terminal-tab" type="button" aria-haspopup="dialog" aria-controls="terminal-drawer" aria-expanded="false" hidden>
+  <span class="terminal-tab-dot" aria-hidden="true"></span>
+  <span>TERMINAL</span>
+</button>
+<dialog id="terminal-drawer" class="terminal-drawer" aria-labelledby="terminal-title">
+  <div class="terminal-head">
+    <div>
+      <h2 id="terminal-title">Live terminal log</h2>
+      <p>Output from the PLC job, refreshed automatically.</p>
+    </div>
+    <div class="terminal-actions">
+      <button id="terminal-latest" class="outline" type="button">Jump to latest</button>
+      <button id="close-terminal" class="outline" type="button" autofocus>Close</button>
+    </div>
+  </div>
+  <pre id="log" aria-label="Live upgrade log" tabindex="0">Waiting for a PLC connection…</pre>
+</dialog>
+<dialog id="saved-logs" class="panel" aria-labelledby="saved-logs-title">
+  <div class="panel-heading">
+    <div>
+      <h2 id="saved-logs-title" tabindex="-1" autofocus>Recent upgrade logs</h2>
+      <p>Stored in /opt/canloader on the PLC.</p>
+    </div>
+    <div class="log-actions">
+      <button type="button" id="refresh-logs" class="outline">Refresh</button>
+      <button type="button" id="close-logs" class="outline">Close</button>
+    </div>
+  </div>
+  <p id="saved-logs-status" class="hint" role="status"></p>
+  <ul class="log-list" id="saved-logs-list"></ul>
+</dialog>
+<dialog id="clear-history" class="panel" aria-labelledby="clear-history-title" aria-describedby="clear-history-description">
+  <h2 id="clear-history-title">Clear logs and status?</h2>
+  <p id="clear-history-description" class="hint">This permanently deletes the saved upgrade logs on the connected PLC and resets the upgrade status on this page.</p>
+  <form id="clear-history-form" class="connection-actions">
+    <button id="confirm-clear-history" class="secondary" type="submit">Clear logs and status</button>
+    <button id="close-clear-history" class="outline" type="button" autofocus>Cancel</button>
+  </form>
+  <p id="clear-history-error" class="error" role="alert" hidden></p>
+</dialog>
+<script>
+  const byId = id => document.getElementById(id);
+  const headers = {'X-Upgrade-Token': '__UPGRADE_TOKEN__'};
+  const labels = {idle:'Ready', running:'Upgrading', cancelling:'Cancelling', cancelled:'Cancelled', success:'Upgrade complete', failed:'Upgrade failed', unknown:'Result unconfirmed'};
+  const connectionLabels = {disconnected:'Disconnected', connecting:'Connecting', connected:'SSH connected', failed:'Connection failed', reconnecting:'Reconnecting SSH', dropped:'SSH disconnected'};
+  const phases = {'Discovered':'Discovered', 'Before upgrade':'Before upgrade', 'Before reset':'Before reset', 'After reset':'After reset'};
+  const networkNames = {0: 'BCMU', 1: 'BMU'};
+  const transferLabels = {release:'CAN driver and scripts', dependencies:'Python dependencies', firmware:'HEX firmware'};
+  const terminalDialog = byId('terminal-drawer');
+  let offset = 0;
+  let generation = 0;
+  let submitting = false;
+  let connectionRequest = false;
+  let connection = {state:'disconnected'};
+  let upgradeState = 'idle';
+  let activeTargetNet = null;
+  let renderedDevices = '';
+  let renderedTransfers = '';
+  let logRequest = 0;
+  let initialStatus = true;
+  let clearingHistory = false;
+  let discovery = {state:'idle', devices:[]};
+  let scanRequest = false;
+
+  function countText(count) {
+    return `${count} device${count === 1 ? '' : 's'}`;
+  }
+  function showError(message) {
+    byId('error').textContent = message;
+    byId('error').hidden = !message;
+  }
+  function renderDiscoveryCount() {
+    const count = discovery.devices.length;
+    const pill = byId('discovery-count');
+    const state = discovery.state;
+    pill.dataset.state = state === 'success' ? 'success'
+      : state === 'running' ? 'running'
+      : state === 'install-required' ? 'warn'
+      : state === 'failed' || state === 'unknown' ? 'failed' : 'idle';
+    pill.textContent = ({
+      idle: 'Not queried',
+      running: count ? `${count} found` : 'Querying…',
+      success: countText(count),
+      'install-required': 'Driver required',
+      failed: 'Query failed',
+      unknown: 'Unknown'
+    })[state] ?? 'Not queried';
+  }
+  function renderWorkflow() {
+    const discovered = discovery.state === 'success' && discovery.devices.length > 0;
+    const configured = byId('target-network').value !== '' && byId('firmware').files.length > 0;
+    const running = ['running', 'cancelling', 'unknown'].includes(upgradeState);
+    const states = {
+      'flow-discover': discovered ? 'done'
+        : discovery.state === 'running' ? 'active'
+        : discovery.state === 'failed' || discovery.state === 'unknown' ? 'failed' : 'active',
+      'flow-configure': !discovered ? 'pending' : configured ? 'done' : 'active',
+      'flow-upgrade': upgradeState === 'success' ? 'done'
+        : upgradeState === 'failed' ? 'failed'
+        : running ? 'active' : 'pending',
+    };
+    for (const [id, state] of Object.entries(states)) {
+      const step = byId(id);
+      step.dataset.state = state;
+      if (state === 'active') step.setAttribute('aria-current', 'step');
+      else step.removeAttribute('aria-current');
+    }
+  }
+  function displayedTarget() {
+    return activeTargetNet == null ? byId('target-network').value : String(activeTargetNet);
+  }
+  function renderTargetLabel() {
+    const value = displayedTarget();
+    byId('target-label').textContent = value === '' ? '—' : `${networkNames[value] ?? 'Net'} (Net ${value})`;
+  }
+  function applyTargetHighlight() {
+    const target = displayedTarget();
+    for (const group of document.querySelectorAll('.device-group')) {
+      const selected = target !== '' && group.dataset.net === target;
+      group.classList.toggle('is-target', selected);
+      const flag = group.querySelector('.target-flag');
+      if (flag) flag.hidden = !selected;
+    }
+  }
+  function renderConnection(value) {
+    connection = value;
+    const busy = ['running','cancelling','unknown'].includes(upgradeState);
+    const connected = value.state === 'connected';
+    const connecting = ['connecting','reconnecting'].includes(value.state);
+    const scanning = scanRequest || discovery.state === 'running';
+    const scanningAllowed = connected && !busy && !scanning && !submitting && !clearingHistory;
+    const netOptions = byId('target-network');
+    for (const option of [...netOptions.options].slice(1)) {
+      const count = discovery.state === 'success' ? discovery.devices.filter(device => device.net === Number(option.value)).length : 0;
+      option.disabled = count === 0;
+      option.textContent = `${networkNames[option.value]} (Net ${option.value})${count ? ` · ${count}` : ''}`;
+    }
+    if (netOptions.value && netOptions.selectedOptions[0].disabled) {
+      netOptions.value = '';
+      byId('firmware').value = '';
+      displayFirmwareName();
+    }
+    const devicesAvailable = discovery.state === 'success' && discovery.devices.length > 0;
+    const canConfigure = scanningAllowed && devicesAvailable;
+    const targetSelected = netOptions.value !== '';
+    netOptions.disabled = !scanningAllowed || !discovery.devices.some(device => [0, 1].includes(device.net));
+    byId('query-devices').disabled = byId('install-and-query').disabled = !scanningAllowed;
+    byId('install-and-query').hidden = discovery.state !== 'install-required';
+    const label = connectionLabels[value.state];
+    if (byId('connection-state').textContent !== label) byId('connection-state').textContent = label;
+    byId('connection-state').dataset.state = value.state;
+    if (value.address && (connected || connecting)) byId('address').value = value.address;
+    byId('connected-address').hidden = !(value.address && (connected || connecting));
+    byId('connected-address').textContent = value.address ?? '';
+    byId('address').disabled = byId('password').disabled = connected || connecting || busy;
+    byId('connect').disabled = connecting || busy || connectionRequest || submitting;
+    byId('connect').textContent = connecting || connectionRequest ? 'Connecting…' : 'Connect to PLC';
+    const action = byId('connection-action');
+    action.textContent = connected ? 'Disconnect' : 'Connect to PLC';
+    action.classList.toggle('disconnect', connected);
+    action.disabled = busy || scanning || connectionRequest || submitting || clearingHistory;
+    byId('choose-firmware').disabled = byId('firmware').disabled = !canConfigure;
+    byId('start').disabled = !(canConfigure && targetSelected);
+    byId('upgrade-workspace').hidden = !connected && !busy;
+    byId('open-logs').disabled = !connected || clearingHistory;
+    byId('open-clear-history').disabled = !connected || scanning || submitting || clearingHistory
+      || ['running', 'cancelling'].includes(upgradeState);
+    byId('terminal-tab').hidden = !connected && !busy;
+    if (!connected && !busy && terminalDialog.open) closeTerminal();
+    if (!connected && byId('saved-logs').open) byId('saved-logs').close();
+    const problem = byId('connection-error');
+    problem.textContent = value.error ?? '';
+    problem.hidden = !value.error;
+    const dialog = byId('connection-dialog');
+    if (connected && dialog.open) {
+      dialog.close();
+      byId('settings').focus();
+    }
+    applyTargetHighlight();
+    renderTargetLabel();
+    renderWorkflow();
+  }
+  async function refreshLogs() {
+    const request = ++logRequest;
+    const status = byId('saved-logs-status');
+    const list = byId('saved-logs-list');
+    list.replaceChildren();
+    status.textContent = 'Reading logs from the PLC…';
+    try {
+      const response = await fetch('/upgrade-logs', {headers});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      if (request !== logRequest) return;
+      status.textContent = result.logs.length ? '' : 'No upgrade logs on this PLC.';
+      for (const log of result.logs) {
+        const row = document.createElement('li');
+        row.className = 'log-row';
+        const summary = document.createElement('div');
+        const filename = document.createElement('strong');
+        filename.textContent = log.name;
+        const size = document.createElement('small');
+        size.textContent = sizeText(log.size);
+        summary.append(filename, size);
+        const download = document.createElement('button');
+        download.type = 'button';
+        download.className = 'outline';
+        download.textContent = 'Download';
+        download.setAttribute('aria-label', `Download ${log.name}`);
+        download.addEventListener('click', async () => {
+          download.disabled = true;
+          status.textContent = '';
+          try {
+            const result = await fetch(`/upgrade-logs/${encodeURIComponent(log.name)}`, {headers});
+            if (!result.ok) throw new Error((await result.json()).error);
+            const blob = await result.blob();
+            if (request !== logRequest || !byId('saved-logs').open) return;
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = log.name;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+          } catch (error) {
+            if (request === logRequest) status.textContent = error.message || 'Download failed. Try again.';
+          } finally {
+            download.disabled = false;
+          }
+        });
+        row.append(summary, download);
+        list.append(row);
+      }
+    } catch (error) {
+      if (request === logRequest) status.textContent = error.message || 'Could not read the logs. Refresh to try again.';
+    }
+  }
+  function renderDevices(devices) {
+    const snapshot = JSON.stringify([discovery.state, devices]);
+    if (snapshot === renderedDevices) return;
+    renderedDevices = snapshot;
+    const list = byId('device-list');
+    list.replaceChildren();
+    const counts = new Map();
+    for (const device of devices) counts.set(device.net, (counts.get(device.net) ?? 0) + 1);
+    const summary = byId('devices-summary');
+    if (devices.length === 0 && discovery.state !== 'success') {
+      summary.textContent = 'Query the PLC to discover devices on Net 0 and Net 1.';
+      const empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = 'Query the PLC to discover devices on Net 0 and Net 1.';
+      list.append(empty);
+      return;
+    }
+    summary.textContent = devices.length
+      ? `${countText(devices.length)} · BCMU ${counts.get(0) ?? 0} · BMU ${counts.get(1) ?? 0}`
+      : 'No devices responded on Net 0 or Net 1.';
+    const nets = new Set(discovery.state === 'success' ? [0, 1] : []);
+    for (const device of devices) nets.add(device.net);
+    for (const net of [...nets].sort((a, b) => a - b)) {
+      const group = document.createElement('section');
+      group.className = 'device-group';
+      group.dataset.net = String(net);
+      const head = document.createElement('div');
+      head.className = 'device-group-head';
+      const heading = document.createElement('h3');
+      heading.textContent = networkNames[net] ? `${networkNames[net]} (Net ${net})` : `Net ${net}`;
+      const flag = document.createElement('span');
+      flag.className = 'target-flag';
+      flag.textContent = 'Target';
+      flag.hidden = true;
+      const count = document.createElement('span');
+      count.className = 'device-count';
+      const groupDevices = devices.filter(device => device.net === net);
+      count.textContent = countText(groupDevices.length);
+      head.append(heading, flag, count);
+      group.append(head);
+      if (groupDevices.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'empty';
+        empty.textContent = 'No devices responded on this network.';
+        group.append(empty);
+      } else {
+        const scroll = document.createElement('div');
+        scroll.className = 'device-scroll';
+        const table = document.createElement('table');
+        table.className = 'device-table';
+        table.setAttribute('aria-label', `${heading.textContent} devices`);
+        const headRow = document.createElement('tr');
+        for (const title of ['Address', 'Boot version', 'App version', 'Phase']) {
+          const cell = document.createElement('th');
+          cell.scope = 'col';
+          cell.textContent = title;
+          headRow.append(cell);
+        }
+        const thead = document.createElement('thead');
+        thead.append(headRow);
+        const tbody = document.createElement('tbody');
+        for (const device of groupDevices) {
+          const row = document.createElement('tr');
+          row.className = 'device';
+          const hex = `0x${device.address.toString(16).toUpperCase().padStart(2, '0')}`;
+          const address = document.createElement('td');
+          address.className = 'device-address';
+          address.textContent = `${device.address} (${hex})`;
+          const boot = document.createElement('td');
+          boot.className = 'device-version';
+          boot.textContent = device.boot;
+          const app = document.createElement('td');
+          app.className = 'device-version';
+          app.textContent = device.app;
+          const phase = document.createElement('td');
+          const badge = document.createElement('span');
+          badge.className = 'phase-badge';
+          const phaseText = phases[device.phase] ?? device.phase ?? '';
+          badge.dataset.phase = phaseText;
+          badge.textContent = phaseText;
+          phase.append(badge);
+          row.append(address, boot, app, phase);
+          tbody.append(row);
+        }
+        table.append(thead, tbody);
+        scroll.append(table);
+        group.append(scroll);
+      }
+      list.append(group);
+    }
+    applyTargetHighlight();
+  }
+  function sizeText(bytes) {
+    if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(2)} MiB`;
+    if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+    return `${bytes} B`;
+  }
+  function renderTransfers(transfers) {
+    const snapshot = JSON.stringify(transfers);
+    if (snapshot === renderedTransfers) return;
+    renderedTransfers = snapshot;
+    const list = byId('transfer-list');
+    list.replaceChildren();
+    if (!transfers.length) {
+      const hint = document.createElement('p');
+      hint.className = 'empty transfer-empty';
+      hint.textContent = 'Files used for the next upgrade.';
+      const plan = document.createElement('div');
+      plan.className = 'transfer-plan';
+      for (const [index, [name, note]] of [
+        ['CAN driver and scripts', 'Uploaded with each job'],
+        ['Python dependencies', 'Reused if verified'],
+        ['HEX firmware', 'Uploaded at upgrade start'],
+      ].entries()) {
+        const row = document.createElement('div');
+        row.className = 'transfer-plan-row';
+        const number = document.createElement('span');
+        number.className = 'transfer-plan-index';
+        number.textContent = index + 1;
+        const label = document.createElement('span');
+        label.textContent = name;
+        const detail = document.createElement('small');
+        detail.textContent = note;
+        row.append(number, label, detail);
+        plan.append(row);
+      }
+      list.append(hint, plan);
+      return;
+    }
+    for (const transfer of transfers) {
+      const item = document.createElement('div');
+      item.className = 'transfer-entry';
+      const meta = document.createElement('div');
+      meta.className = 'transfer-meta';
+      const name = document.createElement('strong');
+      name.textContent = transferLabels[transfer.kind];
+      const information = document.createElement('div');
+      information.className = 'transfer-values';
+      const status = document.createElement('span');
+      status.className = 'transfer-percent';
+      const size = document.createElement('span');
+      const reused = transfer.state === 'reused';
+      const percent = Math.floor(100 * transfer.sent / transfer.total);
+      status.textContent = reused ? 'Reused' : `${percent}%`;
+      size.textContent = sizeText(transfer.total);
+      information.append(status, size);
+      const bar = document.createElement('progress');
+      bar.max = transfer.total;
+      bar.value = reused ? transfer.total : transfer.sent;
+      bar.toggleAttribute('data-reused', reused);
+      bar.setAttribute('aria-label', name.textContent);
+      if (reused) bar.setAttribute('aria-valuetext', 'Reused');
+      meta.append(name, information);
+      item.append(meta, bar);
+      list.append(item);
+    }
+  }
+  function renderState(state) {
+    upgradeState = state.state;
+    if (state.discovery && !scanRequest) discovery = state.discovery;
+    activeTargetNet = ['running', 'cancelling', 'unknown'].includes(state.state) ? state.net ?? null : null;
+    const label = state.net != null && state.state !== 'idle'
+      ? `${networkNames[state.net]} · ${labels[state.state]}` : labels[state.state];
+    if (byId('state').textContent !== label) byId('state').textContent = label;
+    byId('state').dataset.state = state.state;
+    renderConnection(connectionRequest ? connection : state.connection ?? connection);
+    byId('cancel').disabled = state.state !== 'running';
+    byId('cancel').textContent = state.state === 'cancelling' ? 'Cancelling…' : 'Cancel upgrade';
+    byId('progress').value = state.progress ?? 0;
+    byId('percent').textContent = state.progress == null ? '—' : `${state.progress}%`;
+    byId('retries').textContent = state.retries ?? '—';
+    byId('elapsed').textContent = state.elapsed == null ? '—' : `${state.elapsed}s`;
+    const devices = new Map();
+    for (const device of [...discovery.devices, ...(state.devices ?? [])]) {
+      if (state.net == null || device.phase === 'Discovered' || device.net === state.net) {
+        devices.set(`${device.net}:${device.address}`, device);
+      }
+    }
+    renderDevices([...devices.values()].sort((a, b) => a.net - b.net || a.address - b.address));
+    const scanLabels = {
+      idle: 'Query the PLC CAN channel before selecting a target Net.',
+      running: `Querying Net 0 and Net 1… ${discovery.devices.length} device(s) reported so far.`,
+      success: `Query complete. ${discovery.devices.length} device(s) responded.`,
+      'install-required': 'A CAN driver must be installed before querying this PLC.',
+      failed: discovery.message || 'The device query failed. Check the PLC CAN connection and try again.',
+      unknown: 'The PLC stopped responding before the query result was received.',
+    };
+    const summary = byId('discovery-status');
+    const scanLabel = scanLabels[discovery.state];
+    if (summary.textContent !== scanLabel) summary.textContent = scanLabel;
+    renderTransfers(state.transfers ?? []);
+    renderDiscoveryCount();
+    renderWorkflow();
+  }
+  async function poll() {
+    const current = generation;
+    try {
+      const response = await fetch(`/status?${offset}`, {headers});
+      if (!response.ok) throw new Error('Could not read local status');
+      const state = await response.json();
+      if (current !== generation) return;
+      renderState(state);
+      if (initialStatus) {
+        initialStatus = false;
+        if (connection.state !== 'connected' && !byId('connection-action').disabled) openConnection();
+      }
+      if (state.lines?.length) {
+        const log = byId('log');
+        const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
+        if (!offset) log.textContent = '';
+        log.append(document.createTextNode(state.lines.join('\n') + '\n'));
+        if (follow) log.scrollTop = log.scrollHeight;
+        offset = state.next;
+      }
+    } catch {
+      byId('state').textContent = 'Local status unavailable';
+      byId('start').disabled = true;
+    } finally {
+      setTimeout(poll, discovery.state === 'running' ? 200 : 800);
+    }
+  }
+  function openTerminal() {
+    if (!terminalDialog.open) terminalDialog.showModal();
+    byId('terminal-tab').setAttribute('aria-expanded', 'true');
+    byId('open-terminal').setAttribute('aria-expanded', 'true');
+    byId('log').scrollTop = byId('log').scrollHeight;
+  }
+  function closeTerminal() {
+    if (terminalDialog.open) terminalDialog.close();
+  }
+  terminalDialog.addEventListener('close', () => {
+    byId('terminal-tab').setAttribute('aria-expanded', 'false');
+    byId('open-terminal').setAttribute('aria-expanded', 'false');
+  });
+  byId('terminal-tab').addEventListener('click', openTerminal);
+  byId('open-terminal').addEventListener('click', openTerminal);
+  byId('close-terminal').addEventListener('click', closeTerminal);
+  byId('terminal-latest').addEventListener('click', () => {
+    byId('log').scrollTop = byId('log').scrollHeight;
+  });
+  byId('open-logs').addEventListener('click', () => {
+    byId('saved-logs').showModal();
+    refreshLogs();
+  });
+  byId('close-logs').addEventListener('click', () => byId('saved-logs').close());
+  byId('saved-logs').addEventListener('close', () => { logRequest++; });
+  byId('refresh-logs').addEventListener('click', refreshLogs);
+  const clearDialog = byId('clear-history');
+  byId('open-clear-history').addEventListener('click', () => {
+    byId('clear-history-error').hidden = true;
+    clearDialog.showModal();
+  });
+  byId('close-clear-history').addEventListener('click', () => clearDialog.close());
+  clearDialog.addEventListener('cancel', event => {
+    if (clearingHistory) event.preventDefault();
+  });
+  byId('clear-history-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (clearingHistory) return;
+    const error = byId('clear-history-error');
+    const confirm = byId('confirm-clear-history');
+    const cancel = byId('close-clear-history');
+    error.hidden = true;
+    clearingHistory = confirm.disabled = cancel.disabled = true;
+    renderConnection(connection);
+    try {
+      const response = await fetch('/clear-upgrade-history', {method:'POST', headers});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not clear the upgrade history.');
+      generation++;
+      offset = 0;
+      renderState(result);
+      byId('log').textContent = 'No upgrade activity.';
+      closeTerminal();
+      clearDialog.close();
+      const notice = byId('history-notice');
+      notice.textContent = 'Upgrade logs and status cleared.';
+      notice.hidden = false;
+    } catch (problem) {
+      error.textContent = problem.message;
+      error.hidden = false;
+    } finally {
+      clearingHistory = confirm.disabled = cancel.disabled = false;
+      renderConnection(connection);
+      if (!clearDialog.open) byId('open-clear-history').focus();
+    }
+  });
+  function displayFirmwareName() {
+    const file = byId('firmware').files[0];
+    byId('firmware-name').textContent = file ? `${file.name} · ${sizeText(file.size)}` : 'No file selected';
+  }
+  byId('choose-firmware').addEventListener('click', () => byId('firmware').click());
+  byId('firmware').addEventListener('change', () => {
+    displayFirmwareName();
+    renderConnection(connection);
+  });
+  byId('target-network').addEventListener('change', () => {
+    byId('firmware').value = '';
+    displayFirmwareName();
+    showError('');
+    renderConnection(connection);
+  });
+  async function queryDevices(install) {
+    if (install && !window.confirm('Install the CAN driver? This will briefly restart PLC Runtime.')) return;
+    showError('');
+    scanRequest = true;
+    renderConnection(connection);
+    try {
+      const response = await fetch('/discover', {
+        method:'POST', headers:{...headers, 'Content-Type':'application/json'}, body:JSON.stringify({install}),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not start the query.');
+      generation++;
+      offset = 0;
+      discovery = {state:'running', devices:[]};
+      renderedDevices = '';
+      byId('log').textContent = 'No upgrade activity.';
+      renderState({state:'idle'});
+    } catch (error) {
+      showError(error.message);
+    } finally {
+      scanRequest = false;
+      renderConnection(connection);
+    }
+  }
+  byId('query-devices').addEventListener('click', () => queryDevices(false));
+  byId('install-and-query').addEventListener('click', () => queryDevices(true));
+  function openConnection() {
+    const dialog = byId('connection-dialog');
+    if (!dialog.open) dialog.showModal();
+  }
+  byId('close-connection').addEventListener('click', () => byId('connection-dialog').close());
+  byId('connection-dialog').addEventListener('close', () => { byId('password').value = ''; });
+  byId('connection-action').addEventListener('click', () => {
+    initialStatus = false;
+    if (connection.state === 'connected') changeConnection(true);
+    else openConnection();
+  });
+  byId('connection-form').addEventListener('submit', event => {
+    event.preventDefault();
+    changeConnection(false);
+  });
+  async function changeConnection(disconnect) {
+    connectionRequest = true;
+    renderConnection({...connection, error:''});
+    try {
+      const response = await fetch(disconnect ? '/disconnect' : '/connect', {
+        method:'POST', headers:{...headers, 'Content-Type':'application/json'},
+        body:disconnect ? undefined : JSON.stringify({address:byId('address').value, password:byId('password').value})
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Connection request failed.');
+      generation++;
+      byId('password').value = '';
+      renderConnection(result);
+      if (disconnect) {
+        discovery = {state:'idle', devices:[]};
+        renderedDevices = '';
+        byId('firmware').value = '';
+        displayFirmwareName();
+        byId('history-notice').hidden = true;
+        closeTerminal();
+        renderDiscoveryCount();
+        openConnection();
+      }
+    } catch (error) {
+      renderConnection({...connection, error:error.message});
+      if (disconnect) showError(error.message);
+    } finally {
+      connectionRequest = false;
+      renderConnection(connection);
+    }
+  }
+  byId('cancel').addEventListener('click', async () => {
+    showError('');
+    byId('cancel').disabled = true;
+    try {
+      const response = await fetch('/cancel', {method:'POST', headers});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not send the cancellation request.');
+      byId('state').textContent = labels.cancelling;
+      byId('state').dataset.state = 'cancelling';
+      byId('cancel').textContent = 'Cancelling…';
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+  byId('form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (connection.state !== 'connected') {
+      showError('Connect to a PLC first.');
+      return;
+    }
+    const file = byId('firmware').files[0];
+    const target = byId('target-network').value;
+    showError('');
+    if (!['0', '1'].includes(target) || !discovery.devices.some(device => device.net === Number(target))) {
+      showError('Query devices and select an available upgrade target.');
+      return;
+    }
+    if (!file || !/\.hex$/i.test(file.name) || file.size > 4 * 1024 * 1024) {
+      showError('Choose a HEX file up to 4 MiB.');
+      return;
+    }
+    submitting = byId('start').disabled = true;
+    byId('history-notice').hidden = true;
+    renderConnection(connection);
+    try {
+      const response = await fetch('/start', {
+        method:'POST', headers:{...headers, 'Content-Type':'application/json'},
+        body:JSON.stringify({name:file.name, source:await file.text(), net:Number(target)})
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not start the upgrade.');
+      generation++;
+      offset = 0;
+      renderState(result);
+      byId('log').textContent = 'Submitting upgrade…';
+    } catch (error) {
+      showError(error.message);
+      byId('start').disabled = false;
+    } finally {
+      submitting = false;
+      renderConnection(connection);
+    }
+  });
+  poll();
+</script>
+</body>
+</html>

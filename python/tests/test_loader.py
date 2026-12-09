@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock
 
 from canloader.firmware import FirmwareImage, FirmwareSection, section_crc16
-from canloader.loader import CanLoader, LoaderError, LoaderTiming
+from canloader.loader import CanLoader, LoaderError, LoaderTiming, discover_devices
 from canloader.log import LoaderLog
 from canloader.models import CanFrame
 from canloader.protocol import (
@@ -40,7 +40,8 @@ class ScenarioBackend:
         rx_overrun=False,
     )
 
-    def __init__(self):
+    def __init__(self, net=0):
+        self.net = net
         self.frames = []
         self.sent = []
         self.run_model = RUN_APPLICATION
@@ -102,11 +103,38 @@ class ScenarioBackend:
                 0x03,
             )
         )
-        can_id = (1 << 27) | (1 << 24) | (MESSAGE_SEARCH << 16) | 0x50
+        can_id = (1 << 27) | (1 << 24) | (MESSAGE_SEARCH << 16) | (self.net << 8) | 0x50
         return CanFrame(can_id, data, extended=True)
 
 
 class LoaderTests(unittest.TestCase):
+    def test_discovery_keeps_same_address_on_both_networks_separate(self):
+        class BothNetworks(ScenarioBackend):
+            def send(self, frame, timeout=None):
+                super().send(frame, timeout)
+                self.frames.append(ScenarioBackend(net=1).status_frame())
+
+        backend = BothNetworks()
+        reported = []
+        devices = discover_devices(backend, timeout=1.0,
+                                   on_device=lambda device: reported.append((device.key, len(backend.sent))))
+        self.assertEqual([(0, 0x50), (1, 0x50)], [device.key for device in devices])
+        self.assertEqual([((0, 0x50), 1), ((1, 0x50), 1)], reported)
+        self.assertEqual([0xFFFF, 0x00FF, 0x01FF], [frame.can_id & 0xFFFF for frame in backend.sent])
+        self.assertTrue(all((frame.can_id >> 16) & 0xFF == MESSAGE_SEARCH for frame in backend.sent))
+
+    def test_bmu_recovery_does_not_reset_bcmu(self):
+        backend = ScenarioBackend(net=1)
+        loader = CanLoader(backend, FirmwareImage(Path("firmware.hex"), ()), Mock(), preferred_net=1)
+        loader._sleep = Mock()
+
+        loader._recover_from_failure(1)
+
+        control = [frame for frame in backend.sent if (frame.can_id >> 16) & 0xFF == MESSAGE_HANDLE]
+        self.assertEqual([COMMAND_EXIT_LOAD] * 3 + [COMMAND_EXIT_TRANSMIT, COMMAND_RESET],
+                         [frame.data[1] for frame in control])
+        self.assertTrue(all(frame.can_id & 0xFFFF == 0x01FF for frame in control))
+
     def test_stages_section_before_header_and_commits_after_ready(self):
         events = []
 
@@ -150,12 +178,12 @@ class LoaderTests(unittest.TestCase):
             Path("firmware.hex"),
             (FirmwareSection(0x1000, data, section_crc16(data)),),
         )
-        backend = ScenarioBackend()
+        backend = ScenarioBackend(net=1)
         loader = CanLoader(
             backend,
             firmware,
             LoaderLog(directory.name),
-            preferred_net=0,
+            preferred_net=1,
             timing=LoaderTiming(
                 response_timeout=0.4,
                 section_timeout=0.5,
@@ -191,10 +219,13 @@ class LoaderTests(unittest.TestCase):
             if (frame.can_id >> 16) & 0xFF == MESSAGE_HANDLE
         ]
         self.assertEqual([COMMAND_EXIT_LOAD, COMMAND_EXIT_TRANSMIT, COMMAND_RESET], handle_commands[-3:])
+        for frame, message_type in zip(backend.sent, message_types):
+            if message_type != MESSAGE_SEARCH:
+                self.assertEqual(0x01FF, frame.can_id & 0xFFFF)
         self.assertEqual(MESSAGE_SEARCH, (backend.sent[-1].can_id >> 16) & 0xFF)
         log = (Path(directory.name) / "canloader.log").read_text(encoding="utf-8")
-        before_reset = next(line for line in log.splitlines() if "Before reset: net=0, addr=80" in line)
-        after_reset = next(line for line in log.splitlines() if "After reset: net=0, addr=80" in line)
+        before_reset = next(line for line in log.splitlines() if "Before reset: net=1, addr=80" in line)
+        after_reset = next(line for line in log.splitlines() if "After reset: net=1, addr=80" in line)
         self.assertIn("app=v3.4", before_reset)
         self.assertIn("app=v3.5", after_reset)
         self.assertIn("After reset: 1/1 target devices confirmed online", log)

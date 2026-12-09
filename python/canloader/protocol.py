@@ -72,8 +72,8 @@ def exit_load(net: int = 0xFF, ecu: int = 0xFF) -> CanFrame:
     return _handle_command(net, ecu, COMMAND_EXIT_LOAD)
 
 
-def reset_devices() -> CanFrame:
-    return _handle_command(0xFF, 0xFF, COMMAND_RESET)
+def reset_devices(net: int = 0xFF, ecu: int = 0xFF) -> CanFrame:
+    return _handle_command(net, ecu, COMMAND_RESET)
 
 
 def section_start(

@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 from .firmware import parse_firmware
-from .loader import CanLoader, LoaderError, LoaderTiming
+from .loader import CanLoader, LoaderError, LoaderTiming, device_status_line, discover_devices
 from .log import LoaderLog, upgrade_log
 
 
@@ -62,12 +62,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--timeout", type=float, default=3.0)
     parser.add_argument("--section-timeout", type=float, default=120.0)
     parser.add_argument("--final-flash-wait", type=float, default=20.0)
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
         "--check",
         action="store_true",
         help="only verify PLC CAN readiness and exit",
     )
-    parser.add_argument(
+    modes.add_argument(
+        "--discover",
+        action="store_true",
+        help="query devices without changing their operating mode",
+    )
+    modes.add_argument(
         "--dry-run",
         action="store_true",
         help="parse and print firmware sections without accessing the PLC",
@@ -78,10 +84,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.check and args.dry_run:
-        parser.error("--check and --dry-run cannot be used together")
     storage_dir = Path(args.storage_dir)
-    if args.check or args.dry_run:
+    if args.check or args.discover or args.dry_run:
         return run(args, LoaderLog(storage_dir))
     try:
         with upgrade_log(storage_dir) as log:
@@ -94,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
 def run(args: argparse.Namespace, log: LoaderLog) -> int:
     firmware_path = Path(args.firmware or log.directory / "otafile" / "S3G_BCMU_Release.hex")
     image = None
-    if not args.check:
+    if not (args.check or args.discover):
         log.info(f"Firmware selected: {firmware_path.name} ({firmware_path})")
         try:
             image = parse_firmware(firmware_path)
@@ -147,6 +151,10 @@ def run(args: argparse.Namespace, log: LoaderLog) -> int:
         if not batch.ready or batch.tx_fault:
             raise LoaderError("PLC CAN batch interface is not ready")
 
+        if args.discover:
+            discover_devices(backend, args.timeout, lambda device: log.info(device_status_line("Discovered", device)))
+            return 0
+
         loader = CanLoader(
             backend=backend,
             firmware=image,  # type: ignore[arg-type]
@@ -163,7 +171,8 @@ def run(args: argparse.Namespace, log: LoaderLog) -> int:
         loader.run()
         return 0
     except (LoaderError, RuntimeError) as exc:
-        log.error(f"CAN upgrade failed: {exc}")
+        operation = "device query" if args.discover else "upgrade"
+        log.error(f"CAN {operation} failed: {exc}")
         return 1
     except KeyboardInterrupt:
         log.warning("CAN upgrade interrupted")

@@ -1,0 +1,630 @@
+"""Loopback-only web UI for the PLC CAN firmware upgrader."""
+
+import argparse
+from contextlib import closing, nullcontext
+from datetime import datetime
+import errno
+import gzip
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import ipaddress
+import json
+import logging
+import os
+from pathlib import Path
+import re
+import secrets
+from shlex import quote
+import stat
+import sys
+from tempfile import TemporaryDirectory
+from threading import Event, Lock, Thread
+import time
+import webbrowser
+
+import paramiko
+from canloader.firmware import parse_firmware
+
+
+ASSETS = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+RELEASE_FILES = ("release.tar.gz", "dependencies.tar.gz", "dependencies.json")
+MAX_REQUEST = 5 * 1024 * 1024
+PROGRESS = re.compile(r"\bProgress (\d+)%, retries=(\d+), elapsed=([\d.]+)s")
+DEVICE_STATUS = re.compile(r"\b(Discovered|Before upgrade|Before reset|After reset): net=(\d+), addr=(\d+).*?\bboot=([^,\s]+), app=([^,\s]+)")
+DRIVER_INSTALL_REQUIRED = 3
+REMOTE = "/opt/canloader"
+UPGRADE_LOG = re.compile(r"upgrade-(?:[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}(?:_[0-9]+)?|latest|previous)\.log")
+MAX_LOG = 16 * 1024 * 1024
+STATE_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PLC-CAN-Upgrader"
+
+CLEAR_UPGRADE_LOGS = """
+from contextlib import ExitStack
+import fcntl
+from pathlib import Path
+import re
+import sys
+
+root = Path(sys.argv[1])
+pattern = re.compile(sys.argv[2])
+if not root.exists():
+    sys.exit(0)
+with ExitStack() as stack:
+    for name in ("web-upgrade.lock", "upgrade.lock"):
+        lock = stack.enter_context((root / name).open("a+b"))
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            sys.exit(75)
+    for path in root.iterdir():
+        if pattern.fullmatch(path.name) and not path.is_symlink() and path.is_file():
+            path.unlink(missing_ok=True)
+"""
+
+
+class Job:
+    def __init__(self, *, net=None, discover=False, install=False):
+        self.net = net
+        self.discover = discover
+        self.install = install
+        self.lock = Lock()
+        self.cancel_requested = Event()
+        self.lines = []
+        self.devices = {}
+        self.transfers = {}
+        self.values = dict(state="running", progress=None, retries=0, elapsed=0)
+
+    def record(self, line, **values):
+        with self.lock:
+            self.lines.append(line)
+            if progress := PROGRESS.search(line):
+                percent, retries, elapsed = progress.groups()
+                self.values.update(progress=int(percent), retries=int(retries), elapsed=float(elapsed))
+            if device := DEVICE_STATUS.search(line):
+                phase, net, address, boot, app = device.groups()
+                key = (int(net), int(address))
+                self.devices[key] = dict(net=key[0], address=key[1], boot=boot, app=app, phase=phase)
+            self.values.update(values)
+
+    def request_cancel(self):
+        with self.lock:
+            if self.values["state"] != "running":
+                return False
+            self.cancel_requested.set()
+            self.values["state"] = "cancelling"
+            self.lines.append("Cancellation requested. Waiting for the PLC.")
+            return True
+
+    def snapshot(self, start=0):
+        with self.lock:
+            return dict(self.values, net=self.net, lines=self.lines[start:], next=len(self.lines),
+                        devices=[self.devices[key] for key in sorted(self.devices)],
+                        transfers=[value.copy() for value in self.transfers.values()])
+
+    def transfer(self, kind, **values):
+        with self.lock:
+            self.transfers.setdefault(kind, {"kind": kind, "sent": 0, "speed": 0}).update(values)
+
+
+class RememberHostKey(paramiko.MissingHostKeyPolicy):
+    def missing_host_key(self, client, hostname, key):
+        if client.get_host_keys().lookup(hostname):
+            raise paramiko.SSHException("The PLC SSH host key type has changed.")
+        client.get_host_keys().add(hostname, key.get_name(), key)
+
+
+def connect(address, password):
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    known = STATE_DIR / "known_hosts"
+    client = paramiko.SSHClient()
+    if known.exists():
+        client.load_host_keys(str(known))
+    client.set_missing_host_key_policy(RememberHostKey())
+    try:
+        client.connect(address, username="admin", password=password, timeout=8, banner_timeout=8,
+                       auth_timeout=8, allow_agent=False, look_for_keys=False)
+        client.save_host_keys(str(known))
+        client.get_transport().set_keepalive(15)
+        return client
+    except Exception:
+        client.close()
+        raise
+
+
+class DeviceConnection:
+    def __init__(self, address, password):
+        self.address = address
+        self.password = password
+        self.client = None
+        self.state = "connecting"
+        self.error = ""
+
+    def connected(self):
+        transport = self.client.get_transport() if self.client else None
+        return bool(transport and transport.is_active() and transport.is_authenticated())
+
+    def open(self):
+        try:
+            self.client = connect(self.address, self.password)
+            self.state = "connected"
+        except paramiko.AuthenticationException:
+            self.error = "PLC login failed. Check the SSH password for the admin account."
+        except paramiko.BadHostKeyException:
+            self.error = "The PLC SSH host key has changed. Verify the device identity."
+        except Exception as exc:
+            self.error = f"SSH connection failed: {exc}"
+        if self.error:
+            self.state = "failed"
+            self.password = ""
+
+    def reconnect(self):
+        self.state = "reconnecting"
+        if self.client is not None:
+            self.client.close()
+        self.client = connect(self.address, self.password)
+        self.state = "connected"
+        return self.client
+
+    def snapshot(self):
+        state = "dropped" if self.state == "connected" and not self.connected() else self.state
+        return dict(state=state, address=self.address, error=self.error)
+
+    def close(self):
+        if self.client:
+            self.client.close()
+        self.password = ""
+
+
+class TransferCancelled(Exception):
+    pass
+
+
+def recent_upgrade_logs(files):
+    try:
+        entries = files.listdir_attr(REMOTE)
+    except OSError as exc:
+        if exc.errno == errno.ENOENT:
+            return []
+        raise
+    logs = [entry for entry in entries
+            if UPGRADE_LOG.fullmatch(entry.filename) and stat.S_ISREG(entry.st_mode or 0)]
+    return sorted(logs, key=lambda entry: (entry.st_mtime or 0, entry.filename), reverse=True)[:2]
+
+
+def upload_and_start(client, folder, firmware, password, job):
+    def upload(local, kind):
+        started = time.monotonic()
+
+        def tick(sent, total):
+            job.transfer(kind, total=total, sent=sent, state="uploading", speed=sent / max(0.05, time.monotonic() - started))
+            if job.cancel_requested.is_set():
+                raise TransferCancelled()
+
+        uploaded.append(local.name)
+        files.put(str(local), f"{folder}/{local.name}", callback=tick)
+        job.transfer(kind, state="uploaded")
+
+    with client.open_sftp() as files:
+        files.get_channel().settimeout(30)
+        for path in (REMOTE, REMOTE + "/jobs"):
+            try:
+                files.mkdir(path, 0o750)
+            except OSError:
+                files.stat(path)
+        files.mkdir(folder, 0o700)
+        uploaded = []
+        try:
+            for path in (ASSETS / "device_job.py", ASSETS / "dependencies.json"):
+                name = path.name
+                files.put(str(path), f"{folder}/{name}")
+                uploaded.append(name)
+            probe = f"python3 -B {quote(folder + '/device_job.py')} --probe-deps"
+            _, stdout, stderr = client.exec_command(probe, timeout=20)
+            result = stdout.read().strip()
+            if result == b"CANLOADER_DEPS_PRESENT":
+                job.transfer("dependencies", state="reused")
+                job.record("Verified and reused Python dependencies on the PLC.")
+            elif result == b"CANLOADER_DEPS_NEEDED":
+                upload(ASSETS / "dependencies.tar.gz", "dependencies")
+            else:
+                raise RuntimeError("Could not verify the upgrade dependencies on the PLC. " + stderr.read().decode(errors="replace"))
+            upload(ASSETS / "release.tar.gz", "release")
+            if firmware is not None:
+                upload(firmware, "firmware")
+            if job.cancel_requested.is_set():
+                raise TransferCancelled()
+        except TransferCancelled:
+            for name in uploaded:
+                files.remove(f"{folder}/{name}")
+            files.rmdir(folder)
+            return None
+
+    command = f"nohup python3 -B -u {quote(folder + '/device_job.py')}"
+    if job.discover:
+        command += " --discover --install" if job.install else " --discover"
+    elif job.net is not None:
+        command += f" --net {job.net}"
+    stdin, stdout, stderr = client.exec_command(command, timeout=15)
+    try:
+        stdin.write(password + "\n")
+        stdin.flush()
+        stdin.channel.shutdown_write()
+        if not stdout.read().startswith(b"PLC_JOB_STARTED "):
+            raise RuntimeError("The PLC did not confirm the job start. " + stderr.read().decode(errors="replace"))
+    except (OSError, EOFError, paramiko.SSHException):
+        return False
+    return True
+
+
+def monitor(job, address, password, folder, device=None):
+    start = 0
+    partial = b""
+    deadline = time.monotonic() + 90
+    idle_deadline = time.monotonic() + 480
+    cancel_sent = False
+    reconnect = False
+    while True:
+        try:
+            if device is None:
+                session = closing(connect(address, password))
+            else:
+                session = nullcontext(device.reconnect() if reconnect or not device.connected() else device.client)
+            with session as client, client.open_sftp() as files:
+                files.get_channel().settimeout(10)
+                while True:
+                    if job.cancel_requested.is_set() and not cancel_sent:
+                        with files.open(folder + "/cancel", "w"):
+                            pass
+                        cancel_sent = True
+                    try:
+                        with files.open(folder + "/output.log") as output:
+                            output.seek(start)
+                            chunk = output.read()
+                            start += len(chunk)
+                    except FileNotFoundError:
+                        chunk = b""
+                    records = (partial + chunk).split(b"\n")
+                    if chunk:
+                        idle_deadline = time.monotonic() + 480
+                    partial = records.pop()
+                    for line in records:
+                        job.record(line.decode("utf-8", errors="replace"))
+                    try:
+                        with files.open(folder + "/exit") as result:
+                            code = int(result.read())
+                    except FileNotFoundError:
+                        if time.monotonic() >= idle_deadline:
+                            job.record(f"The PLC stopped reporting progress. The result is unconfirmed. Device log: {folder}/output.log", state="unknown")
+                            return
+                        deadline = time.monotonic() + 90
+                        time.sleep(0.2 if job.discover else 0.8)
+                        continue
+                    # Read once more because the exit file can appear after the last log read.
+                    with files.open(folder + "/output.log") as output:
+                        output.seek(start)
+                        tail = partial + output.read()
+                    for line in tail.splitlines():
+                        job.record(line.decode("utf-8", errors="replace"))
+                    if job.discover:
+                        if code == 0:
+                            job.record("Device query complete.", state="success")
+                        elif code == DRIVER_INSTALL_REQUIRED:
+                            job.record("The CAN driver needs to be installed before querying.", state="install-required")
+                        else:
+                            job.record(f"Device query failed (exit code {code}).", state="failed")
+                    elif code == 130:
+                        job.record("PLC upgrade cancelled.", state="cancelled")
+                    elif code == 0:
+                        job.record("Upgrade complete.", state="success")
+                    else:
+                        job.record(f"Upgrade failed (exit code {code}).", state="failed")
+                    return
+        except (OSError, EOFError, paramiko.SSHException):
+            reconnect = True
+            if device is not None:
+                device.state = "reconnecting"
+            if time.monotonic() >= deadline:
+                if device is not None:
+                    device.state = "dropped"
+                job.record(f"Lost contact with the PLC. The result is unconfirmed. Device log: {folder}/output.log", state="unknown")
+                return
+            job.record("SSH connection lost. Reconnecting.")
+            time.sleep(2)
+
+
+def run_upgrade(job, device, name=None, source=None):
+    folder = f"{REMOTE}/jobs/{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(6)}"
+    try:
+        with TemporaryDirectory() as temporary:
+            packed = None
+            if not job.discover:
+                firmware = Path(temporary) / name
+                firmware.write_bytes(source.encode("ascii"))
+                image = parse_firmware(firmware)
+                packed = firmware.with_suffix(firmware.suffix + ".gz")
+                packed.write_bytes(gzip.compress(firmware.read_bytes(), mtime=0))
+                job.record(f"Validated {image.section_count} firmware sections for PLC {device.address}.")
+            if job.cancel_requested.is_set():
+                job.record("Cancelled before upload.", state="cancelled")
+                return
+            if not all((ASSETS / name).is_file() for name in RELEASE_FILES):
+                raise RuntimeError("The package is missing the compiled CAN driver or Canloader dependencies.")
+            job.transfer("release", total=(ASSETS / "release.tar.gz").stat().st_size, state="pending")
+            job.transfer("dependencies", total=(ASSETS / "dependencies.tar.gz").stat().st_size, state="pending")
+            if packed is not None:
+                job.transfer("firmware", total=packed.stat().st_size, original=firmware.stat().st_size, state="pending")
+            if not device.connected():
+                raise RuntimeError("SSH is disconnected. Reconnect to the PLC before upgrading.")
+            job.record("Preparing the CAN device query over SSH." if job.discover
+                       else f"Uploading the firmware and Canloader for Net {job.net or 0} over SSH.")
+            started = upload_and_start(device.client, folder, packed, device.password, job)
+            if started is None:
+                job.record("Cancelled before the PLC started the upgrade.", state="cancelled")
+                return
+            job.record("The PLC accepted the job. Monitoring progress." if started else "SSH disconnected during startup. Checking the upgrade status on the PLC.")
+            monitor(job, device.address, device.password, folder, device=device)
+    except paramiko.AuthenticationException:
+        job.record("PLC login failed. Check the SSH password for the admin account.", state="failed")
+    except paramiko.BadHostKeyException:
+        job.record("The PLC SSH host key has changed. Have an engineer verify the device identity.", state="failed")
+    except Exception as exc:
+        job.record(f"Could not finish the upgrade: {exc}", state="failed")
+
+
+class LocalServer(ThreadingHTTPServer):
+    def __init__(self):
+        super().__init__(("127.0.0.1", 0), Handler)
+        self.host = f"127.0.0.1:{self.server_port}"
+        self.token = secrets.token_urlsafe(32)
+        self.job = None
+        self.discovery = None
+        self.device = None
+        self.lock = Lock()
+
+    def busy(self):
+        return (self.job is not None and self.job.snapshot()["state"] in {"running", "cancelling", "unknown"}
+                or self.discovery is not None and self.discovery.snapshot()["state"] == "running")
+
+    def server_close(self):
+        if self.device:
+            self.device.close()
+        super().server_close()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def send_data(self, code, content, content_type="application/json; charset=utf-8", *, attachment=None):
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(content)))
+        if attachment is not None:
+            self.send_header("Content-Disposition", f'attachment; filename="{attachment}"')
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                         "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+        self.end_headers()
+        self.wfile.write(content)
+
+    def send_json(self, code, value):
+        self.send_data(code, json.dumps(value, ensure_ascii=False).encode())
+
+    def permitted(self):
+        return (self.headers.get("Host") == self.server.host and
+                self.headers.get("X-Upgrade-Token") == self.server.token and
+                self.headers.get("Origin", f"http://{self.server.host}") == f"http://{self.server.host}")
+
+    def do_GET(self):
+        if self.headers.get("Host") != self.server.host:
+            return self.send_error(403)
+        if self.path == "/":
+            page = (ASSETS / "index.html").read_text(encoding="utf-8")
+            return self.send_data(200, page.replace("__UPGRADE_TOKEN__", self.server.token).encode(), "text/html; charset=utf-8")
+        if not self.permitted():
+            return self.send_error(403)
+        if match := re.fullmatch(r"/status\?(\d{1,8})", self.path):
+            job = self.server.job
+            device = self.server.device
+            result = job.snapshot(int(match[1])) if job else {"state": "idle"}
+            inquiry = self.server.discovery
+            if inquiry:
+                scan = inquiry.snapshot()
+                result["discovery"] = {"state": scan["state"], "devices": scan["devices"],
+                                       "message": next((line for line in reversed(scan["lines"])
+                                                        if line.startswith("ERROR ") or ",ERROR," in line
+                                                        or line.startswith("Could not finish")), "")}
+            else:
+                result["discovery"] = {"state": "idle", "devices": []}
+            result["connection"] = device.snapshot() if device else {"state": "disconnected"}
+            return self.send_json(200, result)
+        if self.path == "/upgrade-logs":
+            return self.get_upgrade_logs()
+        if self.path.startswith("/upgrade-logs/"):
+            name = self.path.removeprefix("/upgrade-logs/")
+            if UPGRADE_LOG.fullmatch(name):
+                return self.get_upgrade_logs(name)
+        self.send_error(404)
+
+    def get_upgrade_logs(self, name=None):
+        device = self.server.device
+        if not device or not device.connected():
+            return self.send_json(409, {"error": "Connect to a PLC first."})
+        try:
+            with device.client.open_sftp() as files:
+                files.get_channel().settimeout(15)
+                logs = recent_upgrade_logs(files)
+                if name is not None and any(entry.filename == name for entry in logs):
+                    with files.open(f"{REMOTE}/{name}", "rb") as source:
+                        content = source.read(MAX_LOG + 1)
+                else:
+                    content = None
+        except FileNotFoundError:
+            return self.send_json(404, {"error": "The log has been rotated. Refresh the list."})
+        except (OSError, EOFError, paramiko.SSHException):
+            return self.send_json(502, {"error": "Could not read PLC logs. Check the connection and try again."})
+        if name is None:
+            return self.send_json(200, {"logs": [
+                {"name": entry.filename, "size": entry.st_size} for entry in logs
+            ]})
+        if content is None:
+            return self.send_json(404, {"error": "This log is no longer among the two most recent entries. Refresh the list."})
+        if len(content) > MAX_LOG:
+            return self.send_json(413, {"error": "This log exceeds 16 MiB. Download it over SSH."})
+        return self.send_data(200, content, "application/octet-stream", attachment=name)
+
+    def clear_upgrade_history(self):
+        with self.server.lock:
+            job = self.server.job
+            scan = self.server.discovery
+            if (job is not None and job.snapshot()["state"] in {"running", "cancelling"}
+                    or scan is not None and scan.snapshot()["state"] == "running"):
+                return self.send_json(409, {"error": "Wait for the upgrade to finish before clearing logs."})
+            device = self.server.device
+            if not device or not device.connected():
+                return self.send_json(409, {"error": "Connect to a PLC first."})
+            try:
+                command = f"python3 -B -c {quote(CLEAR_UPGRADE_LOGS)} {quote(REMOTE)} {quote(UPGRADE_LOG.pattern)}"
+                _, output, error = device.client.exec_command(command, timeout=15)
+                with output, error:
+                    output.read()
+                    error.read()
+                    code = output.channel.recv_exit_status()
+            except (OSError, EOFError, paramiko.SSHException):
+                return self.send_json(502, {"error": "Could not clear PLC logs. Check the connection and try again."})
+            if code == 75:
+                return self.send_json(409, {"error": "An upgrade is running on the PLC. Wait for it to finish."})
+            if code != 0:
+                return self.send_json(502, {"error": "The PLC could not clear its upgrade logs."})
+            self.server.job = None
+        return self.send_json(200, {"state": "idle"})
+
+    def do_POST(self):
+        if not self.permitted():
+            return self.send_error(403)
+        if self.path == "/clear-upgrade-history":
+            return self.clear_upgrade_history()
+        if self.path == "/cancel":
+            with self.server.lock:
+                job = self.server.job
+                if not job or not job.request_cancel():
+                    return self.send_json(409, {"error": "There is no active upgrade to cancel."})
+            return self.send_json(202, {"state": "cancelling"})
+        if self.path == "/disconnect":
+            with self.server.lock:
+                device = self.server.device
+                if self.server.busy() or (device and device.state == "connecting"):
+                    return self.send_json(409, {"error": "Wait for the current operation to finish before disconnecting."})
+                if device:
+                    device.close()
+                self.server.device = None
+                self.server.discovery = None
+            return self.send_json(200, {"state": "disconnected"})
+        if self.path not in {"/connect", "/start", "/discover"}:
+            return self.send_error(404)
+        try:
+            size = int(self.headers["Content-Length"])
+            if not 0 < size <= MAX_REQUEST:
+                return self.send_json(413, {"error": "The firmware file is too large."})
+            data = json.loads(self.rfile.read(size))
+        except (ValueError, TypeError, KeyError):
+            return self.send_json(400, {"error": "Invalid request data."})
+        if self.path == "/connect":
+            return self.connect_device(data)
+        if self.path == "/discover":
+            return self.discover_devices(data)
+
+        try:
+            name, source, net = (data[key] for key in ("name", "source", "net"))
+            if type(net) is not int or net not in {0, 1}:
+                return self.send_json(400, {"error": "Select BCMU (Net 0) or BMU (Net 1)."})
+            if len(name) > 120 or not re.fullmatch(r"[\w. -]+\.hex", name, re.I) or not source.isascii():
+                raise ValueError()
+        except (AttributeError, KeyError, ValueError, TypeError):
+            return self.send_json(400, {"error": "Choose a valid HEX firmware file."})
+        with self.server.lock:
+            if self.server.busy():
+                return self.send_json(409, {"error": "An upgrade is running or its result is still unconfirmed."})
+            device = self.server.device
+            if not device or not device.connected():
+                return self.send_json(409, {"error": "Connect to a PLC first."})
+            scan = self.server.discovery.snapshot() if self.server.discovery else None
+            if not scan or scan["state"] != "success" or not any(item["net"] == net for item in scan["devices"]):
+                return self.send_json(409, {"error": "Query the devices first. The selected network must have reported a device."})
+            job = self.server.job = Job(net=net)
+            Thread(target=run_upgrade, args=(job, device, name, source), daemon=True).start()
+        self.send_json(202, {"state": "running", "net": net})
+
+    def discover_devices(self, data):
+        install = isinstance(data, dict) and data.get("install") is True
+        with self.server.lock:
+            if self.server.busy():
+                return self.send_json(409, {"error": "Wait for the active operation to finish."})
+            device = self.server.device
+            if not device or not device.connected():
+                return self.send_json(409, {"error": "Connect to a PLC first."})
+            previous = self.server.discovery
+            if install and (not previous or previous.snapshot()["state"] != "install-required"):
+                return self.send_json(409, {"error": "Query devices before requesting driver installation."})
+            job = self.server.discovery = Job(discover=True, install=install)
+            self.server.job = None
+            Thread(target=run_upgrade, args=(job, device), daemon=True).start()
+        return self.send_json(202, {"state": "running"})
+
+    def connect_device(self, data):
+        try:
+            address = ipaddress.IPv4Address(data["address"].strip())
+            if address.is_loopback or address.is_multicast or address.is_unspecified or address.is_link_local:
+                raise ValueError()
+            password = data["password"]
+            if not password or len(password) > 256 or not password.isprintable():
+                raise ValueError()
+        except (AttributeError, KeyError, ValueError, TypeError):
+            return self.send_json(400, {"error": "Enter a valid PLC IPv4 address and password."})
+        with self.server.lock:
+            previous = self.server.device
+            if self.server.busy() or (previous and previous.state == "connecting"):
+                return self.send_json(409, {"error": "A connection or upgrade is already in progress."})
+            if previous:
+                previous.close()
+            self.server.device = device = DeviceConnection(str(address), password)
+            self.server.discovery = None
+            self.server.job = None
+            Thread(target=device.open, daemon=True).start()
+        self.send_json(202, {"state": "connecting", "address": str(address)})
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--startup-check", action="store_true", help="Verify startup without opening a browser or connecting to a PLC.")
+    args = parser.parse_args()
+    if getattr(sys, "frozen", False) or args.startup_check:
+        logging.info("Checking application and PLC release files.")
+        for name in ("index.html", "device_job.py", *RELEASE_FILES):
+            path = ASSETS / name
+            with path.open("rb") as source:
+                if not source.read(1):
+                    raise RuntimeError(f"Application file is empty: {path}")
+        logging.info("Application and PLC release files are readable.")
+    with LocalServer() as server:
+        url = f"http://{server.host}"
+        logging.info("Local web server listening at %s.", url)
+        if args.startup_check:
+            logging.info("Startup check passed.")
+            print("Startup check passed.", flush=True)
+            return
+        print(f"PLC Upgrade BCMU: {url}", flush=True)
+        if not args.no_browser:
+            logging.info("Requesting launch in the default browser.")
+            if webbrowser.open(url):
+                logging.info("Windows accepted the browser launch request.")
+            else:
+                logging.warning("Could not open the default browser. Open the local URL manually.")
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()
