@@ -888,16 +888,24 @@
   .alarm-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
   .alarm-head h3 { margin: 0; font-size: 14px; }
   .alarm-head p { margin: 3px 0 0; color: var(--muted); font-size: 11.5px; }
-  .alarm-list { max-height: 410px; margin: 0; padding: 4px 0; overflow: auto; list-style: none; }
-  .alarm-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 7px 14px; border-bottom: 1px solid #f0f4f7; }
-  .alarm-row:last-child { border-bottom: 0; }
-  .alarm-dot { width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; }
-  .alarm-row[data-state=normal] .alarm-dot { background: #10b981; box-shadow: 0 0 0 3px #d1fae5; }
-  .alarm-row[data-state=active] .alarm-dot { background: #ef4444; box-shadow: 0 0 0 3px #fee2e2; }
+  .alarm-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    max-height: 420px;
+    margin: 0;
+    padding: 8px;
+    overflow: auto;
+    list-style: none;
+  }
+  .alarm-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 5px 6px; border: 1px solid #eef2f6; border-radius: 6px; }
+  .alarm-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+  .alarm-row[data-state=normal] .alarm-dot { background: #10b981; box-shadow: 0 0 0 2px #d1fae5; }
+  .alarm-row[data-state=active] .alarm-dot { background: #ef4444; box-shadow: 0 0 0 2px #fee2e2; }
   .alarm-copy { min-width: 0; }
-  .alarm-copy strong { display: block; overflow: hidden; color: #1d3448; font-size: 11.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-  .alarm-copy small { display: block; margin-top: 1px; color: var(--muted); font-size: 10px; }
-  .alarm-state { color: #64748b; font-size: 10px; white-space: nowrap; }
+  .alarm-copy strong { display: block; color: #1d3448; font-size: 10.5px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+  .alarm-copy small { display: none; }
+  .alarm-state { color: #64748b; font-size: 9.5px; white-space: nowrap; }
   .alarm-row[data-state=active] .alarm-state { color: #b91c1c; font-weight: 700; }
   .alarm-row[data-state=normal] .alarm-state { color: #047857; }
   .placeholder-panel { display: grid; place-items: center; min-height: 360px; padding: 30px; border: 1px dashed #c3d0dc; border-radius: 12px; background: var(--surface); text-align: center; }
@@ -921,6 +929,47 @@
   .main-detail-head p { margin: 3px 0 0; color: var(--muted); font-size: 11.5px; }
   .main-detail-head .main-index-index { display: inline-block; }
   .skip-login { width: 100%; margin-top: 8px; }
+  .data-controls-slot { display: grid; gap: 8px; min-width: 0; }
+  .data-controls {
+    display: grid;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fbfcfe;
+  }
+  .data-live-status {
+    margin: 0;
+    padding: 6px 8px;
+    border: 1px solid #e5edf4;
+    border-radius: 7px;
+    background: #f8fbfd;
+    color: #526174;
+    font-size: 10.5px;
+    line-height: 1.35;
+  }
+  .data-control { display: grid; gap: 3px; min-width: 0; }
+  .data-control span { color: #64748b; font-size: 10px; font-weight: 700; }
+  .data-control select { width: 100%; min-height: 32px; margin: 0; padding: 5px 8px; font-size: 11.5px; }
+  .data-control-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .data-control-buttons button { min-height: 32px; padding: 5px 8px; font-size: 11px; }
+  .data-detail-side { display: grid; gap: 8px; align-content: start; min-width: 0; }
+  .data-detail-layout { align-items: start; }
+  .header-inner { padding: 6px 0; gap: 10px; }
+  .brand { gap: 9px; }
+  .brand-mark { width: 34px; height: 34px; border-radius: 10px; }
+  .brand-copy p { display: none; }
+  h1 { font-size: clamp(18px, 1.8vw, 22px); }
+  .context-item { padding: 4px 8px; gap: 1px; border-radius: 8px; }
+  .context-label { font-size: 8.5px; }
+  .context-value { font-size: 11.5px; }
+  .template-button { min-height: 28px; padding: 4px 8px; font-size: 11px; }
+  .module-tab { min-height: 34px; padding: 6px 12px; font-size: 12.5px; gap: 6px; }
+  .module-tab svg { width: 14px; height: 14px; }
+  .module-tabs { padding-top: 0; }
+  .data-view-tabs { margin-bottom: 10px; }
+  .data-view-tab { padding: 7px 12px; }
+  .data-summary { margin-bottom: 8px; }
   .params-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
   .params-toolbar input { max-width: 320px; min-height: 38px; margin: 0; }
 
@@ -953,6 +1002,7 @@
     .data-detail-layout { grid-template-columns: minmax(0, 1fr); }
     .main-index-sidebar { display: flex; max-height: none; overflow-x: auto; }
     .main-index-item { min-width: 210px; }
+    .alarm-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 760px) {
     header.app-header { position: static; }
@@ -987,7 +1037,9 @@
     .battery-body { width: 66px; height: 132px; }
     .battery-cap { width: 30px; }
     #battery-percent { font-size: 17px; }
-    .alarm-list { max-height: 340px; }
+    .alarm-list { grid-template-columns: minmax(0, 1fr); max-height: 340px; }
+    .data-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .data-live-status { grid-column: 1 / -1; }
     .main-index-summary { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 10px 30px 10px 11px; }
     .main-index-index { padding: 3px 6px; font-size: 11px; }
     .main-index-copy strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1102,29 +1154,6 @@
 
   <div class="module-stack">
     <section id="module-data" class="module" role="tabpanel" aria-labelledby="tab-data" hidden>
-      <header class="module-header">
-        <div>
-          <h2>数据查看</h2>
-          <p>使用已加载的 Excel 模板解析实时 CAN 数据。</p>
-        </div>
-        <div class="module-actions">
-          <label class="compact-field"><span>电池簇</span>
-            <select id="data-cluster"></select>
-          </label>
-          <button id="data-query-devices" class="outline" type="button">查询设备</button>
-          <button id="data-install-and-query" class="outline" type="button" hidden>安装 CAN 驱动并查询</button>
-          <label class="compact-field"><span>刷新</span>
-            <select id="data-refresh" disabled>
-              <option value="1000">1 s</option>
-              <option value="2000" selected>2 s</option>
-              <option value="5000">5 s</option>
-              <option value="10000">10 s</option>
-            </select>
-          </label>
-          <button id="data-pause" class="outline" type="button" disabled>暂停</button>
-          <button id="data-export" class="outline" type="button" disabled>导出</button>
-        </div>
-      </header>
       <div id="data-template-gate" class="module-gate">
         <div class="gate-icon xlsx" aria-hidden="true">XLSX</div>
         <h2>加载 Excel 模板</h2>
@@ -1133,7 +1162,6 @@
         <p class="hint">软件升级无需模板。 <button class="link-button" type="button" data-go-upgrade>进入软件升级</button></p>
       </div>
       <div id="data-shell" hidden>
-        <p id="data-live-status" class="notice" role="status">连接 PLC 并查询设备后开始读取 CAN 报文。</p>
         <div class="data-view-tabs" role="tablist" aria-label="数据查看页面">
           <button id="data-view-overview" class="data-view-tab" type="button" role="tab" aria-selected="true" aria-controls="data-overview-panel" data-view="overview">状态概览</button>
           <button id="data-view-detail" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-detail-panel" data-view="detail">详细状态</button>
@@ -1147,11 +1175,33 @@
                   <span class="battery-cap"></span>
                   <div class="battery-body"><div id="battery-fill" class="battery-fill"></div><span id="battery-percent">—</span></div>
                 </div>
-                <div class="battery-caption"><span>电池簇 SOC</span><small>实时剩余电量</small></div>
+                <div class="battery-caption"><span>电池簇 SOC</span></div>
               </article>
+              <div id="overview-controls-slot" class="data-controls-slot">
+                <div id="data-controls" class="data-controls" aria-label="数据采集控制">
+                  <p id="data-live-status" class="data-live-status" role="status">连接 PLC 并查询设备后开始读取 CAN 报文。</p>
+                  <label class="data-control"><span>电池簇</span><select id="data-cluster"></select></label>
+                  <div class="data-control-buttons">
+                    <button id="data-query-devices" class="outline" type="button">查询设备</button>
+                    <button id="data-install-and-query" class="outline" type="button" hidden>安装 CAN 驱动并查询</button>
+                  </div>
+                  <label class="data-control"><span>刷新</span>
+                    <select id="data-refresh" disabled>
+                      <option value="1000">1 s</option>
+                      <option value="2000" selected>2 s</option>
+                      <option value="5000">5 s</option>
+                      <option value="10000">10 s</option>
+                    </select>
+                  </label>
+                  <div class="data-control-buttons">
+                    <button id="data-pause" class="outline" type="button" disabled>暂停</button>
+                    <button id="data-export" class="outline" type="button" disabled>导出</button>
+                  </div>
+                </div>
+              </div>
               <div class="overview-live-values">
-                <article><span>总电压</span><strong id="overview-voltage">—</strong><small>电池组整体</small></article>
-                <article><span>输出电流</span><strong id="overview-current">—</strong><small>负数表示充电</small></article>
+                <article><span>总电压</span><strong id="overview-voltage">—</strong></article>
+                <article><span>输出电流</span><strong id="overview-current">—</strong></article>
               </div>
             </section>
             <section class="overview-right" aria-label="关键参数与告警">
@@ -1174,7 +1224,10 @@
               <input id="data-search" type="search" placeholder="搜索主索引、类别或变量" aria-label="搜索数据点">
             </div>
             <div class="data-detail-layout">
-              <aside id="data-main-sidebar" class="main-index-sidebar" aria-label="主索引列表"></aside>
+              <div class="data-detail-side">
+                <div id="detail-controls-slot" class="data-controls-slot"></div>
+                <aside id="data-main-sidebar" class="main-index-sidebar" aria-label="主索引列表"></aside>
+              </div>
               <section id="data-main-detail" class="main-index-detail" aria-live="polite"></section>
             </div>
           </section>
@@ -1680,6 +1733,11 @@
     for (const panel of ['overview', 'detail', 'reserved']) {
       byId(`data-${panel}-panel`).hidden = panel !== name;
     }
+    if (name === 'overview' || name === 'detail') {
+      const controls = byId('data-controls');
+      const slot = byId(name === 'overview' ? 'overview-controls-slot' : 'detail-controls-slot');
+      if (controls && slot && controls.parentElement !== slot) slot.append(controls);
+    }
     if (!rerender) return;
     if (name === 'overview') updateOverview();
     if (name === 'detail') renderDataMainList();
@@ -1743,9 +1801,7 @@
       copy.className = 'alarm-copy';
       const name = document.createElement('strong');
       name.textContent = alarm.name;
-      const meta = document.createElement('small');
-      meta.textContent = `${alarm.label} · 索引 ${alarm.address} / 子索引 ${alarm.word} / bit ${alarm.bit}`;
-      copy.append(name, meta);
+      copy.append(name);
       const state = document.createElement('span');
       state.className = 'alarm-state';
       state.textContent = '未收到';
@@ -1831,6 +1887,9 @@
   function clusterLabel(address) {
     return `第 ${address - 79} 簇 · ${address} (${deviceHex({address})})`;
   }
+  function clusterOptionLabel(address) {
+    return `第 ${address - 79} 簇 · ${address}`;
+  }
   function bindLiveValue(element, main, sub, prefix = '') {
     element.dataset.liveMain = main;
     element.dataset.liveSub = sub;
@@ -1898,7 +1957,7 @@
       const clusterOptions = byId('data-cluster').options;
       for (const option of clusterOptions) {
         const id = Number(option.value);
-        const label = clusterLabel(id) + (result.clusters?.includes(id) ? ' · 有数据' : '');
+        const label = clusterOptionLabel(id) + (result.clusters?.includes(id) ? ' · 有数据' : '');
         if (option.textContent !== label) option.textContent = label;
       }
       const messages = {
@@ -2730,7 +2789,7 @@
     tab.addEventListener('click', () => selectDataView(tab.dataset.view));
   }
   for (let address = 80; address <= 88; address++) {
-    byId('data-cluster').add(new Option(clusterLabel(address), address));
+    byId('data-cluster').add(new Option(clusterOptionLabel(address), address));
   }
   byId('data-cluster').addEventListener('change', event => {
     clusterAddress = Number(event.target.value);
