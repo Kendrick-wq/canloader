@@ -921,7 +921,14 @@
   .battery-stat-copy { display: grid; gap: 1px; min-width: 0; }
   .battery-stat-copy small { color: #64748b; font-size: 9.5px; font-weight: 700; }
   .battery-stat-copy strong { color: #122c3f; font-size: 11px; font-variant-numeric: tabular-nums; line-height: 1.15; overflow-wrap: anywhere; }
-  .overview-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .overview-category-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+  .overview-category-tab { min-height: 28px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: #526174; font-size: 11px; font-weight: 650; }
+  .overview-category-tab:hover:not(:disabled) { border-color: #a8d6c6; background: #f1faf6; color: #0b4f3c; }
+  .overview-category-tab[aria-selected=true] { border-color: #7bbfa9; background: #e9f8f2; color: #065f46; }
+  .overview-categories { display: block; }
+  .metric-group { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fbfcfe; }
+  .metric-group h3 { margin: 0 0 8px; color: #1d3448; font-size: 12px; font-weight: 750; }
+  .metric-group-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .overview-metric {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -1053,7 +1060,7 @@
   }
   @media (max-width: 1180px) {
     .data-layout { grid-template-columns: minmax(0, 1fr); }
-    .overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .metric-group-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
   @media (max-width: 1020px) {
     main.workspace { grid-template-columns: minmax(0, 1fr); }
@@ -1099,7 +1106,7 @@
     #data-search { width: 100%; }
     .data-view-tabs { overflow-x: auto; }
     .data-view-tab { flex: none; }
-    .overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .metric-group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .overview-battery-card { min-height: 190px; }
     .battery-body { width: 66px; height: 132px; }
     .battery-cap { width: 30px; }
@@ -1287,7 +1294,8 @@
               </div>
             </section>
             <section class="overview-right" aria-label="关键参数与告警">
-              <div id="overview-metrics" class="overview-metrics"></div>
+              <div id="overview-category-tabs" class="overview-category-tabs" role="tablist" aria-label="概览分类"></div>
+              <div id="overview-categories" class="overview-categories"></div>
               <section class="panel alarm-panel" aria-labelledby="alarm-title">
                 <header class="alarm-head">
                   <div><h3 id="alarm-title">告警</h3><p id="alarm-summary">当前无告警</p></div>
@@ -1630,6 +1638,44 @@
     '累计放电电量': 'Cumulative Discharge Capacity',
     '电池柜历史充电电能': 'Historical Charge Energy',
     '电池柜历史放电电能': 'Historical Discharge Energy',
+    '系统信息': 'System Information',
+    '单体特征': 'Cell Features',
+    '主控箱信息': 'Main Control Box',
+    '能量信息': 'Energy Information',
+    '电池包数量': 'Battery Pack Count',
+    '电池柜电压串数': 'Voltage String Count',
+    '电池柜温度串数': 'Temperature String Count',
+    '电压': 'Voltage',
+    '充放电功率': 'Charge/Discharge Power',
+    '充电电压限值': 'Charge Voltage Limit',
+    '电池柜充电功率限值': 'Rack Charge Power Limit',
+    '电池柜放电功率限值': 'Rack Discharge Power Limit',
+    '电池柜上电时间': 'Rack Power-on Time',
+    '电池柜平均温度': 'Rack Average Temperature',
+    'BCMU地址': 'BCMU Address',
+    '容量状态': 'Capacity Status',
+    '保护状态': 'Protection Status',
+    'BCMU软件版本': 'BCMU Software Version',
+    '电池柜最大Pack电压值': 'Rack Max Pack Voltage',
+    '电池柜最小Pack电压值': 'Rack Min Pack Voltage',
+    '最低单节温度电池号': 'Lowest Temperature Cell No.',
+    '电池柜最大Pack电压号': 'Max Pack Voltage No.',
+    '电池柜最小Pack电压号': 'Min Pack Voltage No.',
+    '主控箱温度1': 'Main Box Temperature 1',
+    '主控箱温度2': 'Main Box Temperature 2',
+    '主控箱温度3': 'Main Box Temperature 3',
+    '主控箱温度4': 'Main Box Temperature 4',
+    '主控箱温度5': 'Main Box Temperature 5',
+    '绝缘阻抗RP': 'Insulation Resistance RP',
+    '绝缘阻抗RN': 'Insulation Resistance RN',
+    '绝缘采样B电压': 'Insulation Sample B Voltage',
+    '循环次数': 'Cycle Count',
+    '额定容量': 'Rated Capacity',
+    '剩余容量': 'Remaining Capacity',
+    '满充容量': 'Full Charge Capacity',
+    '电池柜剩余电能': 'Rack Remaining Energy',
+    '充满剩余时间': 'Time to Full',
+    '放空剩余时间': 'Time to Empty',
     '实时状态': 'Live status',
     '空闲': 'Idle',
     '充电': 'Charging',
@@ -1956,6 +2002,8 @@
   let selectedMainIndex = null;
   let currentDataMains = [];
   let overviewAlarmRows = [];
+  let overviewGroups = [];
+  let overviewCategory = 'system';
   let dataRenderedToken = null;
   let dataQuery = '';
   let clusterAddress = 80;
@@ -2003,6 +2051,8 @@
     if (dot) dot.dataset.state = state;
     const device = byId('footer-device');
     if (device) device.textContent = `第 ${clusterAddress - 79} 簇 · ${clusterAddress}`;
+    const bcmuAddress = document.querySelector('[data-role="bcmu-address"]');
+    if (bcmuAddress) bcmuAddress.textContent = String(clusterAddress);
     const templateElement = byId('footer-template');
     if (templateElement) {
       templateElement.textContent = template.state === 'ready' ? template.name
@@ -2252,6 +2302,20 @@
     if (name === 'overview') updateOverview();
     if (name === 'detail') renderDataMainList();
   }
+  function findFieldByName(data, names) {
+    for (const main of data.mainIndices) {
+      const field = main.fields.find(item => names.includes(item.name));
+      if (field) return {main: main.index, field};
+    }
+    return null;
+  }
+  function metricField(data, metric) {
+    if (metric.main != null && metric.sub != null) {
+      const field = fieldFor(data, metric.main, metric.sub);
+      if (field) return {main: metric.main, field};
+    }
+    return metric.names ? findFieldByName(data, metric.names) : null;
+  }
   function renderDataOverview(data) {
     const voltage = fieldFor(data, 80, 0);
     const current = fieldFor(data, 80, 1);
@@ -2273,60 +2337,92 @@
       else element.textContent = '—';
     }
 
-    const metrics = [
-      {label: '充电电流限值', main: 90, sub: 0, icon: 'current'},
-      {label: '放电电流限值', main: 90, sub: 1, icon: 'current'},
-      {label: '上电时间', main: 84, sub: 0, icon: 'clock'},
-      {label: '充放电状态', main: 50, sub: 3, status: true},
-      {label: '工作状态', main: 50, sub: 1, status: true},
-      {label: '最高单节电压', main: 93, sub: 0, icon: 'voltage'},
-      {label: '最低单节电压', main: 93, sub: 15, icon: 'voltage'},
-      {label: '最高单节温度', main: 82, sub: 4, icon: 'temperature'},
-      {label: '最低单节温度', main: 82, sub: 1, icon: 'temperature'},
-      {label: '最高单节电压电池号', main: 93, sub: 5, icon: 'number'},
-      {label: '最低单节电压电池号', main: 93, sub: 20, icon: 'number'},
-      {label: '最高单节温度电池号', main: 82, sub: 3, icon: 'number'},
-      {label: '电池柜总电压采样', main: 89, sub: 0, icon: 'battery'},
-      {label: '电池柜外端电压采样', main: 89, sub: 1, icon: 'plug'},
-      {label: '累计充电电量', main: 83, sub: 5, icon: 'energy'},
-      {label: '累计放电电量', main: 83, sub: 6, icon: 'energy'},
-      {label: '剩余电能', main: 83, sub: 1, icon: 'energy'},
-      {label: '电池柜历史充电电能', main: 83, sub: 7, icon: 'energy'},
-      {label: '电池柜历史放电电能', main: 83, sub: 8, icon: 'energy'},
-      {label: '最高连接器温度', main: 99, sub: 0, icon: 'connector'},
-      {label: '最低连接器温度', main: 99, sub: 2, icon: 'connector'},
+    const groups = [
+      {
+        id: 'system',
+        name: '系统信息',
+        system: true,
+        metrics: [
+          {label: '电池包数量', names: ['电池包数量'], icon: 'battery'},
+          {label: '电池柜电压串数', names: ['电池柜电压串数'], icon: 'number'},
+          {label: '电池柜温度串数', names: ['电池柜温度串数'], icon: 'number'},
+          {label: 'SOC', main: 80, sub: 3, icon: 'battery'},
+          {label: 'SOH', main: 80, sub: 4, icon: 'battery'},
+          {label: '电压', main: 80, sub: 0, icon: 'voltage'},
+          {label: '电流', main: 80, sub: 1, icon: 'current'},
+          {label: '充放电功率', main: 80, sub: 2, icon: 'energy'},
+          {label: '充电电压限值', names: ['充电电压限值'], icon: 'voltage'},
+          {label: '充电电流限值', main: 90, sub: 0, icon: 'current'},
+          {label: '放电电流限值', main: 90, sub: 1, icon: 'current'},
+          {label: '电池柜充电功率限值', main: 90, sub: 2, icon: 'energy'},
+          {label: '电池柜放电功率限值', main: 90, sub: 3, icon: 'energy'},
+          {label: '电池柜上电时间', main: 84, sub: 0, icon: 'clock'},
+          {label: '电池柜平均温度', main: 80, sub: 5, icon: 'temperature'},
+          {label: 'BCMU地址', special: 'address', icon: 'number'},
+          {label: '工作状态', main: 50, sub: 1, status: true},
+          {label: '充放电状态', main: 50, sub: 3, status: true},
+          {label: '容量状态', main: 50, sub: 2, status: true},
+          {label: '保护状态', main: 50, sub: 0, status: true},
+          {label: 'BCMU软件版本', main: 80, sub: 13, icon: 'clock'},
+        ],
+      },
+      {
+        id: 'cells',
+        name: '单体特征',
+        metrics: [
+          {label: '最高单节电压', main: 93, sub: 0, icon: 'voltage'},
+          {label: '最低单节电压', main: 93, sub: 15, icon: 'voltage'},
+          {label: '最高单节温度', main: 82, sub: 4, icon: 'temperature'},
+          {label: '最高单节电压电池号', main: 93, sub: 5, icon: 'number'},
+          {label: '最低单节电压电池号', main: 93, sub: 20, icon: 'number'},
+          {label: '最高单节温度电池号', main: 82, sub: 3, icon: 'number'},
+          {label: '最低单节温度', main: 82, sub: 1, icon: 'temperature'},
+          {label: '电池柜最大Pack电压值', names: ['电池柜最大Pack电压值'], icon: 'battery'},
+          {label: '电池柜最小Pack电压值', names: ['电池柜最小Pack电压值'], icon: 'battery'},
+          {label: '最低单节温度电池号', main: 82, sub: 0, icon: 'number'},
+          {label: '电池柜最大Pack电压号', names: ['电池柜最大Pack电压号'], icon: 'number'},
+          {label: '电池柜最小Pack电压号', names: ['电池柜最小Pack电压号'], icon: 'number'},
+        ],
+      },
+      {
+        id: 'control',
+        name: '主控箱信息',
+        metrics: [
+          {label: '电池柜总电压采样', main: 89, sub: 0, icon: 'battery'},
+          {label: '电池柜外端电压采样', main: 89, sub: 1, icon: 'plug'},
+          {label: '主控箱温度1', main: 89, sub: 2, icon: 'temperature'},
+          {label: '主控箱温度2', main: 89, sub: 3, icon: 'temperature'},
+          {label: '主控箱温度3', main: 89, sub: 4, icon: 'temperature'},
+          {label: '主控箱温度4', main: 89, sub: 5, icon: 'temperature'},
+          {label: '主控箱温度5', main: 89, sub: 6, icon: 'temperature'},
+          {label: '绝缘阻抗RP', main: 84, sub: 1, icon: 'battery'},
+          {label: '绝缘阻抗RN', main: 84, sub: 2, icon: 'battery'},
+          {label: '绝缘采样B电压', main: 89, sub: 12, icon: 'voltage'},
+        ],
+      },
+      {
+        id: 'energy',
+        name: '能量信息',
+        metrics: [
+          {label: '循环次数', main: 83, sub: 0, icon: 'clock'},
+          {label: '额定容量', main: 83, sub: 2, icon: 'battery'},
+          {label: '剩余容量', main: 83, sub: 10, icon: 'battery'},
+          {label: '满充容量', main: 245, sub: 6, icon: 'battery'},
+          {label: '累计充电电量', main: 83, sub: 5, icon: 'energy'},
+          {label: '累计放电电量', main: 83, sub: 6, icon: 'energy'},
+          {label: '电池柜剩余电能', main: 83, sub: 1, icon: 'energy'},
+          {label: '电池柜历史充电电能', main: 83, sub: 7, icon: 'energy'},
+          {label: '电池柜历史放电电能', main: 83, sub: 8, icon: 'energy'},
+          {label: '充满剩余时间', main: 84, sub: 3, icon: 'clock'},
+          {label: '放空剩余时间', main: 84, sub: 4, icon: 'clock'},
+        ],
+      },
     ];
-    const container = byId('overview-metrics');
-    container.replaceChildren();
-    for (const metric of metrics) {
-      const field = fieldFor(data, metric.main, metric.sub);
-      const card = document.createElement('article');
-      card.className = `overview-metric${metric.status ? ' overview-status-metric' : ''}`;
-      const icon = document.createElement('span');
-      icon.className = 'metric-icon';
-      icon.setAttribute('aria-hidden', 'true');
-      const body = document.createElement('div');
-      body.className = 'metric-body';
-      const title = document.createElement('span');
-      title.textContent = metric.label;
-      body.append(title);
-      if (metric.status) {
-        icon.classList.add('status-icon');
-        if (field) bindEnumValue(icon, metric.main, metric.sub, field.description || '');
-        else icon.textContent = '—';
-        const note = document.createElement('small');
-        note.textContent = '实时状态';
-        body.append(note);
-      } else {
-        icon.innerHTML = METRIC_ICONS[metric.icon];
-        const value = document.createElement('strong');
-        value.textContent = '—';
-        if (field) bindLiveValue(value, metric.main, metric.sub);
-        body.append(value);
-      }
-      card.append(icon, body);
-      container.append(card);
+    overviewGroups = groups;
+    if (!overviewGroups.some(group => group.id === overviewCategory)) {
+      overviewCategory = overviewGroups[0].id;
     }
+    renderOverviewCategories();
 
     const alarms = Array.isArray(data.alarms) ? data.alarms : [];
     const list = byId('alarm-list');
@@ -2359,6 +2455,72 @@
       overviewAlarmRows.push({element: row, state, address: alarm.address, word: alarm.word, bit: alarm.bit});
     }
     updateOverview();
+  }
+  function renderOverviewCategories() {
+    const data = template.data;
+    if (!data) return;
+    const tabs = byId('overview-category-tabs');
+    tabs.replaceChildren();
+    for (const group of overviewGroups) {
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = 'overview-category-tab';
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', String(group.id === overviewCategory));
+      tab.textContent = group.name;
+      tab.addEventListener('click', () => {
+        overviewCategory = group.id;
+        renderOverviewCategories();
+      });
+      tabs.append(tab);
+    }
+    const container = byId('overview-categories');
+    container.replaceChildren();
+    const group = overviewGroups.find(item => item.id === overviewCategory) ?? overviewGroups[0];
+    if (!group) return;
+    const section = document.createElement('section');
+    section.className = 'metric-group active';
+    const heading = document.createElement('h3');
+    heading.textContent = group.name;
+    const grid = document.createElement('div');
+    grid.className = 'metric-group-grid';
+    for (const metric of group.metrics) {
+      const found = metricField(data, metric);
+      const card = document.createElement('article');
+      card.className = `overview-metric${metric.status ? ' overview-status-metric' : ''}`;
+      const icon = document.createElement('span');
+      icon.className = 'metric-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      const body = document.createElement('div');
+      body.className = 'metric-body';
+      const title = document.createElement('span');
+      title.textContent = metric.label;
+      body.append(title);
+      if (metric.status) {
+        icon.classList.add('status-icon');
+        if (found) bindEnumValue(icon, found.main, found.field.sub, found.field.description || '');
+        else icon.textContent = '—';
+        const note = document.createElement('small');
+        note.textContent = '实时状态';
+        body.append(note);
+      } else if (metric.special === 'address') {
+        icon.innerHTML = METRIC_ICONS[metric.icon];
+        const value = document.createElement('strong');
+        value.dataset.role = 'bcmu-address';
+        value.textContent = String(clusterAddress);
+        body.append(value);
+      } else {
+        icon.innerHTML = METRIC_ICONS[metric.icon];
+        const value = document.createElement('strong');
+        value.textContent = '—';
+        if (found) bindLiveValue(value, found.main, found.field.sub);
+        body.append(value);
+      }
+      card.append(icon, body);
+      grid.append(card);
+    }
+    section.append(heading, grid);
+    container.append(section);
   }
   function updateOverview() {
     const socText = liveValues['80:3']?.text;
