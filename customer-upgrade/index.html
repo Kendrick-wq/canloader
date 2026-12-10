@@ -851,15 +851,17 @@
   }
   .overview-left, .overview-right { display: grid; gap: 12px; min-width: 0; }
   .overview-battery-card {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
-    gap: clamp(14px, 2vw, 24px);
+    gap: clamp(14px, 1.8vw, 22px);
     min-height: 214px;
-    padding: clamp(16px, 2vw, 24px);
+    padding: clamp(14px, 1.7vw, 20px);
     border: 1px solid var(--line);
     border-radius: 12px;
     background: linear-gradient(135deg, #f4fbf8 0%, #eef6fb 100%);
   }
+  .battery-main { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: none; }
   .battery-icon { display: flex; flex-direction: column; align-items: center; flex: none; }
   .battery-cap { width: 34px; height: 8px; margin-bottom: -2px; border: 3px solid #1d3448; border-bottom: 0; border-radius: 4px 4px 0 0; background: #fff; }
   .battery-body { position: relative; width: 78px; height: 154px; overflow: hidden; border: 4px solid #1d3448; border-radius: 11px; background: #e8f0f5; }
@@ -867,23 +869,33 @@
   .battery-fill[data-level=mid] { background: linear-gradient(180deg, #fbbf24, #d97706); }
   .battery-fill[data-level=low] { background: linear-gradient(180deg, #fb7185, #dc2626); }
   #battery-percent { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; color: #0f2a3a; font: 700 20px/1 Inter, "Segoe UI", sans-serif; text-shadow: 0 1px 0 #fff; }
-  .battery-caption { display: grid; gap: 4px; min-width: 0; }
-  .battery-caption span { color: #1d3448; font-size: 15px; font-weight: 700; }
-  .battery-caption small { color: var(--muted); font-size: 11.5px; }
-  .overview-live-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .overview-live-values article,
+  .battery-caption { display: grid; gap: 4px; min-width: 0; text-align: center; }
+  .battery-caption span { color: #1d3448; font-size: 13px; font-weight: 700; }
+  .battery-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; min-width: 0; }
+  .battery-stat { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 7px; border: 1px solid #e0eef0; border-radius: 8px; background: #ffffffb8; }
+  .stat-icon { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 7px; background: #e7f6f1; color: #0f766e; }
+  .stat-icon svg { width: 15px; height: 15px; }
+  .battery-stat-copy { display: grid; gap: 1px; min-width: 0; }
+  .battery-stat-copy small { color: #64748b; font-size: 9.5px; font-weight: 700; }
+  .battery-stat-copy strong { overflow: hidden; color: #122c3f; font-size: 12.5px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+  .overview-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .overview-metric {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
     min-width: 0;
-    padding: 13px 14px;
+    padding: 12px 13px;
     border: 1px solid var(--line);
     border-radius: 10px;
     background: #fff;
   }
-  .overview-live-values span, .overview-metric span { display: block; color: #64748b; font-size: 11px; font-weight: 650; }
-  .overview-live-values strong { display: block; margin-top: 5px; color: #122c3f; font-size: clamp(21px, 2.3vw, 30px); font-variant-numeric: tabular-nums; line-height: 1.15; overflow-wrap: anywhere; }
-  .overview-live-values small, .overview-metric small { display: block; margin-top: 4px; color: var(--muted); font-size: 10.5px; }
-  .overview-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .overview-metric strong { display: block; margin-top: 5px; color: #122c3f; font-size: 19px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .metric-icon { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 8px; background: #eef6fb; color: #0f766e; }
+  .metric-icon svg { width: 16px; height: 16px; }
+  .metric-body { display: grid; gap: 1px; min-width: 0; }
+  .metric-body > span { color: #64748b; font-size: 10.5px; font-weight: 650; }
+  .metric-body strong { overflow: hidden; color: #122c3f; font-size: 18px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+  .metric-body small { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
   .alarm-panel { overflow: hidden; }
   .alarm-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
   .alarm-head h3 { margin: 0; font-size: 14px; }
@@ -1171,11 +1183,31 @@
           <div class="overview-grid">
             <section class="overview-left" aria-label="电池簇概览">
               <article class="overview-battery-card">
-                <div class="battery-icon" aria-hidden="true">
-                  <span class="battery-cap"></span>
-                  <div class="battery-body"><div id="battery-fill" class="battery-fill"></div><span id="battery-percent">—</span></div>
+                <div class="battery-main">
+                  <div class="battery-icon" aria-hidden="true">
+                    <span class="battery-cap"></span>
+                    <div class="battery-body"><div id="battery-fill" class="battery-fill"></div><span id="battery-percent">—</span></div>
+                  </div>
+                  <div class="battery-caption"><span>电池簇 SOC</span></div>
                 </div>
-                <div class="battery-caption"><span>电池簇 SOC</span></div>
+                <div class="battery-stats">
+                  <div class="battery-stat">
+                    <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h7l-1 8 9-12h-7l1-8Z"></path></svg></span>
+                    <span class="battery-stat-copy"><small>总压</small><strong id="overview-voltage">—</strong></span>
+                  </div>
+                  <div class="battery-stat">
+                    <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-6 4 12 2-6h6"></path></svg></span>
+                    <span class="battery-stat-copy"><small>电流</small><strong id="overview-current">—</strong></span>
+                  </div>
+                  <div class="battery-stat">
+                    <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7V3m8 4V3M6 7h12v4a6 6 0 0 1-12 0V7Z"></path><path d="M12 17v4"></path></svg></span>
+                    <span class="battery-stat-copy"><small>功率</small><strong id="overview-power">—</strong></span>
+                  </div>
+                  <div class="battery-stat">
+                    <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"></rect><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"></path></svg></span>
+                    <span class="battery-stat-copy"><small>软件版本</small><strong id="overview-version">—</strong></span>
+                  </div>
+                </div>
               </article>
               <div id="overview-controls-slot" class="data-controls-slot">
                 <div id="data-controls" class="data-controls" aria-label="数据采集控制">
@@ -1198,10 +1230,6 @@
                     <button id="data-export" class="outline" type="button" disabled>导出</button>
                   </div>
                 </div>
-              </div>
-              <div class="overview-live-values">
-                <article><span>总电压</span><strong id="overview-voltage">—</strong></article>
-                <article><span>输出电流</span><strong id="overview-current">—</strong></article>
               </div>
             </section>
             <section class="overview-right" aria-label="关键参数与告警">
@@ -1698,6 +1726,11 @@
     if (main.access === 'UNKNOWN') return '未标注';
     return '只读';
   }
+  const METRIC_ICONS = {
+    voltage: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h7l-1 8 9-12h-7l1-8Z"></path></svg>',
+    temperature: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V5a2 2 0 0 0-4 0v9.76a4 4 0 1 0 4 0Z"></path><path d="M12 9v6"></path></svg>',
+    connector: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7V3m8 4V3M6 7h12v4a6 6 0 0 1-12 0V7Z"></path><path d="M12 17v4"></path></svg>',
+  };
   function renderDataTemplate() {
     const data = template.data;
     if (!data) return;
@@ -1745,28 +1778,39 @@
   function renderDataOverview(data) {
     const voltage = fieldFor(data, 80, 0);
     const current = fieldFor(data, 80, 1);
-    const voltageElement = byId('overview-voltage');
-    const currentElement = byId('overview-current');
-    voltageElement.replaceChildren();
-    currentElement.replaceChildren();
-    if (voltage) bindLiveValue(voltageElement, 80, voltage.sub);
-    else voltageElement.textContent = '—';
-    if (current) bindLiveValue(currentElement, 80, current.sub);
-    else currentElement.textContent = '—';
+    const power = fieldFor(data, 80, 2);
+    const version = fieldFor(data, 80, 13);
+    for (const [id, field, main] of [
+      ['overview-voltage', voltage, 80],
+      ['overview-current', current, 80],
+      ['overview-power', power, 80],
+      ['overview-version', version, 80],
+    ]) {
+      const element = byId(id);
+      element.replaceChildren();
+      if (field) bindLiveValue(element, main, field.sub);
+      else element.textContent = '—';
+    }
 
     const metrics = [
-      ['最高单体电压', 93, 0, 93, 5, '电池 #'],
-      ['最低单体电压', 93, 15, 93, 20, '电池 #'],
-      ['最高单体温度', 82, 4, 82, 3, '电池 #'],
-      ['最低单体温度', 82, 1, 82, 0, '电池 #'],
-      ['最高连接器温度', 99, 0, 99, 1, '连接器 #'],
-      ['最低连接器温度', 99, 2, 99, 3, '连接器 #'],
+      ['最高单体电压', 93, 0, 93, 5, '电池 #', 'voltage'],
+      ['最低单体电压', 93, 15, 93, 20, '电池 #', 'voltage'],
+      ['最高单体温度', 82, 4, 82, 3, '电池 #', 'temperature'],
+      ['最低单体温度', 82, 1, 82, 0, '电池 #', 'temperature'],
+      ['最高连接器温度', 99, 0, 99, 1, '连接器 #', 'connector'],
+      ['最低连接器温度', 99, 2, 99, 3, '连接器 #', 'connector'],
     ];
     const container = byId('overview-metrics');
     container.replaceChildren();
-    for (const [label, main, sub, noteMain, noteSub, notePrefix] of metrics) {
+    for (const [label, main, sub, noteMain, noteSub, notePrefix, iconKind] of metrics) {
       const card = document.createElement('article');
       card.className = 'overview-metric';
+      const icon = document.createElement('span');
+      icon.className = 'metric-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.innerHTML = METRIC_ICONS[iconKind];
+      const body = document.createElement('div');
+      body.className = 'metric-body';
       const title = document.createElement('span');
       title.textContent = label;
       const value = document.createElement('strong');
@@ -1775,7 +1819,8 @@
       const note = document.createElement('small');
       note.textContent = '等待数据';
       if (fieldFor(data, noteMain, noteSub)) bindLiveValue(note, noteMain, noteSub, notePrefix);
-      card.append(title, value, note);
+      body.append(title, value, note);
+      card.append(icon, body);
       container.append(card);
     }
 
