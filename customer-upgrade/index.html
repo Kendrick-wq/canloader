@@ -852,6 +852,12 @@
   .field-value[data-array="true"] { min-width: 8rem; white-space: normal; }
   .field-type { display: inline-block; padding: 1px 6px; border-radius: 5px; background: #eef2f6; color: #526174; font-size: 10.5px; white-space: nowrap; }
   .field-desc { color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+  .main-index-detail .field-table-wrap { max-height: min(68vh, 780px); }
+  .array-row td { padding: 0; background: #f8fbfd; }
+  .array-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 4px; padding: 7px; }
+  .array-item { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; padding: 4px 6px; border: 1px solid #e4edf3; border-radius: 5px; background: #fff; }
+  .array-number { min-width: 1.2em; color: #64748b; font-size: 9px; text-align: right; }
+  .array-item strong { overflow: hidden; color: #1d3448; font-size: 10.5px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
   .field-empty { margin: 0; padding: 18px 14px; color: var(--muted); font-size: 12.5px; }
   .data-view-tabs {
     display: flex;
@@ -2219,7 +2225,13 @@
       name.textContent = field.name;
       const value = document.createElement('td');
       value.className = 'field-value';
-      bindLiveValue(value, main.index, field.sub);
+      const count = arrayLength(field.sub);
+      const arrayStart = Number.parseInt(field.sub, 10);
+      if (count > 1 && Number.isInteger(arrayStart)) {
+        value.textContent = `${count} 项`;
+      } else {
+        bindLiveValue(value, main.index, field.sub);
+      }
       const type = document.createElement('td');
       const badge = document.createElement('span');
       badge.className = 'field-type';
@@ -2234,6 +2246,30 @@
       description.textContent = field.description || '';
       row.append(sub, name, value, type, description);
       tbody.append(row);
+      if (count > 1 && Number.isInteger(arrayStart)) {
+        const range = field.name.match(/第\s*(\d+)\s*[-–~～]\s*(\d+)/);
+        const labelStart = range ? Number(range[1]) : 1;
+        const arrayRow = document.createElement('tr');
+        arrayRow.className = 'array-row';
+        const arrayCell = document.createElement('td');
+        arrayCell.colSpan = 5;
+        const grid = document.createElement('div');
+        grid.className = 'array-grid';
+        for (let offset = 0; offset < count; offset += 1) {
+          const item = document.createElement('div');
+          item.className = 'array-item';
+          const itemNumber = document.createElement('span');
+          itemNumber.className = 'array-number';
+          itemNumber.textContent = labelStart + offset;
+          const itemValue = document.createElement('strong');
+          bindLiveValue(itemValue, main.index, arrayStart + offset);
+          item.append(itemNumber, itemValue);
+          grid.append(item);
+        }
+        arrayCell.append(grid);
+        arrayRow.append(arrayCell);
+        tbody.append(arrayRow);
+      }
     }
     table.append(thead, tbody);
     wrap.append(table);
