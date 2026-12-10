@@ -895,6 +895,7 @@
     align-items: start;
   }
   .overview-left, .overview-right { display: grid; gap: 12px; min-width: 0; }
+  .overview-right { max-height: calc(100vh - 190px); overflow-y: auto; padding-right: 4px; align-content: start; }
   .overview-battery-card {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -1110,6 +1111,7 @@
     .module-header { flex-direction: column; }
     .module-actions { justify-content: flex-start; }
     .overview-grid { grid-template-columns: minmax(0, 1fr); }
+    .overview-right { max-height: none; overflow: visible; padding-right: 0; }
     .data-detail-layout { grid-template-columns: minmax(0, 1fr); }
     .main-index-sidebar { display: flex; max-height: none; overflow-x: auto; }
     .main-index-item { min-width: 210px; }
@@ -1353,10 +1355,6 @@
                   <p id="storage-inline-status" class="hint">未开始存储。</p>
                 </div>
               </div>
-            </section>
-            <section class="overview-right" aria-label="关键参数与告警">
-              <div id="overview-category-tabs" class="overview-category-tabs" role="tablist" aria-label="概览分类"></div>
-              <div id="overview-categories" class="overview-categories"></div>
               <div id="overview-switch"></div>
               <section class="panel alarm-panel" aria-labelledby="alarm-title">
                 <header class="alarm-head">
@@ -1365,6 +1363,9 @@
                 <ul id="alarm-list" class="alarm-list"></ul>
                 <p id="alarm-empty" class="alarm-empty">当前无告警</p>
               </section>
+            </section>
+            <section class="overview-right" aria-label="关键参数">
+              <div id="overview-categories" class="overview-categories"></div>
             </section>
           </div>
         </div>
@@ -2639,27 +2640,9 @@
   function renderOverviewCategories() {
     const data = template.data;
     if (!data) return;
-    const tabs = byId('overview-category-tabs');
-    tabs.replaceChildren();
-    for (const page of OVERVIEW_PAGES) {
-      const tab = document.createElement('button');
-      tab.type = 'button';
-      tab.className = 'overview-category-tab';
-      tab.setAttribute('role', 'tab');
-      tab.setAttribute('aria-selected', String(page.id === overviewCategory));
-      tab.textContent = page.name;
-      tab.addEventListener('click', () => {
-        overviewCategory = page.id;
-        renderOverviewCategories();
-      });
-      tabs.append(tab);
-    }
     const container = byId('overview-categories');
     container.replaceChildren();
-    const page = OVERVIEW_PAGES.find(item => item.id === overviewCategory) ?? OVERVIEW_PAGES[0];
-    for (const groupId of page.groups) {
-      const group = overviewGroups.find(item => item.id === groupId);
-      if (!group) continue;
+    for (const group of overviewGroups) {
       const section = document.createElement('section');
       section.className = 'metric-group active';
       const heading = document.createElement('h3');

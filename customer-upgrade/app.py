@@ -403,6 +403,12 @@ def storage_page_name(value, used):
     return candidate
 
 
+def split_value_unit(value):
+    text = str(value if value is not None else "").strip()
+    match = re.fullmatch(r"(-?\d+(?:\.\d+)?)\s*([A-Za-z%℃Ωμµ][A-Za-z0-9/%℃Ωμµ]*)", text)
+    return (match.group(1), match.group(2)) if match else (text, "")
+
+
 class StorageSession:
     def __init__(self, template_data, cluster):
         self.root = project_data_root()
@@ -417,6 +423,7 @@ class StorageSession:
         folder.mkdir(parents=True)
         self.folder = folder
         self.rows = 0
+        self.started = False
         self.writers = []
         self.files = []
         self.pages = []
@@ -446,20 +453,29 @@ class StorageSession:
             filename = f"{storage_page_name(page, used)}.csv"
             path = folder / filename
             handle = path.open("w", encoding="utf-8-sig", newline="")
-            writer = csv.writer(handle)
-            writer.writerow(["时间", *[label for _, label in columns]])
-            handle.flush()
             self.files.append(handle)
-            self.writers.append((writer, columns))
+            self.writers.append((csv.writer(handle), columns))
 
     def write(self, timestamp, values):
         if not self.writers:
             return
+        if not self.started:
+            for writer, columns in self.writers:
+                labels = []
+                for key, label in columns:
+                    _, unit = split_value_unit(values.get(key, ""))
+                    labels.append(f"{label} ({unit})" if unit else label)
+                writer.writerow(["时间", *labels])
+            self.started = True
         for writer, columns in self.writers:
-            writer.writerow([timestamp, *[values.get(key, "") for key, _ in columns]])
+            writer.writerow([timestamp, *[split_value_unit(values.get(key, ""))[0] for key, _ in columns]])
         self.rows += 1
 
     def close(self):
+        if not self.started:
+            for writer, columns in self.writers:
+                writer.writerow(["时间", *[label for _, label in columns]])
+            self.started = True
         for handle in self.files:
             try:
                 handle.flush()
