@@ -1194,7 +1194,7 @@
       </div>
     </div>
     <div class="context-bar">
-      <div class="context-item">
+      <div class="context-item" hidden>
         <span class="context-label">当前设备</span>
         <span id="current-device" class="context-value">未选择设备</span>
         <span class="state" id="connection-state" role="status" hidden>未连接</span>
@@ -1596,10 +1596,10 @@
       </select>
     </label>
     <span class="status-item"><span id="footer-connection-dot" class="status-dot" data-state="disconnected" aria-hidden="true"></span><strong id="footer-connection">未连接</strong></span>
-    <span class="status-item"><span class="status-label">设备</span><strong id="footer-device">未选择</strong></span>
-    <span class="status-item"><span class="status-label">模板</span><strong id="footer-template">未加载</strong></span>
-    <span class="status-item"><span class="status-label">数据</span><strong id="footer-data">待采集</strong></span>
-    <span class="status-item"><span class="status-label">刷新</span><strong id="footer-refresh">2 s</strong></span>
+    <span class="status-item" id="footer-device-item"><span class="status-label">设备</span><strong id="footer-device">未选择</strong></span>
+    <span class="status-item" id="footer-template-item"><span class="status-label">模板</span><strong id="footer-template">未加载</strong></span>
+    <span class="status-item" id="footer-data-item"><span class="status-label">数据</span><strong id="footer-data">待采集</strong></span>
+    <span class="status-item" id="footer-refresh-item"><span class="status-label">刷新</span><strong id="footer-refresh">2 s</strong></span>
     <span class="status-actions">
       <button id="connection-action" type="button">连接 PLC</button>
       <button id="template-button" class="template-button" type="button" title="选择 Excel 模板">选择模板</button>
@@ -2324,6 +2324,9 @@
       const tab = byId(`tab-${moduleName}`);
       tab.setAttribute('aria-selected', String(moduleName === name));
       tab.tabIndex = moduleName === name ? 0 : -1;
+    }
+    for (const id of ['footer-device-item', 'footer-template-item', 'footer-data-item', 'footer-refresh-item', 'template-button']) {
+      byId(id).hidden = name === 'upgrade';
     }
     if (focus) byId(`tab-${name}`).focus();
     renderCurrentDevice();
@@ -4208,7 +4211,7 @@
   byId('capture-start').addEventListener('click', startCapture);
   byId('capture-cancel').addEventListener('click', cancelCapture);
   byId('capture-download').addEventListener('click', downloadCapture);
-  selectModule('upgrade');
+  selectModule('data');
   renderTemplate();
   renderCurrentDevice();
   poll();
