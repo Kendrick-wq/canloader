@@ -309,6 +309,9 @@
   .phase-badge[data-phase="Before upgrade"] { background: #fff0d4; color: #734a13; }
   .phase-badge[data-phase="Before reset"] { background: #e3eefc; color: #1e4d7b; }
   .phase-badge[data-phase="After reset"] { background: #d9f4e8; color: #155843; }
+  .phase-badge[data-phase="Upgrading"] { background: #d9f4e8; color: #155843; }
+  .phase-badge[data-phase="Cancelling"] { background: #fff0d4; color: #734a13; }
+  .phase-badge[data-phase="Upgrade complete"] { background: #d9f4e8; color: #155843; }
   #device-list > .empty { grid-column: 1 / -1; }
 
   button {
@@ -1660,7 +1663,16 @@
   const headers = {'X-Upgrade-Token': '__UPGRADE_TOKEN__'};
   const labels = {idle:'就绪', running:'升级中', cancelling:'正在取消', cancelled:'已取消', success:'升级完成', failed:'升级失败', unknown:'结果未确认'};
   const connectionLabels = {disconnected:'未连接', connecting:'正在连接', connected:'SSH 已连接', failed:'连接失败', reconnecting:'正在重连 SSH', dropped:'SSH 已断开'};
-  const phases = {'Discovered':'已发现', 'Before upgrade':'升级前', 'Before reset':'复位前', 'After reset':'复位后'};
+  const phases = {'Discovered':'已发现', 'Before upgrade':'升级前', 'Before reset':'复位前', 'After reset':'复位后', 'Upgrading':'升级中', 'Cancelling':'取消中', 'Upgrade complete':'升级完成'};
+  function devicePhase(device) {
+    let key = device.phase ?? '';
+    if (activeTargetNet != null && device.net === activeTargetNet && ['running', 'cancelling'].includes(upgradeState)) {
+      if (!['Before reset', 'After reset', 'Upgrade complete'].includes(key)) {
+        key = upgradeState === 'cancelling' ? 'Cancelling' : 'Upgrading';
+      }
+    }
+    return key;
+  }
   const networkNames = {0: 'BCMU', 1: 'BMU'};
   const transferLabels = {release:'CAN 驱动和脚本', dependencies:'Python 依赖', firmware:'HEX 固件'};
   const I18N_EN = Object.freeze({
@@ -2310,7 +2322,7 @@
         main.append(address, versions);
         const phase = document.createElement('span');
         phase.className = 'phase-badge';
-        const phaseKey = device.phase ?? '';
+        const phaseKey = devicePhase(device);
         phase.dataset.phase = phaseKey;
         phase.textContent = phases[phaseKey] ?? phaseKey;
         button.append(main, phase);
@@ -3754,7 +3766,7 @@
     }
   }
   function renderDevices(devices) {
-    const snapshot = JSON.stringify([discovery.state, devices]);
+    const snapshot = JSON.stringify([discovery.state, devices, upgradeState, activeTargetNet]);
     if (snapshot === renderedDevices) return;
     renderedDevices = snapshot;
     currentDevices = devices;
@@ -3834,7 +3846,7 @@
           const phase = document.createElement('td');
           const badge = document.createElement('span');
           badge.className = 'phase-badge';
-          const phaseKey = device.phase ?? '';
+          const phaseKey = devicePhase(device);
           badge.dataset.phase = phaseKey;
           badge.textContent = phases[phaseKey] ?? phaseKey;
           phase.append(badge);
