@@ -1304,7 +1304,6 @@
             </div>
             <div class="data-detail-layout">
               <div class="data-detail-side">
-                <div id="detail-controls-slot" class="data-controls-slot"></div>
                 <aside id="data-main-sidebar" class="main-index-sidebar" aria-label="主索引列表"></aside>
               </div>
               <section id="data-main-detail" class="main-index-detail" aria-live="polite"></section>
@@ -2196,9 +2195,9 @@
     for (const panel of ['overview', 'detail', 'reserved']) {
       byId(`data-${panel}-panel`).hidden = panel !== name;
     }
-    if (name === 'overview' || name === 'detail') {
+    if (name === 'overview') {
       const controls = byId('data-controls');
-      const slot = byId(name === 'overview' ? 'overview-controls-slot' : 'detail-controls-slot');
+      const slot = byId('overview-controls-slot');
       if (controls && slot && controls.parentElement !== slot) slot.append(controls);
     }
     if (!rerender) return;
