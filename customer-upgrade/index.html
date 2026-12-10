@@ -860,7 +860,7 @@
   .field-desc { color: var(--muted); font-size: 11.5px; line-height: 1.45; }
   .main-index-detail .field-table-wrap { max-height: min(68vh, 780px); }
   .array-row td { padding: 0; background: #f8fbfd; }
-  .array-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 4px; padding: 7px; }
+  .array-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; padding: 7px; }
   .array-item { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; padding: 4px 6px; border: 1px solid #e4edf3; border-radius: 5px; background: #fff; }
   .array-number { min-width: 1.2em; color: #64748b; font-size: 9px; text-align: right; }
   .array-item strong { overflow: hidden; color: #1d3448; font-size: 10.5px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
@@ -1064,6 +1064,7 @@
     .main-index-sidebar { display: flex; max-height: none; overflow-x: auto; }
     .main-index-item { min-width: 210px; }
     .alarm-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .array-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   }
   @media (max-width: 760px) {
     header.app-header { position: static; }
@@ -1102,6 +1103,7 @@
     .battery-cap { width: 30px; }
     #battery-percent { font-size: 17px; }
     .alarm-list { grid-template-columns: minmax(0, 1fr); max-height: 340px; }
+    .array-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .data-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .data-live-status { grid-column: 1 / -1; }
     .main-index-summary { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 10px 30px 10px 11px; }
@@ -1296,7 +1298,6 @@
           </div>
         </div>
         <div id="data-detail-panel" class="data-view-panel" role="tabpanel" aria-labelledby="data-view-detail" hidden>
-          <p id="data-summary" class="data-summary"></p>
           <section class="panel data-browser" aria-labelledby="data-browser-title">
             <div class="data-browser-head">
               <div id="data-categories" class="category-tabs" role="tablist" aria-label="数据类别"></div>
@@ -2501,10 +2502,6 @@
       selected.push({main, fields});
     }
     currentDataMains = selected;
-    const summary = byId('data-summary');
-    const shownFields = selected.reduce((total, item) => total + item.fields.length, 0);
-    summary.textContent = `当前状态 · ${selected.length} 个只读主索引 · ${shownFields} 个字段`
-      + (dataPage === 'all' ? ` · 共 ${data.summary.mainIndexCount} 个主索引` : ` · 类别：${dataPage}`);
     if (!selected.length) {
       selectedMainIndex = null;
       const empty = document.createElement('p');
