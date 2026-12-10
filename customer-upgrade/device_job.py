@@ -175,7 +175,7 @@ def provision_driver(release, dependencies, password, job_id, *, install=True, c
         raise
 
 
-def upgrade(job, password, *, net=None, discover=False, install=False):
+def upgrade(job, password, *, net=None, discover=False, install=False, release_digest=None):
     version = Path("/etc/plcnext/arpversion").read_text()
     if (FIRMWARE_VERSION not in version.splitlines()
             or os.uname().machine != "x86_64" or sys.version_info[:2] != (3, 12)
@@ -185,13 +185,18 @@ def upgrade(job, password, *, net=None, discover=False, install=False):
         packed_image, = (path for path in job.iterdir() if path.name.lower().endswith(".hex.gz"))
         image = packed_image.with_suffix("")
     payload = job / "release.tar.gz"
-    release = ROOT / "releases" / fingerprint(payload)
+    if release_digest:
+        release = ROOT / "releases" / release_digest
+        if not (release / "PCWE").is_dir():
+            raise RuntimeError("The deployed CAN runtime is missing. Run the environment check again.")
+    else:
+        release = ROOT / "releases" / fingerprint(payload)
     with exclusive(ROOT / "web-upgrade.lock"):
         with exclusive(ROOT / "upgrade.lock"):
             if cancel_before_flashing(job / "cancel"):
                 return 130
             dependencies = find_dependencies(job)
-            if dependencies is None:
+            if dependencies is None and (job / "dependencies.tar.gz").is_file():
                 print("Extracting and verifying Python dependencies.")
                 cache, expected = dependency_manifest(job)
                 temporary_deps = job / "deps"
@@ -204,17 +209,19 @@ def upgrade(job, password, *, net=None, discover=False, install=False):
                     cache.rename(job / "invalid-deps")
                 temporary_deps.rename(cache)
                 dependencies = cache
-            else:
+            elif dependencies is not None:
                 print("Reused the Python dependencies already on the PLC.")
+            else:
+                raise RuntimeError("The deployed Python dependencies are missing. Run the environment check again.")
             (job / "dependencies.tar.gz").unlink(missing_ok=True)
-            if not release.is_dir():
+            if not release_digest and not release.is_dir():
                 release.parent.mkdir(exist_ok=True)
                 temporary = job / "release"
                 temporary.mkdir()
                 with tarfile.open(payload) as archive:
                     archive.extractall(temporary, filter="data")
                 temporary.rename(release)
-            payload.unlink()
+            payload.unlink(missing_ok=True)
             if cancel_before_flashing(job / "cancel"):
                 return 130
             provision_driver(release, dependencies, password, job.name,
@@ -267,7 +274,8 @@ def run_worker(job, args):
         with fifo.open(encoding="utf-8") as source:
             password = source.readline().rstrip("\n")
         fifo.unlink()
-        code = upgrade(job, password, net=args.net, discover=args.discover, install=args.install)
+        code = upgrade(job, password, net=args.net, discover=args.discover, install=args.install,
+                       release_digest=args.release)
     except DriverInstallRequired as exc:
         print(f"ERROR {exc}")
         code = DRIVER_INSTALL_REQUIRED
@@ -293,6 +301,7 @@ def main():
     parser.add_argument("--read-can")
     parser.add_argument("--capture", type=float)
     parser.add_argument("--query", help="main,start,length,address")
+    parser.add_argument("--release")
     args = parser.parse_args()
     if args.install and not args.discover:
         parser.error("--install requires --discover")

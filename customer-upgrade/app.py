@@ -202,7 +202,7 @@ def recent_upgrade_logs(files):
     return sorted(logs, key=lambda entry: (entry.st_mtime or 0, entry.filename), reverse=True)[:2]
 
 
-def upload_and_start(client, folder, firmware, password, job):
+def upload_and_start(client, folder, firmware, password, job, release_hash=None):
     def upload(local, kind):
         started = time.monotonic()
 
@@ -229,17 +229,18 @@ def upload_and_start(client, folder, firmware, password, job):
                 name = path.name
                 files.put(str(path), f"{folder}/{name}")
                 uploaded.append(name)
-            probe = f"python3 -B {quote(folder + '/device_job.py')} --probe-deps"
-            _, stdout, stderr = client.exec_command(probe, timeout=20)
-            result = stdout.read().strip()
-            if result == b"CANLOADER_DEPS_PRESENT":
-                job.transfer("dependencies", state="reused")
-                job.record("Verified and reused Python dependencies on the PLC.")
-            elif result == b"CANLOADER_DEPS_NEEDED":
-                upload(ASSETS / "dependencies.tar.gz", "dependencies")
-            else:
-                raise RuntimeError("Could not verify the upgrade dependencies on the PLC. " + stderr.read().decode(errors="replace"))
-            upload(ASSETS / "release.tar.gz", "release")
+            if release_hash is None:
+                probe = f"python3 -B {quote(folder + '/device_job.py')} --probe-deps"
+                _, stdout, stderr = client.exec_command(probe, timeout=20)
+                result = stdout.read().strip()
+                if result == b"CANLOADER_DEPS_PRESENT":
+                    job.transfer("dependencies", state="reused")
+                    job.record("Verified and reused Python dependencies on the PLC.")
+                elif result == b"CANLOADER_DEPS_NEEDED":
+                    upload(ASSETS / "dependencies.tar.gz", "dependencies")
+                else:
+                    raise RuntimeError("Could not verify the upgrade dependencies on the PLC. " + stderr.read().decode(errors="replace"))
+                upload(ASSETS / "release.tar.gz", "release")
             if firmware is not None:
                 upload(firmware, "firmware")
             if job.cancel_requested.is_set():
@@ -255,6 +256,8 @@ def upload_and_start(client, folder, firmware, password, job):
         command += " --discover --install" if job.install else " --discover"
     elif job.net is not None:
         command += f" --net {job.net}"
+    if release_hash is not None and not job.discover:
+        command += f" --release {release_hash}"
     stdin, stdout, stderr = client.exec_command(command, timeout=15)
     try:
         stdin.write(password + "\n")
@@ -365,15 +368,19 @@ def run_upgrade(job, device, name=None, source=None):
                 with (ASSETS / "release.tar.gz").open("rb") as archive:
                     release = hashlib.file_digest(archive, "sha256").hexdigest()
                 job.reader_command = f"python3 -B {quote(folder + '/device_job.py')} --read-can {release}"
-            job.transfer("release", total=(ASSETS / "release.tar.gz").stat().st_size, state="pending")
-            job.transfer("dependencies", total=(ASSETS / "dependencies.tar.gz").stat().st_size, state="pending")
+                job.transfer("release", total=(ASSETS / "release.tar.gz").stat().st_size, state="pending")
+                job.transfer("dependencies", total=(ASSETS / "dependencies.tar.gz").stat().st_size, state="pending")
+            else:
+                with (ASSETS / "release.tar.gz").open("rb") as archive:
+                    release = hashlib.file_digest(archive, "sha256").hexdigest()
             if packed is not None:
                 job.transfer("firmware", total=packed.stat().st_size, original=firmware.stat().st_size, state="pending")
             if not device.connected():
                 raise RuntimeError("SSH is disconnected. Reconnect to the PLC before upgrading.")
             job.record("Preparing the CAN device query over SSH." if job.discover
-                       else f"Uploading the firmware and Canloader for Net {job.net or 0} over SSH.")
-            started = upload_and_start(device.client, folder, packed, device.password, job)
+                       else f"Uploading the HEX firmware for Net {job.net or 0} over SSH.")
+            started = upload_and_start(device.client, folder, packed, device.password, job,
+                                       None if job.discover else release)
             if started is None:
                 job.record("Cancelled before the PLC started the upgrade.", state="cancelled")
                 return

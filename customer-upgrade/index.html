@@ -263,6 +263,8 @@
   }
   .transfer-plan-row small { color: var(--muted); font-size: 10.5px; text-align: right; }
   .transfer-meta { display: flex; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; margin-bottom: 6px; font-size: 12.5px; }
+  .firmware-upload { margin-top: 14px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #fbfcfe; }
+  .firmware-upload small { display: block; margin-top: 5px; color: var(--muted); font-size: 10.5px; }
   .transfer-values { display: flex; align-items: baseline; gap: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .transfer-percent { color: var(--ink); font-weight: 700; }
   .transfer progress { height: 7px; }
@@ -1561,15 +1563,11 @@
                 <div class="metric"><span>重试</span><strong id="retries">—</strong></div>
                 <div class="metric"><span>耗时</span><strong id="elapsed">—</strong></div>
               </div>
-            </section>
-            <section class="panel transfer" aria-labelledby="transfer-title">
-              <div class="panel-heading">
-                <div>
-                  <h2 id="transfer-title">上传进度</h2>
-                  <p>通过 SSH 上传驱动、依赖和固件。</p>
-                </div>
+              <div id="firmware-upload" class="firmware-upload" hidden>
+                <div class="transfer-meta"><span>HEX 固件上传</span><span class="transfer-values"><span id="firmware-upload-status">等待上传</span><span id="firmware-upload-percent" class="transfer-percent">0%</span></span></div>
+                <progress id="firmware-upload-progress" max="100" value="0"></progress>
+                <small id="firmware-upload-size"></small>
               </div>
-              <div id="transfer-list"><p class="empty">下次升级使用的文件。</p></div>
             </section>
             <section class="panel devices" aria-labelledby="devices-title">
               <div class="panel-heading devices-heading">
@@ -3850,61 +3848,21 @@
     const snapshot = JSON.stringify(transfers);
     if (snapshot === renderedTransfers) return;
     renderedTransfers = snapshot;
-    const list = byId('transfer-list');
-    list.replaceChildren();
-    if (!transfers.length) {
-      const hint = document.createElement('p');
-      hint.className = 'empty transfer-empty';
-      hint.textContent = '下次升级使用的文件。';
-      const plan = document.createElement('div');
-      plan.className = 'transfer-plan';
-      for (const [index, [name, note]] of [
-        ['CAN 驱动和脚本', '每次升级上传'],
-        ['Python 依赖', '校验后复用'],
-        ['HEX 固件', '升级开始时上传'],
-      ].entries()) {
-        const row = document.createElement('div');
-        row.className = 'transfer-plan-row';
-        const number = document.createElement('span');
-        number.className = 'transfer-plan-index';
-        number.textContent = index + 1;
-        const label = document.createElement('span');
-        label.textContent = name;
-        const detail = document.createElement('small');
-        detail.textContent = note;
-        row.append(number, label, detail);
-        plan.append(row);
-      }
-      list.append(hint, plan);
+    const box = byId('firmware-upload');
+    const transfer = transfers.find(item => item.kind === 'firmware');
+    if (!transfer) {
+      box.hidden = true;
       return;
     }
-    for (const transfer of transfers) {
-      const item = document.createElement('div');
-      item.className = 'transfer-entry';
-      const meta = document.createElement('div');
-      meta.className = 'transfer-meta';
-      const name = document.createElement('strong');
-      name.textContent = transferLabels[transfer.kind];
-      const information = document.createElement('div');
-      information.className = 'transfer-values';
-      const status = document.createElement('span');
-      status.className = 'transfer-percent';
-      const size = document.createElement('span');
-      const reused = transfer.state === 'reused';
-      const percent = Math.floor(100 * transfer.sent / transfer.total);
-      status.textContent = reused ? '已复用' : `${percent}%`;
-      size.textContent = sizeText(transfer.total);
-      information.append(status, size);
-      const bar = document.createElement('progress');
-      bar.max = transfer.total;
-      bar.value = reused ? transfer.total : transfer.sent;
-      bar.toggleAttribute('data-reused', reused);
-      bar.setAttribute('aria-label', name.textContent);
-      if (reused) bar.setAttribute('aria-valuetext', '已复用');
-      meta.append(name, information);
-      item.append(meta, bar);
-      list.append(item);
-    }
+    box.hidden = false;
+    const total = transfer.total || transfer.original || 0;
+    const percent = total ? Math.floor(100 * transfer.sent / total) : 0;
+    byId('firmware-upload-percent').textContent = transfer.state === 'uploaded' ? '100%' : `${percent}%`;
+    byId('firmware-upload-progress').max = total || 1;
+    byId('firmware-upload-progress').value = transfer.state === 'uploaded' ? (total || 1) : transfer.sent;
+    byId('firmware-upload-status').textContent = transfer.state === 'uploaded' ? '已上传'
+      : transfer.state === 'uploading' ? '上传中' : '等待上传';
+    byId('firmware-upload-size').textContent = total ? sizeText(total) : '';
   }
   function renderState(state) {
     upgradeState = state.state;
