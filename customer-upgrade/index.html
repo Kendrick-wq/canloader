@@ -994,6 +994,13 @@
   .storage-actions { display: flex; gap: 7px; margin: 14px 0; }
   .storage-stats { display: grid; gap: 5px; margin: 13px 0; color: #64748b; font-size: 11.5px; }
   .storage-stats strong { color: #1d3448; font-variant-numeric: tabular-nums; }
+  .command-panel { min-height: 220px; }
+  .command-head h2 { margin: 0 0 4px; font-size: 18px; }
+  .command-main-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  .command-main-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfe; }
+  .command-main-card strong { display: block; color: #1d3448; font-size: 12px; }
+  .command-main-card small { display: block; margin-top: 3px; color: #64748b; font-size: 10.5px; }
+  .command-main-card p { margin: 5px 0 0; color: #526174; font-size: 10.5px; line-height: 1.35; }
   .placeholder-panel h2 { margin: 10px 0 4px; font-size: 18px; }
   .placeholder-panel p { max-width: 460px; margin: 0; color: var(--muted); font-size: 12.5px; }
   .data-detail-layout { display: grid; grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); gap: 12px; align-items: start; }
@@ -1142,6 +1149,7 @@
     .metric-group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .switch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .storage-layout { grid-template-columns: minmax(0, 1fr); }
+    .command-main-list { grid-template-columns: minmax(0, 1fr); }
     .overview-battery-card { min-height: 190px; }
     .battery-body { width: 66px; height: 132px; }
     .battery-cap { width: 30px; }
@@ -1281,7 +1289,7 @@
         <div class="data-view-tabs" role="tablist" aria-label="数据查看页面">
           <button id="data-view-overview" class="data-view-tab" type="button" role="tab" aria-selected="true" aria-controls="data-overview-panel" data-view="overview">状态概览</button>
           <button id="data-view-detail" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-detail-panel" data-view="detail">详细状态</button>
-          <button id="data-view-reserved" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-reserved-panel" data-view="reserved">数据存储</button>
+          <button id="data-view-command" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-command-panel" data-view="command">指令下发</button>
         </div>
         <div id="data-overview-panel" class="data-view-panel" role="tabpanel" aria-labelledby="data-view-overview">
           <div class="overview-grid">
@@ -1339,14 +1347,17 @@
                   </label>
                   <div class="data-control-buttons">
                     <button id="data-pause" class="outline" type="button" disabled>暂停</button>
-                    <button id="data-export" class="outline" type="button" disabled>导出 CSV</button>
+                    <button id="storage-start" type="button" disabled>开始存储</button>
+                    <button id="storage-stop" class="outline" type="button" disabled>停止存储</button>
                   </div>
+                  <p id="storage-inline-status" class="hint">未开始存储。</p>
                 </div>
               </div>
             </section>
             <section class="overview-right" aria-label="关键参数与告警">
               <div id="overview-category-tabs" class="overview-category-tabs" role="tablist" aria-label="概览分类"></div>
               <div id="overview-categories" class="overview-categories"></div>
+              <div id="overview-switch"></div>
               <section class="panel alarm-panel" aria-labelledby="alarm-title">
                 <header class="alarm-head">
                   <h3 id="alarm-title">告警 <span id="alarm-count" class="alarm-count" data-active="false">0</span></h3>
@@ -1371,35 +1382,16 @@
             </div>
           </section>
         </div>
-        <div id="data-reserved-panel" class="data-view-panel" role="tabpanel" aria-labelledby="data-view-reserved" hidden>
-          <div class="storage-layout">
-            <section class="panel storage-picker">
-              <div class="storage-head">
-                <div><h3>存储项</h3><p class="hint">勾选后作为 CSV 的列；数组项会展开成多个列。</p></div>
-                <div class="storage-mini-actions">
-                  <button id="storage-select-all" class="outline" type="button">全选</button>
-                  <button id="storage-clear" class="outline" type="button">清空</button>
-                </div>
+        <div id="data-command-panel" class="data-view-panel" role="tabpanel" aria-labelledby="data-view-command" hidden>
+          <section class="panel command-panel">
+            <div class="command-head">
+              <div>
+                <h2>指令下发</h2>
+                <p class="hint">以下为模板中属性包含 W（可写）的主索引。详细状态只显示只读主索引。</p>
               </div>
-              <input id="storage-search" type="search" placeholder="搜索存储项">
-              <div id="storage-fields" class="storage-fields"></div>
-            </section>
-            <section class="panel storage-run">
-              <h3>数据存储</h3>
-              <p class="hint">开始存储后，每个刷新周期记录一行，时间作为第一列；文件保存在当前电脑，不写入 PLC。</p>
-              <div class="storage-actions">
-                <button id="storage-start" type="button" disabled>开始存储</button>
-                <button id="storage-stop" class="outline" type="button" disabled>停止存储</button>
-              </div>
-              <p id="storage-status" class="notice" role="status">选择存储项后开始存储。</p>
-              <div class="storage-stats">
-                <span>已记录 <strong id="storage-rows">0</strong> 行</span>
-                <span>列数 <strong id="storage-columns">0</strong></span>
-                <span>大小约 <strong id="storage-size">0 B</strong></span>
-              </div>
-              <button id="storage-export" class="outline" type="button" disabled>导出上次 CSV</button>
-            </section>
-          </div>
+            </div>
+            <div id="command-main-list" class="command-main-list"></div>
+          </section>
         </div>
       </div>
     </section>
@@ -1966,17 +1958,14 @@
     '请检查 PLC 连接和升级日志。': 'Check the PLC connection and upgrade logs.',
     '报文采集': 'CAN Capture',
     '数据存储': 'Data Logging',
-    '存储项': 'Log Items',
-    '勾选后作为 CSV 的列；数组项会展开成多个列。': 'Selected items become CSV columns; arrays expand into multiple columns.',
-    '全选': 'Select All',
-    '清空': 'Clear',
-    '搜索存储项': 'Search log items',
-    '数据存储': 'Data Logging',
+    '指令下发': 'Command Output',
+    '以下为模板中属性包含 W（可写）的主索引。详细状态只显示只读主索引。': 'Writable main indices from the template. Detailed Status only shows read-only indices.',
+    '加载模板后显示可写主索引。': 'Load a template to list writable main indices.',
+    '模板中没有可写主索引。': 'No writable main indices in this template.',
     '开始存储': 'Start Logging',
     '停止存储': 'Stop Logging',
-    '导出上次 CSV': 'Export Last CSV',
-    '已记录': 'Rows',
-    '列数': 'Columns',
+    '未开始存储。': 'Logging has not started.',
+    '当前没有可存储的数据项。': 'No data items available to log.',
     '大小约': 'Size',
     '选择存储项后开始存储。': 'Select log items, then start logging.',
     '开始存储后，每个刷新周期记录一行，时间作为第一列；文件保存在当前电脑，不写入 PLC。': 'After starting, one row is recorded per refresh; time is the first column. The CSV stays on this computer and is not written to the PLC.',
@@ -1985,7 +1974,7 @@
     '请先选择至少一个存储项。': 'Select at least one log item.',
     '存储已停止，没有记录到数据。': 'Logging stopped; no rows were recorded.',
     '排队中': 'Queued',
-    '开关量状态': 'Switch States',
+    '接触器与开关状态': 'Contactors and Switches',
     '负极接触器状态': 'Negative Contactor',
     '主接触器状态': 'Main Contactor',
     '预充接触器状态': 'Precharge Contactor',
@@ -2065,6 +2054,8 @@
       [/^采集失败：(.+)$/, 'Capture failed: $1'],
       [/^正在存储，共 (\d+) 列，每 ([\d.]+) 秒记录一行。$/, 'Logging $1 columns every $2 seconds.'],
       [/^存储已停止，共 (\d+) 行，已生成 CSV。$/, 'Logging stopped: $1 rows, CSV generated.'],
+      [/^正在存储 · (\d+) 行 · (\d+) 列$/, 'Logging: $1 rows, $2 columns'],
+      [/^存储已停止 · (\d+) 行 · (\d+) 列$/, 'Logging stopped: $1 rows, $2 columns'],
       [/^(.+) \((\d+)\)$/, (match, category, count) => `${I18N_EN[category] || category} (${count})`],
       [/^(.+) · (.+) · (\d+) 项$/, (match, category, device, count) => `${I18N_EN[category] || category} · ${device} · ${count} items`],
     ];
@@ -2356,7 +2347,6 @@
     byId('data-pause').disabled = !ready;
     byId('params-connect-note').hidden = !ready || connected;
     if (ready && dataRenderedToken !== (template.data?.token ?? template.name)) renderDataTemplate();
-    updateExportAvailability();
     renderCurrentDevice();
   }
   function showToast(message, kind = 'info') {
@@ -2454,7 +2444,8 @@
     selectDataView(dataView, false);
     dataRenderedToken = data.token ?? template.name;
     if (storage.recording) stopStorage();
-    buildStorageOptions();
+    buildStorageColumns();
+    renderCommandList();
   }
   function fieldFor(data, main, sub) {
     const group = data.mainIndices.find(item => item.index === String(main));
@@ -2473,12 +2464,12 @@
     return null;
   }
   function selectDataView(name, rerender = true) {
-    if (!['overview', 'detail', 'reserved'].includes(name)) name = 'overview';
+    if (!['overview', 'detail', 'command'].includes(name)) name = 'overview';
     dataView = name;
     for (const tab of document.querySelectorAll('.data-view-tab')) {
       tab.setAttribute('aria-selected', String(tab.dataset.view === name));
     }
-    for (const panel of ['overview', 'detail', 'reserved']) {
+    for (const panel of ['overview', 'detail', 'command']) {
       byId(`data-${panel}-panel`).hidden = panel !== name;
     }
     if (name === 'overview') {
@@ -2489,10 +2480,7 @@
     if (!rerender) return;
     if (name === 'overview') updateOverview();
     if (name === 'detail') renderDataMainList();
-    if (name === 'reserved') {
-      renderStorageFields();
-      updateStorageControls();
-    }
+    if (name === 'command') renderCommandList();
   }
   function findFieldByName(data, names) {
     for (const main of data.mainIndices) {
@@ -2608,6 +2596,14 @@
       overviewCategory = OVERVIEW_PAGES[0].id;
     }
     renderOverviewCategories();
+
+    const switchHost = byId('overview-switch');
+    switchHost.replaceChildren();
+    const switchField = fieldFor(data, 51, 0);
+    if (switchField) {
+      const panel = renderSwitchPanel({index: '51', fields: [switchField]});
+      if (panel) switchHost.append(panel);
+    }
 
     const alarms = Array.isArray(data.alarms) ? data.alarms : [];
     const list = byId('alarm-list');
@@ -2865,7 +2861,6 @@
     document.querySelectorAll('[data-enum-main]').forEach(updateEnumValue);
     updateSwitchStates();
     updateOverview();
-    updateExportAvailability();
     recordStorageRow(values);
     updateStorageControls();
   }
@@ -2948,10 +2943,6 @@
     } catch (error) {
       showToast(error.message, 'error');
     }
-  }
-  function updateExportAvailability() {
-    const button = byId('data-export');
-    if (button) button.disabled = !(template.state === 'ready' && Object.keys(liveValues).length);
   }
   function csvCell(value) {
     let text = String(value ?? '');
@@ -3037,108 +3028,39 @@
       showToast(error.message, 'error');
     }
   }
-  function storageColumns() {
-    const columns = [];
-    for (const option of storage.options) {
-      if (!storage.selected.has(option.id)) continue;
-      if (option.count > 1) {
-        for (let offset = 0; offset < option.count; offset += 1) {
-          columns.push({key: `${option.main}:${option.start + offset}`, label: `${option.label} [${option.start + offset}]`});
-        }
-      } else {
-        columns.push({key: option.id, label: option.label});
-      }
-    }
-    return columns;
-  }
-  function buildStorageOptions() {
+  function buildStorageColumns() {
     const data = template.data;
-    storage.options = [];
-    storage.selected = new Set();
+    storage.columns = [];
     if (!data) return;
     for (const main of data.mainIndices) {
       for (const field of main.fields) {
-        if (field.access === 'RW') continue;
         const count = arrayLength(field.sub);
         const start = Number.parseInt(field.sub, 10);
-        const option = {
-          id: `${main.index}:${field.sub}`,
-          main: main.index,
-          page: main.page || '未分类',
-          category: main.category || '',
-          name: field.name,
-          label: `${main.index} · ${field.name}`,
-          count: count > 1 ? count : 0,
-          start: Number.isInteger(start) ? start : 0,
-        };
-        storage.options.push(option);
-        if (!option.count) storage.selected.add(option.id);
-      }
-    }
-    renderStorageFields();
-  }
-  function renderStorageFields() {
-    const container = byId('storage-fields');
-    if (!container) return;
-    const query = (byId('storage-search')?.value || '').trim().toLowerCase();
-    container.replaceChildren();
-    const groups = new Map();
-    for (const option of storage.options) {
-      if (query && !`${option.category} ${option.name}`.toLowerCase().includes(query)) continue;
-      if (!groups.has(option.main)) groups.set(option.main, []);
-      groups.get(option.main).push(option);
-    }
-    if (!groups.size) {
-      const empty = document.createElement('p');
-      empty.className = 'empty';
-      empty.textContent = template.state === 'ready' ? '没有匹配的存储项。' : '加载模板后可选择存储项。';
-      container.append(empty);
-    }
-    for (const [main, options] of groups) {
-      const group = document.createElement('div');
-      group.className = 'storage-field-group';
-      const heading = document.createElement('strong');
-      heading.textContent = `${main} · ${options[0].category}`;
-      group.append(heading);
-      for (const option of options) {
-        const label = document.createElement('label');
-        label.className = 'storage-field';
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.checked = storage.selected.has(option.id);
-        checkbox.disabled = storage.recording;
-        checkbox.addEventListener('change', () => {
-          if (checkbox.checked) storage.selected.add(option.id);
-          else storage.selected.delete(option.id);
-          updateStorageControls();
-        });
-        const text = document.createElement('span');
-        text.textContent = option.name;
-        if (option.count) {
-          const count = document.createElement('small');
-          count.textContent = `（${option.count} 列）`;
-          text.append(count);
+        if (count > 1 && Number.isInteger(start)) {
+          for (let offset = 0; offset < count; offset += 1) {
+            storage.columns.push({key: `${main.index}:${start + offset}`,
+                                  label: `${main.category} · ${field.name} [${start + offset}]`});
+          }
+        } else {
+          storage.columns.push({key: `${main.index}:${field.sub}`,
+                                label: `${main.category} · ${field.name}`});
         }
-        label.append(checkbox, text);
-        group.append(label);
       }
-      container.append(group);
     }
     updateStorageControls();
   }
   function updateStorageControls() {
-    const columns = storageColumns();
-    const rows = storage.rows.length;
     const start = byId('storage-start');
     if (!start) return;
-    start.disabled = storage.recording || !columns.length || template.state !== 'ready' || connection.state !== 'connected';
+    start.disabled = storage.recording || template.state !== 'ready' || connection.state !== 'connected';
     byId('storage-stop').disabled = !storage.recording;
-    byId('storage-export').disabled = !storage.lastCsv;
-    byId('storage-rows').textContent = String(rows);
-    byId('storage-columns').textContent = String(storage.columns.length || columns.length);
-    byId('storage-size').textContent = sizeText(storage.lastCsv ? storage.lastCsv.length : 0);
-    for (const checkbox of document.querySelectorAll('#storage-fields input[type=checkbox]')) {
-      checkbox.disabled = storage.recording;
+    const status = byId('storage-inline-status');
+    if (storage.recording) {
+      status.textContent = `正在存储 · ${storage.rows.length} 行 · ${storage.columns.length} 列`;
+    } else if (storage.rows.length) {
+      status.textContent = `存储已停止 · ${storage.rows.length} 行 · ${storage.columns.length} 列`;
+    } else {
+      status.textContent = '未开始存储。';
     }
   }
   function recordStorageRow(values) {
@@ -3152,9 +3074,9 @@
     updateStorageControls();
   }
   function startStorage() {
-    storage.columns = storageColumns();
+    buildStorageColumns();
     if (!storage.columns.length) {
-      showToast('请先选择至少一个存储项。', 'error');
+      showToast('当前没有可存储的数据项。', 'error');
       return;
     }
     storage.rows = [];
@@ -3162,9 +3084,7 @@
     storage.recording = true;
     storage.startedAt = new Date();
     recordStorageRow(liveValues);
-    byId('storage-status').textContent = `正在存储，共 ${storage.columns.length} 列，每 ${Number(byId('data-refresh').value) / 1000} 秒记录一行。`;
     updateStorageControls();
-    renderStorageFields();
   }
   function csvBlobContent(header, rows) {
     return `\uFEFF${[header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
@@ -3174,11 +3094,7 @@
     storage.recording = false;
     const header = ['时间', ...storage.columns.map(column => column.label)];
     storage.lastCsv = storage.rows.length ? csvBlobContent(header, storage.rows) : '';
-    byId('storage-status').textContent = storage.rows.length
-      ? `存储已停止，共 ${storage.rows.length} 行，已生成 CSV。`
-      : '存储已停止，没有记录到数据。';
     updateStorageControls();
-    renderStorageFields();
     if (storage.lastCsv) downloadStorageCsv();
   }
   function downloadStorageCsv() {
@@ -3252,6 +3168,41 @@
       scheduleLive(delay);
     }
   }
+  function mainHasWrite(main) {
+    return !main.readOnly || main.fields.some(field => /W/.test(field.access || ''));
+  }
+  function renderCommandList() {
+    const container = byId('command-main-list');
+    const data = template.data;
+    container.replaceChildren();
+    if (!data) {
+      const empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = '加载模板后显示可写主索引。';
+      container.append(empty);
+      return;
+    }
+    const writable = data.mainIndices.filter(mainHasWrite);
+    if (!writable.length) {
+      const empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = '模板中没有可写主索引。';
+      container.append(empty);
+      return;
+    }
+    for (const main of writable) {
+      const card = document.createElement('article');
+      card.className = 'command-main-card';
+      const title = document.createElement('strong');
+      title.textContent = `${main.index} · ${main.category}`;
+      const meta = document.createElement('small');
+      meta.textContent = `${main.page} · ${main.device || '设备'} · ${main.fields.length} 项 · ${main.access}`;
+      const fields = document.createElement('p');
+      fields.textContent = main.fields.map(field => `${field.sub} ${field.name}`).join('；');
+      card.append(title, meta, fields);
+      container.append(card);
+    }
+  }
   function renderDataMainList() {
     const data = template.data;
     if (!data) return;
@@ -3260,9 +3211,9 @@
     const query = dataQuery.trim().toLowerCase();
     const selected = [];
     for (const main of data.mainIndices) {
-      if (!main.readOnly) continue;
+      if (mainHasWrite(main)) continue;
       if (dataPage !== 'all' && main.page !== dataPage) continue;
-      const fields = main.fields.filter(field => field.access !== 'RW');
+      const fields = main.fields.filter(field => !/W/.test(field.access || ''));
       if (!fields.length) continue;
       if (query) {
         const haystack = [main.index, main.category, main.page, main.device,
@@ -3437,7 +3388,7 @@
     const panel = document.createElement('section');
     panel.className = 'switch-panel';
     const heading = document.createElement('h4');
-    heading.textContent = '开关量状态';
+    heading.textContent = '接触器与开关状态';
     const grid = document.createElement('div');
     grid.className = 'switch-grid';
     for (const spec of specs) {
@@ -4263,31 +4214,17 @@
   }
   byId('storage-start').addEventListener('click', startStorage);
   byId('storage-stop').addEventListener('click', stopStorage);
-  byId('storage-export').addEventListener('click', downloadStorageCsv);
-  byId('storage-select-all').addEventListener('click', () => {
-    if (storage.recording) return;
-    for (const option of storage.options) storage.selected.add(option.id);
-    renderStorageFields();
-  });
-  byId('storage-clear').addEventListener('click', () => {
-    if (storage.recording) return;
-    storage.selected.clear();
-    renderStorageFields();
-  });
-  byId('storage-search').addEventListener('input', renderStorageFields);
   byId('environment-deploy').addEventListener('click', deployEnvironment);
   byId('environment-retry').addEventListener('click', checkEnvironment);
   byId('environment-dialog').addEventListener('cancel', event => event.preventDefault());
   byId('capture-start').addEventListener('click', startCapture);
   byId('capture-cancel').addEventListener('click', cancelCapture);
   byId('capture-download').addEventListener('click', downloadCapture);
-  byId('data-export').addEventListener('click', exportDataCsv);
   selectModule('upgrade');
   renderTemplate();
   renderCurrentDevice();
   poll();
   renderCapture();
-  renderStorageFields();
   updateStorageControls();
   const languageSelector = byId('language-select');
   languageSelector.value = language;
