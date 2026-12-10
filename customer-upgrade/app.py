@@ -472,17 +472,55 @@ class LocalServer(ThreadingHTTPServer):
             self.capture.cancel()
             self.capture = None
 
+    def environment_status(self):
+        if not self.device or not self.device.connected():
+            raise RuntimeError("请先连接 PLC。")
+        release_hash = hashlib.sha256((ASSETS / "release.tar.gz").read_bytes()).hexdigest()
+        deps_hash = hashlib.sha256((ASSETS / "dependencies.json").read_bytes()).hexdigest()
+        missing = []
+        with self.device.client.open_sftp() as files:
+            for path in (REMOTE, f"{REMOTE}/runtime"):
+                try:
+                    files.mkdir(path, 0o750)
+                except OSError:
+                    pass
+            try:
+                files.stat(f"{REMOTE}/releases/{release_hash}/python/canloader/capture.py")
+            except OSError:
+                missing.append("CAN 运行库")
+            try:
+                files.stat(f"{REMOTE}/dependencies/{deps_hash}/grpc")
+            except OSError:
+                missing.append("Python 依赖")
+            files.put(str(ASSETS / "device_job.py"), f"{REMOTE}/runtime/device_job.py")
+            files.put(str(ASSETS / "dependencies.json"), f"{REMOTE}/runtime/dependencies.json")
+        return {"ready": not missing, "missing": missing, "release": release_hash, "dependencies": deps_hash}
+
+    def deploy_environment(self):
+        with self.lock:
+            if self.busy():
+                raise RuntimeError("PLC 正在执行其他操作。")
+            device = self.device
+            if not device or not device.connected():
+                raise RuntimeError("请先连接 PLC。")
+            job = self.discovery = Job(discover=True, install=False)
+            self.stop_capture()
+            self.stop_can_feed()
+            self.job = None
+            Thread(target=run_upgrade, args=(job, device), daemon=True).start()
+            return {"state": "deploying"}
+
     def start_capture(self, seconds):
+        status = self.environment_status()
+        if not status["ready"]:
+            raise RuntimeError("运行环境缺少" + "、".join(status["missing"]) + "，请先下载依赖。")
         with self.lock:
             if not self.device or not self.device.connected():
                 raise RuntimeError("请先连接 PLC。")
-            scan = self.discovery
-            if not scan or scan.snapshot()["state"] != "success" or not scan.folder:
-                raise RuntimeError("请先在软件升级页查询设备，完成运行环境部署。")
             if self.busy():
                 raise RuntimeError("PLC 正在执行其他操作。")
             self.stop_can_feed()
-            command = f"python3 -B {quote(scan.folder + '/device_job.py')} --capture {int(seconds)}"
+            command = f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} --capture {int(seconds)}"
             self.capture = CaptureJob(self.device.client, command, seconds)
             return self.capture.snapshot()
 
@@ -570,6 +608,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, self.server.can_data(int(match[1]), match[2]))
         if self.path == "/capture/status":
             return self.send_json(200, self.server.capture_status())
+        if self.path == "/environment":
+            try:
+                return self.send_json(200, self.server.environment_status())
+            except Exception as exc:
+                return self.send_json(409, {"error": str(exc)})
         if self.path == "/capture/download":
             try:
                 content, name = self.server.download_capture()
@@ -709,6 +752,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(409, {"error": str(exc)})
         if self.path == "/capture/cancel":
             return self.send_json(200, self.server.cancel_capture())
+        if self.path == "/environment/deploy":
+            try:
+                return self.send_json(202, self.server.deploy_environment())
+            except Exception as exc:
+                return self.send_json(409, {"error": str(exc)})
         if self.path == "/export-csv":
             try:
                 size = int(self.headers["Content-Length"])

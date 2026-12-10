@@ -347,6 +347,8 @@
     color: inherit;
   }
   .connect-dialog h2 { margin: 0; font-size: 19px; }
+  .environment-dialog { width: min(460px, calc(100% - 24px)); }
+  .environment-dialog p { margin: 10px 0; }
   .connect-dialog form { display: grid; gap: 12px; margin-top: 15px; }
   .connection-field { display: grid; gap: 5px; min-width: 0; }
   .connection-field label { font-size: 13px; font-weight: 650; }
@@ -1211,6 +1213,16 @@
     </form>
     <button id="skip-login" class="outline skip-login" type="button">免登录进入</button>
 </dialog>
+  <dialog id="environment-dialog" class="panel connect-dialog environment-dialog" aria-labelledby="environment-title">
+    <h2 id="environment-title">运行环境检测</h2>
+    <p id="environment-status" role="status">正在检查 PLC 上的升级和报文采集依赖…</p>
+    <p id="environment-missing" class="hint" hidden></p>
+    <div class="connection-actions">
+      <button id="environment-deploy" type="button" hidden>下载依赖并部署</button>
+      <button id="environment-retry" class="outline" type="button">重新检测</button>
+    </div>
+    <p id="environment-error" class="error" role="alert" hidden></p>
+  </dialog>
 <main class="workspace" id="workspace">
   <aside class="panel device-tree-panel" aria-labelledby="device-tree-title">
     <div class="tree-heading">
@@ -1358,7 +1370,7 @@
           <button id="capture-start" type="button">开始采集</button>
           <button id="capture-cancel" class="outline" type="button" hidden>取消采集</button>
         </div>
-        <p id="capture-status" class="notice" role="status">连接 PLC 并查询设备后，可以开始采集原始 CAN 报文。</p>
+        <p id="capture-status" class="notice" role="status">连接 PLC 并完成运行环境检测后，可以开始采集原始 CAN 报文。</p>
         <div class="capture-metrics">
           <span>帧数 <strong id="capture-frames">0</strong></span>
           <span>大小 <strong id="capture-size">0 B</strong></span>
@@ -1886,6 +1898,23 @@
     'PLC 任务输出，自动刷新。': 'PLC task output, refreshed automatically.',
     '跳到最新': 'Jump to Latest',
     '关闭': 'Close',
+    '运行环境检测': 'Runtime Environment Check',
+    '正在检查 PLC 上的升级和报文采集依赖…': 'Checking upgrade and capture dependencies on the PLC…',
+    '下载依赖并部署': 'Download Dependencies and Deploy',
+    '重新检测': 'Check Again',
+    '运行环境已就绪。': 'Runtime environment is ready.',
+    '运行环境缺少以下组件，需要下载依赖后才能使用。': 'The runtime environment is missing components. Download dependencies to continue.',
+    '无法完成运行环境检测。': 'Could not complete the environment check.',
+    '正在上传并部署运行依赖，请保持 PLC 连接…': 'Uploading and deploying runtime dependencies. Keep the PLC connected…',
+    '环境部署失败。': 'Environment deployment failed.',
+    '依赖已部署，但 CAN 驱动尚未安装。请到软件升级页安装 CAN 驱动后重新检测。': 'Dependencies are deployed, but the CAN driver is not installed. Install it from Software Upgrade, then check again.',
+    '运行环境部署失败。': 'Runtime environment deployment failed.',
+    '正在部署运行环境并查询设备…': 'Deploying the runtime environment and querying devices…',
+    '正在等待部署结果…': 'Waiting for deployment…',
+    '无法读取部署进度。': 'Could not read deployment progress.',
+    'CAN 运行库': 'CAN runtime',
+    'Python 依赖': 'Python dependencies',
+    '请检查 PLC 连接和升级日志。': 'Check the PLC connection and upgrade logs.',
     '报文采集': 'CAN Capture',
     '在 PLC 上采集原始 CAN 报文，完成后下载压缩包。': 'Capture raw CAN frames on the PLC and download a compressed archive.',
     '采集时长（秒）': 'Duration (seconds)',
@@ -1896,8 +1925,8 @@
     '已用': 'Elapsed',
     '下载压缩包': 'Download Archive',
     '采集时长最多 60 秒。原始报文压缩包包含 frames.csv 和 metadata.json。': 'Capture duration is limited to 60 seconds. The archive contains frames.csv and metadata.json.',
-    '连接 PLC 并查询设备后，可以开始采集原始 CAN 报文。': 'Connect to the PLC and query devices before capturing raw CAN frames.',
-    '连接正常，点击开始采集原始 CAN 报文。': 'Connected. Click Start Capture to record raw CAN frames.',
+    '连接 PLC 并完成运行环境检测后，可以开始采集原始 CAN 报文。': 'Complete the environment check after connecting to capture raw CAN frames.',
+    '运行环境已就绪，点击开始采集原始 CAN 报文。': 'Environment ready. Click Start Capture to record raw CAN frames.',
     '正在启动 PLC 采集进程…': 'Starting the PLC capture process…',
     '采集已取消。': 'Capture cancelled.',
     '等待采集。': 'Waiting for capture.',
@@ -2049,6 +2078,7 @@
   let submitting = false;
   let connectionRequest = false;
   let connection = {state:'disconnected'};
+  let environmentCheckedAddress = null;
   let upgradeState = 'idle';
   let activeTargetNet = null;
   let renderedDevices = '';
@@ -2751,8 +2781,8 @@
     const active = ['starting', 'running'].includes(state.state);
     byId('capture-status').textContent = ({
       idle: connection.state === 'connected'
-        ? '连接正常，点击开始采集原始 CAN 报文。'
-        : '连接 PLC 并查询设备后，可以开始采集原始 CAN 报文。',
+        ? '运行环境已就绪，点击开始采集原始 CAN 报文。'
+        : '连接 PLC 并完成运行环境检测后，可以开始采集原始 CAN 报文。',
       starting: '正在启动 PLC 采集进程…',
       running: `正在采集，已进行 ${state.elapsed ?? 0} / ${state.seconds ?? 0} 秒。`,
       completed: `采集完成，共 ${state.frames ?? 0} 帧。`,
@@ -3198,6 +3228,93 @@
       if (flag) flag.hidden = !selected;
     }
   }
+  async function checkEnvironment() {
+    const dialog = byId('environment-dialog');
+    const status = byId('environment-status');
+    const missing = byId('environment-missing');
+    const deploy = byId('environment-deploy');
+    const problem = byId('environment-error');
+    if (!dialog.open) dialog.showModal();
+    status.textContent = '正在检查 PLC 上的升级和报文采集依赖…';
+    missing.hidden = true;
+    deploy.hidden = true;
+    deploy.disabled = false;
+    problem.hidden = true;
+    try {
+      const response = await fetch('/environment', {headers});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '环境检测失败。');
+      if (result.ready) {
+        environmentCheckedAddress = connection.address;
+        status.textContent = '运行环境已就绪。';
+        setTimeout(() => {
+          if (dialog.open) dialog.close();
+        }, 350);
+        return true;
+      }
+      status.textContent = '运行环境缺少以下组件，需要下载依赖后才能使用。';
+      missing.textContent = result.missing.join('、');
+      missing.hidden = false;
+      deploy.hidden = false;
+      return false;
+    } catch (error) {
+      status.textContent = '无法完成运行环境检测。';
+      problem.textContent = error.message;
+      problem.hidden = false;
+      return false;
+    }
+  }
+  async function deployEnvironment() {
+    const status = byId('environment-status');
+    const deploy = byId('environment-deploy');
+    const problem = byId('environment-error');
+    deploy.disabled = true;
+    problem.hidden = true;
+    status.textContent = '正在上传并部署运行依赖，请保持 PLC 连接…';
+    try {
+      const response = await fetch('/environment/deploy', {method: 'POST', headers});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '部署失败。');
+      pollEnvironmentDeployment();
+    } catch (error) {
+      deploy.disabled = false;
+      status.textContent = '环境部署失败。';
+      problem.textContent = error.message;
+      problem.hidden = false;
+    }
+  }
+  async function pollEnvironmentDeployment() {
+    const status = byId('environment-status');
+    const problem = byId('environment-error');
+    try {
+      const response = await fetch('/status?0', {headers});
+      const result = await response.json();
+      const scan = result.discovery || {};
+      if (scan.state === 'success') {
+        await checkEnvironment();
+        return;
+      }
+      if (scan.state === 'install-required') {
+        status.textContent = '依赖已部署，但 CAN 驱动尚未安装。请到软件升级页安装 CAN 驱动后重新检测。';
+        byId('environment-deploy').disabled = false;
+        return;
+      }
+      if (['failed', 'unknown', 'cancelled'].includes(scan.state)) {
+        status.textContent = '运行环境部署失败。';
+        problem.textContent = scan.message || '请检查 PLC 连接和升级日志。';
+        problem.hidden = false;
+        byId('environment-deploy').disabled = false;
+        return;
+      }
+      status.textContent = scan.state === 'running' ? '正在部署运行环境并查询设备…' : '正在等待部署结果…';
+      setTimeout(pollEnvironmentDeployment, 1200);
+    } catch (error) {
+      status.textContent = '无法读取部署进度。';
+      problem.textContent = error.message;
+      problem.hidden = false;
+      byId('environment-deploy').disabled = false;
+    }
+  }
   function renderConnection(value) {
     connection = value;
     const busy = ['running','cancelling','unknown'].includes(upgradeState);
@@ -3265,6 +3382,14 @@
       dialog.close();
       byId('settings').focus({preventScroll: true});
       window.scrollTo(0, 0);
+    }
+    if (connected && value.address && value.address !== environmentCheckedAddress) {
+      environmentCheckedAddress = value.address;
+      setTimeout(checkEnvironment, 150);
+    }
+    if (!connected) {
+      environmentCheckedAddress = null;
+      if (byId('environment-dialog').open) byId('environment-dialog').close();
     }
     if (!currentDevices.length) renderDeviceTree(currentDevices);
     applyTargetHighlight();
@@ -3829,6 +3954,9 @@
   for (const button of document.querySelectorAll('.connect-plc')) {
     button.addEventListener('click', openConnection);
   }
+  byId('environment-deploy').addEventListener('click', deployEnvironment);
+  byId('environment-retry').addEventListener('click', checkEnvironment);
+  byId('environment-dialog').addEventListener('cancel', event => event.preventDefault());
   byId('capture-start').addEventListener('click', startCapture);
   byId('capture-cancel').addEventListener('click', cancelCapture);
   byId('capture-download').addEventListener('click', downloadCapture);
