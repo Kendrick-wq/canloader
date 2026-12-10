@@ -58,6 +58,12 @@
   .status-dot[data-state=connected] { background: #10b981; box-shadow: 0 0 0 2px #d1fae5; }
   .status-dot[data-state=failed], .status-dot[data-state=dropped] { background: #ef4444; box-shadow: 0 0 0 2px #fee2e2; }
   .status-dot[data-state=connecting], .status-dot[data-state=reconnecting] { background: #f59e0b; box-shadow: 0 0 0 2px #fef3c7; }
+  .status-actions { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+  .language-control { display: flex; align-items: center; gap: 4px; flex: none; color: #64748b; font-size: 10px; }
+  .language-control select { min-height: 28px; margin: 0; padding: 3px 6px; font-size: 11px; }
+  .status-actions button { min-height: 28px; padding: 4px 9px; font-size: 11px; white-space: nowrap; }
+  .status-actions #connection-action { padding-inline: 10px; }
+  .status-actions .template-button { width: auto; max-width: 220px; }
   .header-inner, main { width: calc(100% - 24px); margin-inline: auto; }
   header.app-header {
     position: sticky;
@@ -107,7 +113,7 @@
   #connection-state { padding: 0; background: transparent; color: #475569; font-size: 12px; white-space: nowrap; }
   #connection-state[data-state=connected] { color: #16634f; }
   #connection-state[data-state=failed], #connection-state[data-state=dropped] { color: #942d25; }
-  #connected-address { color: #1e3448; font: 600 13px Consolas, monospace; }
+  #connected-address { color: #1e3448; font: 600 13px Consolas, monospace; display: none !important; }
   #connection-action { padding-inline: 14px; white-space: nowrap; }
   #connection-action.disconnect { border-left: 1px solid #cbdce8; border-radius: 0 7px 7px 0; background: transparent; color: #355b75; }
   #connection-action.disconnect:hover:not(:disabled) { background: #e7f1f8; }
@@ -914,7 +920,7 @@
   .stat-icon svg { width: 15px; height: 15px; }
   .battery-stat-copy { display: grid; gap: 1px; min-width: 0; }
   .battery-stat-copy small { color: #64748b; font-size: 9.5px; font-weight: 700; }
-  .battery-stat-copy strong { overflow: hidden; color: #122c3f; font-size: 12.5px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+  .battery-stat-copy strong { color: #122c3f; font-size: 11px; font-variant-numeric: tabular-nums; line-height: 1.15; overflow-wrap: anywhere; }
   .overview-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .overview-metric {
     display: grid;
@@ -948,6 +954,9 @@
     list-style: none;
   }
   .alarm-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 5px 6px; border: 1px solid #eef2f6; border-radius: 6px; }
+  .alarm-row[data-state=normal], .alarm-row[data-state=unknown] { display: none; }
+  .alarm-empty { display: grid; place-items: center; min-height: 54px; margin: 0; padding: 14px; color: #047857; font-size: 12px; }
+  .alarm-empty[data-state=unknown] { color: #64748b; }
   .alarm-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
   .alarm-row[data-state=normal] .alarm-dot { background: #10b981; box-shadow: 0 0 0 2px #d1fae5; }
   .alarm-row[data-state=active] .alarm-dot { background: #ef4444; box-shadow: 0 0 0 2px #fee2e2; }
@@ -1124,21 +1133,11 @@
       </div>
     </div>
     <div class="context-bar">
-      <div class="context-item connection-tools">
-        <div class="connection-details">
-          <span class="state" id="connection-state" role="status">未连接</span>
-          <span id="connected-address" hidden></span>
-        </div>
-        <button id="connection-action" type="button">连接 PLC</button>
-      </div>
       <div class="context-item">
         <span class="context-label">当前设备</span>
         <span id="current-device" class="context-value">未选择设备</span>
-      </div>
-      <div class="context-item">
-        <span class="context-label">Excel 模板</span>
-        <button id="template-button" class="template-button" type="button" title="加载 Excel 模板">加载 Excel</button>
-        <input id="template-file" type="file" accept=".xlsx,.xls" hidden>
+        <span class="state" id="connection-state" role="status" hidden>未连接</span>
+        <span id="connected-address" hidden></span>
       </div>
     </div>
   </div>
@@ -1250,6 +1249,14 @@
                     <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"></rect><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"></path></svg></span>
                     <span class="battery-stat-copy"><small>软件版本</small><strong id="overview-version">—</strong></span>
                   </div>
+                  <div class="battery-stat">
+                    <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h7l-1 8 9-12h-7l1-8Z"></path></svg></span>
+                    <span class="battery-stat-copy"><small>剩余电能</small><strong id="overview-energy">—</strong></span>
+                  </div>
+                  <div class="battery-stat">
+                    <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="16" height="10" rx="2"></rect><path d="M21 11v2M6 10h4M6 14h4"></path></svg></span>
+                    <span class="battery-stat-copy"><small>总容量</small><strong id="overview-capacity">—</strong></span>
+                  </div>
                 </div>
               </article>
               <div id="overview-controls-slot" class="data-controls-slot">
@@ -1279,10 +1286,11 @@
               <div id="overview-metrics" class="overview-metrics"></div>
               <section class="panel alarm-panel" aria-labelledby="alarm-title">
                 <header class="alarm-head">
-                  <div><h3 id="alarm-title">告警</h3><p id="alarm-summary">加载模板后显示全部告警定义。</p></div>
+                  <div><h3 id="alarm-title">告警</h3><p id="alarm-summary">当前无告警</p></div>
                   <span class="context-chip">索引 52 / 53</span>
                 </header>
                 <ul id="alarm-list" class="alarm-list"></ul>
+                <p id="alarm-empty" class="alarm-empty">当前无告警</p>
               </section>
             </section>
           </div>
@@ -1483,11 +1491,22 @@
 </main>
 <footer class="status-bar" aria-label="运行状态">
   <div class="status-bar-inner">
+    <label class="language-control"><span>语言</span>
+      <select id="language-select" data-no-i18n aria-label="Language">
+        <option value="zh">中文</option>
+        <option value="en">English</option>
+      </select>
+    </label>
     <span class="status-item"><span id="footer-connection-dot" class="status-dot" data-state="disconnected" aria-hidden="true"></span><strong id="footer-connection">未连接</strong></span>
     <span class="status-item"><span class="status-label">设备</span><strong id="footer-device">未选择</strong></span>
     <span class="status-item"><span class="status-label">模板</span><strong id="footer-template">未加载</strong></span>
     <span class="status-item"><span class="status-label">数据</span><strong id="footer-data">待采集</strong></span>
     <span class="status-item"><span class="status-label">刷新</span><strong id="footer-refresh">2 s</strong></span>
+    <span class="status-actions">
+      <button id="connection-action" type="button">连接 PLC</button>
+      <button id="template-button" class="template-button" type="button" title="选择 Excel 模板">选择模板</button>
+      <input id="template-file" type="file" accept=".xlsx,.xls" hidden>
+    </span>
   </div>
 </footer>
 <div id="toast" class="toast" role="status" hidden></div>
@@ -1539,6 +1558,341 @@
   const phases = {'Discovered':'已发现', 'Before upgrade':'升级前', 'Before reset':'复位前', 'After reset':'复位后'};
   const networkNames = {0: 'BCMU', 1: 'BMU'};
   const transferLabels = {release:'CAN 驱动和脚本', dependencies:'Python 依赖', firmware:'HEX 固件'};
+  const I18N_EN = Object.freeze({
+    'PLC BCMU 服务控制台': 'PLC BCMU Service Console',
+    '数据 · 参数 · 升级': 'Data · Parameters · Upgrade',
+    '当前设备': 'Current device',
+    '未选择设备': 'No device selected',
+    '未连接': 'Disconnected',
+    '正在连接': 'Connecting',
+    'SSH 已连接': 'SSH connected',
+    '连接失败': 'Connection failed',
+    '正在重连 SSH': 'Reconnecting SSH',
+    'SSH 已断开': 'SSH disconnected',
+    '数据查看': 'Data View',
+    '参数配置': 'Parameters',
+    '软件升级': 'Software Upgrade',
+    '升级中': 'Upgrading',
+    '工作区模块': 'Workspace modules',
+    '连接 PLC': 'Connect PLC',
+    'PLC IP 地址': 'PLC IP address',
+    'PLC 密码': 'PLC password',
+    '取消': 'Cancel',
+    '免登录进入': 'Enter Without Login',
+    '设备': 'Device',
+    '查询设备': 'Query Devices',
+    '安装 CAN 驱动并查询': 'Install CAN Driver and Query',
+    '查询 PLC，发现 Net 0 / Net 1 上的设备。': 'Query the PLC to discover devices on Net 0 / Net 1.',
+    '未查询': 'Not queried',
+    '加载 Excel 模板': 'Load Excel Template',
+    '数据查看和参数配置共用一份 Excel 工作簿。模板定义协议点、显示页面和参数定义。': 'Data View and Parameters share one Excel workbook. The template defines protocol points, pages, and parameters.',
+    '选择 Excel 文件': 'Choose Excel File',
+    '软件升级无需模板。': 'Software Upgrade does not require a template.',
+    '进入软件升级': 'Go to Software Upgrade',
+    '状态概览': 'Status Overview',
+    '详细状态': 'Detailed Status',
+    '预留': 'Reserved',
+    '预留页面': 'Reserved Page',
+    '后续可在这里接入趋势曲线、历史数据或自定义看板。': 'Future trends, history, or custom dashboards can be added here.',
+    '电池簇 SOC': 'Battery Cluster SOC',
+    '总压': 'Total Voltage',
+    '电流': 'Current',
+    '功率': 'Power',
+    '软件版本': 'Software Version',
+    '剩余电能': 'Remaining Energy',
+    '总容量': 'Total Capacity',
+    '电池簇': 'Battery Cluster',
+    '刷新': 'Refresh',
+    '暂停': 'Pause',
+    '继续': 'Resume',
+    '导出': 'Export',
+    '连接 PLC 并查询设备后开始读取 CAN 报文。': 'Connect to the PLC and query devices to start reading CAN frames.',
+    '数据采集控制': 'Data acquisition controls',
+    '关键参数与告警': 'Key values and alarms',
+    '最高单体电压': 'Highest Cell Voltage',
+    '最低单体电压': 'Lowest Cell Voltage',
+    '最高单体温度': 'Highest Cell Temperature',
+    '最低单体温度': 'Lowest Cell Temperature',
+    '最高连接器温度': 'Highest Connector Temperature',
+    '最低连接器温度': 'Lowest Connector Temperature',
+    '电池 #': 'Cell #',
+    '连接器 #': 'Connector #',
+    '等待数据': 'Waiting for data',
+    '告警': 'Alarms',
+    '故障': 'Fault',
+    '正常': 'Normal',
+    '未收到': 'No data',
+    '当前无告警': 'No active alarms',
+    '模板没有告警定义': 'No alarm definitions in the template',
+    '等待告警数据': 'Waiting for alarm data',
+    '等待告警数据…': 'Waiting for alarm data…',
+    '索引 52 / 53': 'Index 52 / 53',
+    '数据类别': 'Data categories',
+    '搜索主索引、类别或变量': 'Search main index, category, or variable',
+    '搜索数据点': 'Search data points',
+    '主索引列表': 'Main index list',
+    '全部': 'All',
+    '只读': 'Read-only',
+    '部分只读': 'Partial read-only',
+    '未标注': 'Unspecified',
+    '子索引': 'Subindex',
+    '变量名称': 'Variable',
+    '数值': 'Value',
+    '类型': 'Type',
+    '说明': 'Description',
+    '位域': 'Bitfield',
+    '选择左侧主索引查看数据。': 'Select a main index on the left to view data.',
+    '没有匹配的只读主索引。': 'No matching read-only main indices.',
+    '从 PLC 读取': 'Read from PLC',
+    '下发修改': 'Apply Changes',
+    '撤销': 'Revert',
+    '读取、审核并写入 Excel 模板中定义的参数。': 'Read, review, and write parameters defined in the Excel template.',
+    '参数名称、范围、默认值和读写规则来自数据查看共用的工作簿。': 'Parameter names, ranges, defaults, and access rules come from the shared workbook.',
+    '连接 PLC 后读取参数值。下方表格将根据模板和设备数据填充。': 'Connect to the PLC to read parameter values. The table fills from the template and device data.',
+    '搜索参数': 'Search parameters',
+    '参数': 'Parameter',
+    '当前值': 'Current value',
+    '新值': 'New value',
+    '单位': 'Unit',
+    '状态': 'Status',
+    'Excel 解析和设备读写服务接入后，这里将显示参数定义。': 'Parameter definitions appear here after Excel parsing and device read/write are connected.',
+    '软件升级无需 Excel 模板。连接 PLC 后可查询设备并烧录 BCMU / BMU 固件。': 'No Excel template is needed for firmware upgrades. Connect to the PLC to query devices and flash BCMU / BMU firmware.',
+    '发现设备': 'Discover Devices',
+    '查询 CAN Net 0 和 Net 1': 'Query CAN Net 0 and Net 1',
+    '配置': 'Configure',
+    '选择目标和 HEX 固件': 'Select target and HEX firmware',
+    '升级': 'Upgrade',
+    '启动并监控烧录': 'Start and monitor flashing',
+    '升级设置': 'Upgrade Settings',
+    '查询设备后选择 CAN 目标和固件文件。': 'Query devices, then choose the CAN target and firmware file.',
+    '升级目标 (CAN Net)': 'Upgrade target (CAN Net)',
+    '请选择目标': 'Select target',
+    'HEX 固件': 'HEX firmware',
+    '选择文件': 'Choose File',
+    '未选择文件': 'No file selected',
+    '开始升级': 'Start Upgrade',
+    '取消升级': 'Cancel Upgrade',
+    'PLC 工具': 'PLC Tools',
+    '日志保存在已连接的 PLC 上。': 'Logs are stored on the connected PLC.',
+    '打开终端日志': 'Open Terminal Log',
+    '下载升级日志': 'Download Upgrade Logs',
+    '清除日志和状态': 'Clear Logs and State',
+    '升级状态': 'Upgrade Status',
+    'PLC 上报的烧录进度。': 'Flashing progress reported by the PLC.',
+    '就绪': 'Ready',
+    '烧录进度': 'Flashing progress',
+    '目标': 'Target',
+    '重试': 'Retries',
+    '耗时': 'Elapsed',
+    '上传进度': 'Upload Progress',
+    '通过 SSH 上传驱动、依赖和固件。': 'Upload drivers, dependencies, and firmware over SSH.',
+    '下次升级使用的文件。': 'Files used for the next upgrade.',
+    '已发现设备': 'Discovered Devices',
+    '目标 Net': 'Target Net',
+    '语言': 'Language',
+    '选择模板': 'Choose Template',
+    '断开连接': 'Disconnect',
+    '未选择': 'Not selected',
+    '未加载': 'Not loaded',
+    '待采集': 'Idle',
+    '运行状态': 'System Status',
+    '模板': 'Template',
+    '数据': 'Data',
+    '当前告警': 'Active alarms',
+    '全部告警': 'All alarms',
+    '簇数据': 'Cluster Data',
+    '单体均衡': 'Cell Balancing',
+    '连接器温度': 'Connector Temperature',
+    '参数状态': 'Parameter Status',
+    '能量数据': 'Energy Data',
+    '单体电压': 'Cell Voltage',
+    '单体温度': 'Cell Temperature',
+    '单体ADSC': 'Cell ADSC',
+    '单体CVOW': 'Cell CVOW',
+    '请选择 .xlsx 或 .xls Excel 文件。': 'Please select an .xlsx or .xls Excel file.',
+    '模板为空或超过 4 MiB。': 'The template is empty or larger than 4 MiB.',
+    '该工作簿被 E-SafeNet 加密，请先导出明文 .xls 或 .xlsx 副本。': 'This workbook is E-SafeNet encrypted. Export a plain .xls or .xlsx copy first.',
+    '正在解析 Excel 模板…': 'Parsing Excel template…',
+    '模板解析失败。': 'Template parsing failed.',
+    '已暂停刷新，保留最后一次显示的值。': 'Refresh paused; showing the last values.',
+    '本地采集接口暂不可用。': 'Local acquisition endpoint is unavailable.',
+    '请重新加载 Excel 模板。': 'Reload the Excel template.',
+    '请重新连接 PLC。': 'Reconnect to the PLC.',
+    'PLC 正在查询设备或升级，采集已暂停。': 'The PLC is querying devices or upgrading; acquisition is paused.',
+    '请点击「查询设备」准备 CAN 采集。': 'Click Query Devices to prepare CAN acquisition.',
+    '正在打开 PLC 的 CAN 接收通道…': 'Opening the PLC CAN receive channel…',
+    'PLC 的 CAN 接收接口暂未就绪。': 'The PLC CAN receive interface is not ready.',
+    '暂未收到新的采集批次，等待恢复。': 'No new acquisition batch received; waiting to recover.',
+    'CAN 采集暂不可用，正在重试。': 'CAN acquisition unavailable; retrying.',
+    '等待 CAN 数据。': 'Waiting for CAN data.',
+    '读取 CAN 数据失败，正在重试。': 'Failed to read CAN data; retrying.',
+    '正在查询设备…': 'Querying devices…',
+    '暂无设备，请查询 PLC。': 'No devices; query the PLC.',
+    '连接 PLC 后发现设备。': 'Connect to the PLC to discover devices.',
+    '该 Net 无设备。': 'No devices on this Net.',
+    '正在查询…': 'Querying…',
+    '需要驱动': 'Driver required',
+    '查询失败': 'Query failed',
+    '未知': 'Unknown',
+    '正在连接…': 'Connecting…',
+    '正在读取 PLC 日志…': 'Reading PLC logs…',
+    '此 PLC 上没有升级日志。': 'No upgrade logs on this PLC.',
+    '下载': 'Download',
+    '下载失败，请重试。': 'Download failed. Try again.',
+    '无法读取日志，请刷新重试。': 'Could not read logs. Refresh and retry.',
+    '该网络没有设备响应。': 'No devices responded on this network.',
+    'Net 0 / Net 1 上没有设备响应。': 'No devices responded on Net 0 / Net 1.',
+    '每次升级上传': 'Uploaded for each upgrade',
+    '已发现': 'Discovered',
+    '升级前': 'Before upgrade',
+    '复位前': 'Before reset',
+    '复位后': 'After reset',
+    'CAN 驱动和脚本': 'CAN driver and scripts',
+    'Python 依赖': 'Python dependencies',
+    '正在取消': 'Cancelling',
+    '已取消': 'Cancelled',
+    '升级完成': 'Upgrade complete',
+    '升级失败': 'Upgrade failed',
+    '结果未确认': 'Result unconfirmed',
+    '实时终端日志': 'Live Terminal Log',
+    'PLC 任务输出，自动刷新。': 'PLC task output, refreshed automatically.',
+    '跳到最新': 'Jump to Latest',
+    '关闭': 'Close',
+    '清除日志和状态': 'Clear Logs and State',
+    '最近升级日志': 'Recent Upgrade Logs',
+    '保存在 PLC 的 /opt/canloader。': 'Stored on the PLC under /opt/canloader.',
+    '清除日志和状态？': 'Clear logs and state?',
+    '此操作将永久删除已连接 PLC 上保存的升级日志，并重置本页面的升级状态。': 'This permanently deletes upgrade logs stored on the connected PLC and resets the upgrade state on this page.',
+    '实时升级日志': 'Live upgrade log',
+    '等待 PLC 连接…': 'Waiting for PLC connection…',
+    '已免登录进入，可加载 Excel 模板查看数据结构。': 'Entered without login. Load an Excel template to view the data structure.',
+  });
+  const LANGUAGE_KEY = 'canloader-language';
+  let language = 'zh';
+  try {
+    language = localStorage.getItem(LANGUAGE_KEY) === 'en' ? 'en' : 'zh';
+  } catch {
+    language = 'zh';
+  }
+  const textOrigins = new WeakMap();
+  const attrOrigins = new WeakMap();
+  let languageObserver = null;
+  function englishText(source) {
+    const text = source.trim();
+    if (!text) return source;
+    if (I18N_EN[text]) return I18N_EN[text];
+    const rules = [
+      [/^第 (\d+) 簇 · (\d+) \(0x([0-9A-F]+)\)$/, 'Cluster $1 · $2 (0x$3)'],
+      [/^第 (\d+) 簇 · (\d+) · 有数据$/, 'Cluster $1 · $2 · Data'],
+      [/^第 (\d+) 簇 · (\d+)$/, 'Cluster $1 · $2'],
+      [/^主索引 (\d+) \(0x([0-9A-F]+)\)$/, 'Main index $1 (0x$2)'],
+      [/^当前状态 · (\d+) 个只读主索引 · (\d+) 个字段 · 共 (\d+) 个主索引$/, 'Current status · $1 read-only main indices · $2 fields · $3 main indices total'],
+      [/^当前状态 · (\d+) 个只读主索引 · (\d+) 个字段 · 类别：(.*)$/, 'Current status · $1 read-only main indices · $2 fields · Category: $3'],
+      [/^当前告警 (\d+) 条$/, 'Active alarms: $1'],
+      [/^(\d+) 个只读主索引 · (\d+) 个字段$/, '$1 read-only main indices · $2 fields'],
+      [/^全部 \((\d+)\)$/, 'All ($1)'],
+      [/^模板已加载：(\d+) 个主索引，(\d+) 个字段。$/, 'Template loaded: $1 main indices, $2 fields.'],
+      [/^模板：(.+)。点击可替换。$/, 'Template: $1. Click to replace.'],
+      [/^正在接收 · 第 (\d+) 簇 · (\d+) \(0x([0-9A-F]+)\)$/, 'Receiving · Cluster $1 · $2 (0x$3)'],
+      [/^正在接收 · 第 (\d+) 簇 · (\d+)$/, 'Receiving · Cluster $1 · $2'],
+      [/^等待 第 (\d+) 簇 · (\d+) \(0x([0-9A-F]+)\) 上报模板中定义的报文。$/, 'Waiting for Cluster $1 · $2 (0x$3) to report template frames.'],
+      [/^等待 第 (\d+) 簇 · (\d+) 上报模板中定义的报文。$/, 'Waiting for Cluster $1 · $2 to report template frames.'],
+      [/^(\d+) 项 · (.*)$/, (match, count, page) => `${count} items · ${I18N_EN[page] || page}`],
+      [/^(\d+) 项$/, '$1 items'],
+      [/^(\d+) 台设备$/, '$1 devices'],
+      [/^已发现 (\d+) 台设备$/, '$1 devices discovered'],
+      [/^查询完成。共 (\d+) 台设备响应。$/, 'Query complete. $1 devices responded.'],
+      [/^(\d+) 个参数$/, '$1 parameters'],
+      [/^电池 #(.*)$/, 'Cell #$1'],
+      [/^连接器 #(.*)$/, 'Connector #$1'],
+      [/^下载 (.+)$/, 'Download $1'],
+      [/^(.+) \((\d+)\)$/, (match, category, count) => `${I18N_EN[category] || category} (${count})`],
+      [/^(.+) · (.+) · (\d+) 项$/, (match, category, device, count) => `${I18N_EN[category] || category} · ${device} · ${count} items`],
+    ];
+    for (const [pattern, replacement] of rules) {
+      const match = pattern.exec(text);
+      if (!match) continue;
+      if (typeof replacement === 'function') return replacement(...match);
+      return replacement.replace(/\$(\d)/g, (_, index) => match[Number(index)] ?? '');
+    }
+    return source;
+  }
+  function translateTextValue(value) {
+    const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(value);
+    if (!match || !match[2]) return value;
+    return `${match[1]}${englishText(match[2])}${match[3]}`;
+  }
+  function translatePage() {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const parent = node.parentElement;
+      if (!parent || parent.closest('script, style, pre, [data-no-i18n]')) continue;
+      if (!textOrigins.has(node)) textOrigins.set(node, node.nodeValue);
+      const source = textOrigins.get(node);
+      const value = language === 'en' ? translateTextValue(source) : source;
+      if (node.nodeValue !== value) node.nodeValue = value;
+    }
+    for (const element of document.querySelectorAll('[placeholder], [title], [aria-label]')) {
+      if (element.closest('[data-no-i18n]')) continue;
+      let origins = attrOrigins.get(element);
+      if (!origins) {
+        origins = {};
+        attrOrigins.set(element, origins);
+      }
+      for (const name of ['placeholder', 'title', 'aria-label']) {
+        if (!element.hasAttribute(name)) continue;
+        if (!(name in origins)) origins[name] = element.getAttribute(name);
+        const source = origins[name];
+        const value = language === 'en' ? translateTextValue(source) : source;
+        if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+      }
+    }
+  }
+  function startLanguageObserver() {
+    if (!languageObserver) {
+      languageObserver = new MutationObserver(mutations => {
+        languageObserver.disconnect();
+        for (const mutation of mutations) {
+          if (mutation.type === 'characterData') {
+            textOrigins.delete(mutation.target);
+          } else if (mutation.type === 'attributes') {
+            const origins = attrOrigins.get(mutation.target);
+            if (origins) delete origins[mutation.attributeName];
+          }
+        }
+        translatePage();
+        languageObserver.observe(document.body, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+          attributes: true,
+          attributeFilter: ['placeholder', 'title', 'aria-label'],
+        });
+      });
+    }
+    languageObserver.observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['placeholder', 'title', 'aria-label'],
+    });
+  }
+  function applyLanguage(next) {
+    language = next === 'en' ? 'en' : 'zh';
+    try {
+      localStorage.setItem(LANGUAGE_KEY, language);
+    } catch {
+      // Keep the selection for this page when storage is unavailable.
+    }
+    document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN';
+    const selector = byId('language-select');
+    if (selector) selector.value = language;
+    if (languageObserver) languageObserver.disconnect();
+    translatePage();
+    startLanguageObserver();
+  }
   const terminalDialog = byId('terminal-drawer');
   let offset = 0;
   let generation = 0;
@@ -1712,7 +2066,7 @@
     const ready = template.state === 'ready';
     const loading = template.state === 'loading';
     const connected = connection.state === 'connected';
-    byId('template-button').textContent = loading ? '解析中…' : ready ? template.name : '加载 Excel';
+    byId('template-button').textContent = loading ? '解析中…' : '选择模板';
     byId('template-button').title = ready
       ? `模板：${template.name}。点击可替换。`
       : '加载 Excel 模板';
@@ -1856,11 +2210,15 @@
     const current = fieldFor(data, 80, 1);
     const power = fieldFor(data, 80, 2);
     const version = fieldFor(data, 80, 13);
+    const energy = fieldFor(data, 83, 1);
+    const capacity = fieldFor(data, 83, 2);
     for (const [id, field, main] of [
       ['overview-voltage', voltage, 80],
       ['overview-current', current, 80],
       ['overview-power', power, 80],
       ['overview-version', version, 80],
+      ['overview-energy', energy, 83],
+      ['overview-capacity', capacity, 83],
     ]) {
       const element = byId(id);
       element.replaceChildren();
@@ -1968,10 +2326,27 @@
       }
     }
     const summary = byId('alarm-summary');
+    const empty = byId('alarm-empty');
     const total = overviewAlarmRows.length;
-    summary.textContent = total
-      ? `已触发 ${active} 条 · 正常 ${normal} 条` + (unknown ? ` · 未收到 ${unknown} 条` : '')
-      : '模板没有告警定义';
+    if (!total) {
+      summary.textContent = '模板没有告警定义';
+      empty.hidden = false;
+      empty.textContent = '模板没有告警定义';
+      empty.dataset.state = 'unknown';
+    } else if (active > 0) {
+      summary.textContent = `当前告警 ${active} 条`;
+      empty.hidden = true;
+    } else if (unknown > 0) {
+      summary.textContent = '等待告警数据';
+      empty.hidden = false;
+      empty.textContent = '等待告警数据…';
+      empty.dataset.state = 'unknown';
+    } else {
+      summary.textContent = '当前无告警';
+      empty.hidden = false;
+      empty.textContent = '当前无告警';
+      empty.dataset.state = 'normal';
+    }
   }
   function selectDataPage(page) {
     dataPage = page;
@@ -2968,6 +3343,10 @@
   renderTemplate();
   renderCurrentDevice();
   poll();
+  const languageSelector = byId('language-select');
+  languageSelector.value = language;
+  languageSelector.addEventListener('change', event => applyLanguage(event.target.value));
+  applyLanguage(language);
 </script>
 </body>
 </html>
