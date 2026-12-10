@@ -1334,7 +1334,6 @@
               </article>
               <div id="overview-controls-slot" class="data-controls-slot">
                 <div id="data-controls" class="data-controls" aria-label="数据采集控制">
-                  <p id="data-live-status" class="data-live-status" role="status">连接 PLC 并查询设备后开始读取 CAN 报文。</p>
                   <label class="data-control"><span>电池簇</span><select id="data-cluster"></select></label>
                   <div class="data-control-buttons">
                     <button id="data-query-devices" class="outline" type="button">查询设备</button>
@@ -1349,9 +1348,6 @@
                       <option value="10000">10 s</option>
                     </select>
                   </label>
-                  <div class="data-control-buttons">
-                    <button id="data-pause" class="outline" type="button" disabled>暂停</button>
-                  </div>
                   <p id="storage-inline-status" class="hint">未开始存储。</p>
                 </div>
               </div>
@@ -2184,7 +2180,7 @@
   let captureTimer = null;
   let captureState = {state: 'idle', frames: 0, bytes: 0, elapsed: 0, error: ''};
   let livePolling = false;
-  let dataPaused = false;
+  let dataStatusText = '待采集';
   let selectedDeviceKey = null;
   let currentDevices = [];
   let toastTimer = null;
@@ -2235,7 +2231,7 @@
     }
     const dataElement = byId('footer-data');
     if (dataElement) {
-      dataElement.textContent = byId('data-live-status')?.textContent || '待采集';
+      dataElement.textContent = dataStatusText || '待采集';
       dataElement.title = dataElement.textContent;
     }
     const refresh = byId('footer-refresh');
@@ -2344,7 +2340,6 @@
     byId('params-template-gate').hidden = ready;
     byId('params-shell').hidden = !ready;
     byId('data-refresh').disabled = !ready;
-    byId('data-pause').disabled = !ready;
     byId('params-connect-note').hidden = !ready || connected;
     if (ready && dataRenderedToken !== (template.data?.token ?? template.name)) renderDataTemplate();
     renderCurrentDevice();
@@ -2375,8 +2370,6 @@
     }
     template = {state: 'loading', name: file.name, size: file.size};
     liveValues = {};
-    dataPaused = false;
-    byId('data-pause').textContent = '暂停';
     dataRenderedToken = null;
     renderTemplate();
     showToast('正在解析 Excel 模板…');
@@ -3085,8 +3078,7 @@
     }
   }
   function setLiveStatus(message) {
-    const status = byId('data-live-status');
-    if (status.textContent !== message) status.textContent = message;
+    dataStatusText = message;
     updateStatusBar();
   }
   function scheduleLive(delay) {
@@ -3095,7 +3087,6 @@
   }
   async function pollLive() {
     if (activeModule !== 'data' || template.state !== 'ready') return;
-    if (dataPaused) return setLiveStatus('已暂停刷新，保留最后一次显示的值。');
     if (connection.state !== 'connected') {
       applyLiveValues({});
       setLiveStatus('连接 PLC 并查询设备后开始读取 CAN 报文。');
@@ -3105,7 +3096,7 @@
     const address = clusterAddress;
     const {token} = template.data;
     const session = generation;
-    const current = () => activeModule === 'data' && !dataPaused && clusterAddress === address
+    const current = () => activeModule === 'data' && clusterAddress === address
       && template.data?.token === token && session === generation;
     let delay = Number(byId('data-refresh').value);
     try {
@@ -4176,12 +4167,6 @@
     scheduleLive(0);
   });
   byId('data-refresh').addEventListener('change', () => { updateStatusBar(); scheduleLive(0); });
-  byId('data-pause').addEventListener('click', event => {
-    dataPaused = !dataPaused;
-    event.target.textContent = dataPaused ? '继续' : '暂停';
-    updateStatusBar();
-    scheduleLive(0);
-  });
   byId('data-search').addEventListener('input', event => {
     dataQuery = event.target.value;
     renderDataMainList();
