@@ -1642,6 +1642,8 @@
     '单体特征': 'Cell Features',
     '主控箱信息': 'Main Control Box',
     '能量信息': 'Energy Information',
+    '系统信息 / 单体特征': 'System Info / Cell Features',
+    '主控箱信息 / 能量信息': 'Main Control Box / Energy Info',
     '电池包数量': 'Battery Pack Count',
     '电池柜电压串数': 'Voltage String Count',
     '电池柜温度串数': 'Temperature String Count',
@@ -2003,7 +2005,11 @@
   let currentDataMains = [];
   let overviewAlarmRows = [];
   let overviewGroups = [];
-  let overviewCategory = 'system';
+  let overviewCategory = 'main';
+  const OVERVIEW_PAGES = [
+    {id: 'main', name: '系统信息 / 单体特征', groups: ['system', 'cells']},
+    {id: 'aux', name: '主控箱信息 / 能量信息', groups: ['control', 'energy']},
+  ];
   let dataRenderedToken = null;
   let dataQuery = '';
   let clusterAddress = 80;
@@ -2377,11 +2383,6 @@
           {label: '最低单节电压电池号', main: 93, sub: 20, icon: 'number'},
           {label: '最高单节温度电池号', main: 82, sub: 3, icon: 'number'},
           {label: '最低单节温度', main: 82, sub: 1, icon: 'temperature'},
-          {label: '电池柜最大Pack电压值', names: ['电池柜最大Pack电压值'], icon: 'battery'},
-          {label: '电池柜最小Pack电压值', names: ['电池柜最小Pack电压值'], icon: 'battery'},
-          {label: '最低单节温度电池号', main: 82, sub: 0, icon: 'number'},
-          {label: '电池柜最大Pack电压号', names: ['电池柜最大Pack电压号'], icon: 'number'},
-          {label: '电池柜最小Pack电压号', names: ['电池柜最小Pack电压号'], icon: 'number'},
         ],
       },
       {
@@ -2413,14 +2414,12 @@
           {label: '电池柜剩余电能', main: 83, sub: 1, icon: 'energy'},
           {label: '电池柜历史充电电能', main: 83, sub: 7, icon: 'energy'},
           {label: '电池柜历史放电电能', main: 83, sub: 8, icon: 'energy'},
-          {label: '充满剩余时间', main: 84, sub: 3, icon: 'clock'},
-          {label: '放空剩余时间', main: 84, sub: 4, icon: 'clock'},
         ],
       },
     ];
     overviewGroups = groups;
-    if (!overviewGroups.some(group => group.id === overviewCategory)) {
-      overviewCategory = overviewGroups[0].id;
+    if (!OVERVIEW_PAGES.some(page => page.id === overviewCategory)) {
+      overviewCategory = OVERVIEW_PAGES[0].id;
     }
     renderOverviewCategories();
 
@@ -2461,66 +2460,73 @@
     if (!data) return;
     const tabs = byId('overview-category-tabs');
     tabs.replaceChildren();
-    for (const group of overviewGroups) {
+    for (const page of OVERVIEW_PAGES) {
       const tab = document.createElement('button');
       tab.type = 'button';
       tab.className = 'overview-category-tab';
       tab.setAttribute('role', 'tab');
-      tab.setAttribute('aria-selected', String(group.id === overviewCategory));
-      tab.textContent = group.name;
+      tab.setAttribute('aria-selected', String(page.id === overviewCategory));
+      tab.textContent = page.name;
       tab.addEventListener('click', () => {
-        overviewCategory = group.id;
+        overviewCategory = page.id;
         renderOverviewCategories();
       });
       tabs.append(tab);
     }
     const container = byId('overview-categories');
     container.replaceChildren();
-    const group = overviewGroups.find(item => item.id === overviewCategory) ?? overviewGroups[0];
-    if (!group) return;
-    const section = document.createElement('section');
-    section.className = 'metric-group active';
-    const heading = document.createElement('h3');
-    heading.textContent = group.name;
-    const grid = document.createElement('div');
-    grid.className = 'metric-group-grid';
-    for (const metric of group.metrics) {
-      const found = metricField(data, metric);
-      const card = document.createElement('article');
-      card.className = `overview-metric${metric.status ? ' overview-status-metric' : ''}`;
-      const icon = document.createElement('span');
-      icon.className = 'metric-icon';
-      icon.setAttribute('aria-hidden', 'true');
-      const body = document.createElement('div');
-      body.className = 'metric-body';
-      const title = document.createElement('span');
-      title.textContent = metric.label;
-      body.append(title);
-      if (metric.status) {
-        icon.classList.add('status-icon');
-        if (found) bindEnumValue(icon, found.main, found.field.sub, found.field.description || '');
-        else icon.textContent = '—';
-        const note = document.createElement('small');
-        note.textContent = '实时状态';
-        body.append(note);
-      } else if (metric.special === 'address') {
-        icon.innerHTML = METRIC_ICONS[metric.icon];
-        const value = document.createElement('strong');
-        value.dataset.role = 'bcmu-address';
-        value.textContent = String(clusterAddress);
-        body.append(value);
-      } else {
-        icon.innerHTML = METRIC_ICONS[metric.icon];
-        const value = document.createElement('strong');
-        value.textContent = '—';
-        if (found) bindLiveValue(value, found.main, found.field.sub);
-        body.append(value);
+    const page = OVERVIEW_PAGES.find(item => item.id === overviewCategory) ?? OVERVIEW_PAGES[0];
+    for (const groupId of page.groups) {
+      const group = overviewGroups.find(item => item.id === groupId);
+      if (!group) continue;
+      const section = document.createElement('section');
+      section.className = 'metric-group active';
+      const heading = document.createElement('h3');
+      heading.textContent = group.name;
+      const grid = document.createElement('div');
+      grid.className = 'metric-group-grid';
+      let count = 0;
+      for (const metric of group.metrics) {
+        const found = metricField(data, metric);
+        if (!found && metric.special !== 'address') continue;
+        const card = document.createElement('article');
+        card.className = `overview-metric${metric.status ? ' overview-status-metric' : ''}`;
+        const icon = document.createElement('span');
+        icon.className = 'metric-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        const body = document.createElement('div');
+        body.className = 'metric-body';
+        const title = document.createElement('span');
+        title.textContent = metric.label;
+        body.append(title);
+        if (metric.status) {
+          icon.classList.add('status-icon');
+          bindEnumValue(icon, found.main, found.field.sub, found.field.description || '');
+          const note = document.createElement('small');
+          note.textContent = '实时状态';
+          body.append(note);
+        } else if (metric.special === 'address') {
+          icon.innerHTML = METRIC_ICONS[metric.icon];
+          const value = document.createElement('strong');
+          value.dataset.role = 'bcmu-address';
+          value.textContent = String(clusterAddress);
+          body.append(value);
+        } else {
+          icon.innerHTML = METRIC_ICONS[metric.icon];
+          const value = document.createElement('strong');
+          value.textContent = '—';
+          bindLiveValue(value, found.main, found.field.sub);
+          body.append(value);
+        }
+        card.append(icon, body);
+        grid.append(card);
+        count += 1;
       }
-      card.append(icon, body);
-      grid.append(card);
+      if (count) {
+        section.append(heading, grid);
+        container.append(section);
+      }
     }
-    section.append(heading, grid);
-    container.append(section);
   }
   function updateOverview() {
     const socText = liveValues['80:3']?.text;
