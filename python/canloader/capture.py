@@ -51,20 +51,11 @@ def main() -> int:
                     if count >= MAX_FRAMES or output.tell() >= MAX_BYTES:
                         raise RuntimeError("Capture size limit reached.")
                 time.sleep(0.02)
-        metadata = {
-            "started_at": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(wall_started)),
-            "duration_s": round(time.monotonic() - started, 3),
-            "frames": count,
-            "can_ready": bool(can.status.rx_ready),
-            "bus_off": bool(can.status.rx_bus_off),
-            "overrun": bool(can.status.rx_overrun),
-        }
         with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.write(csv_path, "frames.csv")
-            archive.writestr("metadata.json", json.dumps(metadata, ensure_ascii=False, indent=2))
         csv_path.unlink(missing_ok=True)
         print(json.dumps({"ok": True, "path": str(zip_path), "frames": count,
-                          "bytes": zip_path.stat().st_size, "metadata": metadata}), flush=True)
+                          "bytes": zip_path.stat().st_size}), flush=True)
         return 0
     except Exception as exc:
         print(json.dumps({"ok": False, "error": str(exc), "frames": count}), flush=True)

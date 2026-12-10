@@ -978,6 +978,22 @@
   .alarm-row[data-state=active] .alarm-state { color: #b91c1c; font-weight: 700; }
   .alarm-row[data-state=normal] .alarm-state { color: #047857; }
   .placeholder-panel { display: grid; place-items: center; min-height: 360px; padding: 30px; border: 1px dashed #c3d0dc; border-radius: 12px; background: var(--surface); text-align: center; }
+  .storage-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 0.8fr); gap: 12px; align-items: start; }
+  .storage-picker, .storage-run { min-width: 0; }
+  .storage-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .storage-head h3, .storage-run h3 { margin: 0 0 5px; font-size: 14px; }
+  .storage-mini-actions { display: flex; gap: 5px; flex: none; }
+  .storage-mini-actions button { min-height: 26px; padding: 3px 8px; font-size: 10.5px; }
+  #storage-search { width: 100%; margin: 9px 0; }
+  .storage-fields { display: grid; gap: 4px; max-height: 58vh; overflow: auto; padding: 2px; }
+  .storage-field-group { padding: 6px 8px; border: 1px solid #edf2f6; border-radius: 8px; background: #fbfcfe; }
+  .storage-field-group > strong { display: block; margin-bottom: 4px; color: #526174; font-size: 10.5px; }
+  .storage-field { display: flex; align-items: flex-start; gap: 6px; padding: 3px 0; color: #1d3448; font-size: 11px; cursor: pointer; }
+  .storage-field input { margin-top: 2px; accent-color: #0f766e; }
+  .storage-field small { color: #64748b; }
+  .storage-actions { display: flex; gap: 7px; margin: 14px 0; }
+  .storage-stats { display: grid; gap: 5px; margin: 13px 0; color: #64748b; font-size: 11.5px; }
+  .storage-stats strong { color: #1d3448; font-variant-numeric: tabular-nums; }
   .placeholder-panel h2 { margin: 10px 0 4px; font-size: 18px; }
   .placeholder-panel p { max-width: 460px; margin: 0; color: var(--muted); font-size: 12.5px; }
   .data-detail-layout { display: grid; grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); gap: 12px; align-items: start; }
@@ -997,6 +1013,14 @@
   .main-detail-head h3 { margin: 3px 0 0; font-size: 16px; }
   .main-detail-head p { margin: 3px 0 0; color: var(--muted); font-size: 11.5px; }
   .main-detail-head .main-index-index { display: inline-block; }
+  .switch-panel { margin: 0 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #f8fcfa; }
+  .switch-panel h4 { margin: 0 0 9px; font-size: 13px; }
+  .switch-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .switch-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid #e1ece7; border-radius: 8px; background: #fff; font-size: 12px; }
+  .switch-state { padding: 2px 8px; border-radius: 999px; background: #eef2f6; color: #64748b; font-size: 11px; white-space: nowrap; }
+  .switch-state[data-state=closed] { background: #dcfce7; color: #047857; }
+  .switch-state[data-state=open] { background: #f1f5f9; color: #475569; }
+  .switch-panel .hint { margin: 9px 0 0; }
   .skip-login { width: 100%; margin-top: 8px; }
   .data-controls-slot { display: grid; gap: 8px; min-width: 0; }
   .data-controls {
@@ -1116,6 +1140,8 @@
     .data-view-tabs { overflow-x: auto; }
     .data-view-tab { flex: none; }
     .metric-group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .switch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .storage-layout { grid-template-columns: minmax(0, 1fr); }
     .overview-battery-card { min-height: 190px; }
     .battery-body { width: 66px; height: 132px; }
     .battery-cap { width: 30px; }
@@ -1255,7 +1281,7 @@
         <div class="data-view-tabs" role="tablist" aria-label="数据查看页面">
           <button id="data-view-overview" class="data-view-tab" type="button" role="tab" aria-selected="true" aria-controls="data-overview-panel" data-view="overview">状态概览</button>
           <button id="data-view-detail" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-detail-panel" data-view="detail">详细状态</button>
-          <button id="data-view-reserved" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-reserved-panel" data-view="reserved">预留</button>
+          <button id="data-view-reserved" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-reserved-panel" data-view="reserved">数据存储</button>
         </div>
         <div id="data-overview-panel" class="data-view-panel" role="tabpanel" aria-labelledby="data-view-overview">
           <div class="overview-grid">
@@ -1346,10 +1372,33 @@
           </section>
         </div>
         <div id="data-reserved-panel" class="data-view-panel" role="tabpanel" aria-labelledby="data-view-reserved" hidden>
-          <div class="placeholder-panel">
-            <div class="gate-icon" aria-hidden="true">···</div>
-            <h2>预留页面</h2>
-            <p>后续可在这里接入趋势曲线、历史数据或自定义看板。</p>
+          <div class="storage-layout">
+            <section class="panel storage-picker">
+              <div class="storage-head">
+                <div><h3>存储项</h3><p class="hint">勾选后作为 CSV 的列；数组项会展开成多个列。</p></div>
+                <div class="storage-mini-actions">
+                  <button id="storage-select-all" class="outline" type="button">全选</button>
+                  <button id="storage-clear" class="outline" type="button">清空</button>
+                </div>
+              </div>
+              <input id="storage-search" type="search" placeholder="搜索存储项">
+              <div id="storage-fields" class="storage-fields"></div>
+            </section>
+            <section class="panel storage-run">
+              <h3>数据存储</h3>
+              <p class="hint">开始存储后，每个刷新周期记录一行，时间作为第一列；文件保存在当前电脑，不写入 PLC。</p>
+              <div class="storage-actions">
+                <button id="storage-start" type="button" disabled>开始存储</button>
+                <button id="storage-stop" class="outline" type="button" disabled>停止存储</button>
+              </div>
+              <p id="storage-status" class="notice" role="status">选择存储项后开始存储。</p>
+              <div class="storage-stats">
+                <span>已记录 <strong id="storage-rows">0</strong> 行</span>
+                <span>列数 <strong id="storage-columns">0</strong></span>
+                <span>大小约 <strong id="storage-size">0 B</strong></span>
+              </div>
+              <button id="storage-export" class="outline" type="button" disabled>导出上次 CSV</button>
+            </section>
           </div>
         </div>
       </div>
@@ -1916,6 +1965,35 @@
     'Python 依赖': 'Python dependencies',
     '请检查 PLC 连接和升级日志。': 'Check the PLC connection and upgrade logs.',
     '报文采集': 'CAN Capture',
+    '数据存储': 'Data Logging',
+    '存储项': 'Log Items',
+    '勾选后作为 CSV 的列；数组项会展开成多个列。': 'Selected items become CSV columns; arrays expand into multiple columns.',
+    '全选': 'Select All',
+    '清空': 'Clear',
+    '搜索存储项': 'Search log items',
+    '数据存储': 'Data Logging',
+    '开始存储': 'Start Logging',
+    '停止存储': 'Stop Logging',
+    '导出上次 CSV': 'Export Last CSV',
+    '已记录': 'Rows',
+    '列数': 'Columns',
+    '大小约': 'Size',
+    '选择存储项后开始存储。': 'Select log items, then start logging.',
+    '开始存储后，每个刷新周期记录一行，时间作为第一列；文件保存在当前电脑，不写入 PLC。': 'After starting, one row is recorded per refresh; time is the first column. The CSV stays on this computer and is not written to the PLC.',
+    '加载模板后可选择存储项。': 'Load a template to select log items.',
+    '没有匹配的存储项。': 'No matching log items.',
+    '请先选择至少一个存储项。': 'Select at least one log item.',
+    '存储已停止，没有记录到数据。': 'Logging stopped; no rows were recorded.',
+    '排队中': 'Queued',
+    '开关量状态': 'Switch States',
+    '负极接触器状态': 'Negative Contactor',
+    '主接触器状态': 'Main Contactor',
+    '预充接触器状态': 'Precharge Contactor',
+    '硬接点1状态': 'Hard Contact 1',
+    '硬接点2状态': 'Hard Contact 2',
+    '闭合': 'Closed',
+    '断开': 'Open',
+    '协议未定义隔离开关状态位；主索引 71 子索引 5 是 MCCB 隔离开关脱扣控制命令，不是状态反馈。': 'The protocol does not define an isolation switch status bit; main 71 sub 5 is the MCCB isolation trip control command, not a status feedback.',
     '在 PLC 上采集原始 CAN 报文，完成后下载压缩包。': 'Capture raw CAN frames on the PLC and download a compressed archive.',
     '采集时长（秒）': 'Duration (seconds)',
     '开始采集': 'Start Capture',
@@ -1985,6 +2063,8 @@
       [/^正在采集，已进行 (\d+) \/ (\d+) 秒。$/, 'Capturing $1 / $2 seconds.'],
       [/^采集完成，共 (\d+) 帧。$/, 'Capture complete: $1 frames.'],
       [/^采集失败：(.+)$/, 'Capture failed: $1'],
+      [/^正在存储，共 (\d+) 列，每 ([\d.]+) 秒记录一行。$/, 'Logging $1 columns every $2 seconds.'],
+      [/^存储已停止，共 (\d+) 行，已生成 CSV。$/, 'Logging stopped: $1 rows, CSV generated.'],
       [/^(.+) \((\d+)\)$/, (match, category, count) => `${I18N_EN[category] || category} (${count})`],
       [/^(.+) · (.+) · (\d+) 项$/, (match, category, device, count) => `${I18N_EN[category] || category} · ${device} · ${count} items`],
     ];
@@ -2105,6 +2185,10 @@
   let dataQuery = '';
   let clusterAddress = 80;
   let liveValues = {};
+  let storage = {
+    options: [], selected: new Set(), recording: false, rows: [], columns: [],
+    lastCsv: '', startedAt: null, timer: null,
+  };
   let liveTimer = null;
   let captureTimer = null;
   let captureState = {state: 'idle', frames: 0, bytes: 0, elapsed: 0, error: ''};
@@ -2369,6 +2453,8 @@
     renderDataMainList();
     selectDataView(dataView, false);
     dataRenderedToken = data.token ?? template.name;
+    if (storage.recording) stopStorage();
+    buildStorageOptions();
   }
   function fieldFor(data, main, sub) {
     const group = data.mainIndices.find(item => item.index === String(main));
@@ -2403,6 +2489,10 @@
     if (!rerender) return;
     if (name === 'overview') updateOverview();
     if (name === 'detail') renderDataMainList();
+    if (name === 'reserved') {
+      renderStorageFields();
+      updateStorageControls();
+    }
   }
   function findFieldByName(data, names) {
     for (const main of data.mainIndices) {
@@ -2773,8 +2863,11 @@
     liveValues = values;
     document.querySelectorAll('[data-live-main]').forEach(updateLiveValue);
     document.querySelectorAll('[data-enum-main]').forEach(updateEnumValue);
+    updateSwitchStates();
     updateOverview();
     updateExportAvailability();
+    recordStorageRow(values);
+    updateStorageControls();
   }
   function renderCapture(state = captureState) {
     captureState = state;
@@ -2943,6 +3036,160 @@
     } catch (error) {
       showToast(error.message, 'error');
     }
+  }
+  function storageColumns() {
+    const columns = [];
+    for (const option of storage.options) {
+      if (!storage.selected.has(option.id)) continue;
+      if (option.count > 1) {
+        for (let offset = 0; offset < option.count; offset += 1) {
+          columns.push({key: `${option.main}:${option.start + offset}`, label: `${option.label} [${option.start + offset}]`});
+        }
+      } else {
+        columns.push({key: option.id, label: option.label});
+      }
+    }
+    return columns;
+  }
+  function buildStorageOptions() {
+    const data = template.data;
+    storage.options = [];
+    storage.selected = new Set();
+    if (!data) return;
+    for (const main of data.mainIndices) {
+      for (const field of main.fields) {
+        if (field.access === 'RW') continue;
+        const count = arrayLength(field.sub);
+        const start = Number.parseInt(field.sub, 10);
+        const option = {
+          id: `${main.index}:${field.sub}`,
+          main: main.index,
+          page: main.page || '未分类',
+          category: main.category || '',
+          name: field.name,
+          label: `${main.index} · ${field.name}`,
+          count: count > 1 ? count : 0,
+          start: Number.isInteger(start) ? start : 0,
+        };
+        storage.options.push(option);
+        if (!option.count) storage.selected.add(option.id);
+      }
+    }
+    renderStorageFields();
+  }
+  function renderStorageFields() {
+    const container = byId('storage-fields');
+    if (!container) return;
+    const query = (byId('storage-search')?.value || '').trim().toLowerCase();
+    container.replaceChildren();
+    const groups = new Map();
+    for (const option of storage.options) {
+      if (query && !`${option.category} ${option.name}`.toLowerCase().includes(query)) continue;
+      if (!groups.has(option.main)) groups.set(option.main, []);
+      groups.get(option.main).push(option);
+    }
+    if (!groups.size) {
+      const empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = template.state === 'ready' ? '没有匹配的存储项。' : '加载模板后可选择存储项。';
+      container.append(empty);
+    }
+    for (const [main, options] of groups) {
+      const group = document.createElement('div');
+      group.className = 'storage-field-group';
+      const heading = document.createElement('strong');
+      heading.textContent = `${main} · ${options[0].category}`;
+      group.append(heading);
+      for (const option of options) {
+        const label = document.createElement('label');
+        label.className = 'storage-field';
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = storage.selected.has(option.id);
+        checkbox.disabled = storage.recording;
+        checkbox.addEventListener('change', () => {
+          if (checkbox.checked) storage.selected.add(option.id);
+          else storage.selected.delete(option.id);
+          updateStorageControls();
+        });
+        const text = document.createElement('span');
+        text.textContent = option.name;
+        if (option.count) {
+          const count = document.createElement('small');
+          count.textContent = `（${option.count} 列）`;
+          text.append(count);
+        }
+        label.append(checkbox, text);
+        group.append(label);
+      }
+      container.append(group);
+    }
+    updateStorageControls();
+  }
+  function updateStorageControls() {
+    const columns = storageColumns();
+    const rows = storage.rows.length;
+    const start = byId('storage-start');
+    if (!start) return;
+    start.disabled = storage.recording || !columns.length || template.state !== 'ready' || connection.state !== 'connected';
+    byId('storage-stop').disabled = !storage.recording;
+    byId('storage-export').disabled = !storage.lastCsv;
+    byId('storage-rows').textContent = String(rows);
+    byId('storage-columns').textContent = String(storage.columns.length || columns.length);
+    byId('storage-size').textContent = sizeText(storage.lastCsv ? storage.lastCsv.length : 0);
+    for (const checkbox of document.querySelectorAll('#storage-fields input[type=checkbox]')) {
+      checkbox.disabled = storage.recording;
+    }
+  }
+  function recordStorageRow(values) {
+    if (!storage.recording || !Object.keys(values).length) return;
+    const timestamp = new Date().toLocaleString('sv-SE');
+    storage.rows.push([timestamp, ...storage.columns.map(column => values[column.key]?.text ?? '')]);
+    if (storage.rows.length >= 100000) {
+      stopStorage();
+      return;
+    }
+    updateStorageControls();
+  }
+  function startStorage() {
+    storage.columns = storageColumns();
+    if (!storage.columns.length) {
+      showToast('请先选择至少一个存储项。', 'error');
+      return;
+    }
+    storage.rows = [];
+    storage.lastCsv = '';
+    storage.recording = true;
+    storage.startedAt = new Date();
+    recordStorageRow(liveValues);
+    byId('storage-status').textContent = `正在存储，共 ${storage.columns.length} 列，每 ${Number(byId('data-refresh').value) / 1000} 秒记录一行。`;
+    updateStorageControls();
+    renderStorageFields();
+  }
+  function csvBlobContent(header, rows) {
+    return `\uFEFF${[header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+  }
+  function stopStorage() {
+    if (!storage.recording) return;
+    storage.recording = false;
+    const header = ['时间', ...storage.columns.map(column => column.label)];
+    storage.lastCsv = storage.rows.length ? csvBlobContent(header, storage.rows) : '';
+    byId('storage-status').textContent = storage.rows.length
+      ? `存储已停止，共 ${storage.rows.length} 行，已生成 CSV。`
+      : '存储已停止，没有记录到数据。';
+    updateStorageControls();
+    renderStorageFields();
+    if (storage.lastCsv) downloadStorageCsv();
+  }
+  function downloadStorageCsv() {
+    if (!storage.lastCsv) return;
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '');
+    const blob = new Blob([storage.lastCsv], {type: 'text/csv;charset=utf-8'});
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `第${clusterAddress - 79}簇_数据存储_${stamp}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
   }
   function setLiveStatus(message) {
     const status = byId('data-live-status');
@@ -3168,7 +3415,66 @@
     }
     table.append(thead, tbody);
     wrap.append(table);
-    detail.append(head, wrap);
+    detail.append(head);
+    if (main.index === '51') {
+      const switchPanel = renderSwitchPanel(main);
+      if (switchPanel) detail.append(switchPanel);
+      updateSwitchStates();
+    }
+    detail.append(wrap);
+  }
+  function renderSwitchPanel(main) {
+    const field = main.fields.find(item => String(item.sub) === '0');
+    if (!field) return null;
+    const specs = [];
+    const pattern = /bit\s*(\d+)\s*[:：]\s*([^;；\n.]+)/gi;
+    let match;
+    while ((match = pattern.exec(field.description || ''))) {
+      const label = match[2].trim();
+      if (label) specs.push({bit: Number(match[1]), label});
+    }
+    if (!specs.length) return null;
+    const panel = document.createElement('section');
+    panel.className = 'switch-panel';
+    const heading = document.createElement('h4');
+    heading.textContent = '开关量状态';
+    const grid = document.createElement('div');
+    grid.className = 'switch-grid';
+    for (const spec of specs) {
+      const item = document.createElement('div');
+      item.className = 'switch-item';
+      item.dataset.switchMain = main.index;
+      item.dataset.switchSub = '0';
+      item.dataset.switchBit = String(spec.bit);
+      const label = document.createElement('span');
+      label.textContent = spec.label;
+      const state = document.createElement('strong');
+      state.className = 'switch-state';
+      state.textContent = '—';
+      item.append(label, state);
+      grid.append(item);
+    }
+    const note = document.createElement('p');
+    note.className = 'hint';
+    note.textContent = '协议未定义隔离开关状态位；主索引 71 子索引 5 是 MCCB 隔离开关脱扣控制命令，不是状态反馈。';
+    panel.append(heading, grid, note);
+    updateSwitchStates();
+    return panel;
+  }
+  function updateSwitchStates() {
+    for (const item of document.querySelectorAll('[data-switch-main]')) {
+      const raw = bitfieldValue(liveValues[`${item.dataset.switchMain}:${item.dataset.switchSub}`]?.text);
+      const bit = Number(item.dataset.switchBit);
+      const state = item.querySelector('.switch-state');
+      if (raw == null) {
+        state.textContent = '—';
+        state.dataset.state = 'unknown';
+      } else {
+        const closed = (raw & (1 << bit)) !== 0;
+        state.textContent = closed ? '闭合' : '断开';
+        state.dataset.state = closed ? 'closed' : 'open';
+      }
+    }
   }
   function renderDiscoveryCount() {
     const count = discovery.devices.length;
@@ -3390,6 +3696,7 @@
     if (!connected) {
       environmentCheckedAddress = null;
       if (byId('environment-dialog').open) byId('environment-dialog').close();
+      if (storage.recording) stopStorage();
     }
     if (!currentDevices.length) renderDeviceTree(currentDevices);
     applyTargetHighlight();
@@ -3954,6 +4261,20 @@
   for (const button of document.querySelectorAll('.connect-plc')) {
     button.addEventListener('click', openConnection);
   }
+  byId('storage-start').addEventListener('click', startStorage);
+  byId('storage-stop').addEventListener('click', stopStorage);
+  byId('storage-export').addEventListener('click', downloadStorageCsv);
+  byId('storage-select-all').addEventListener('click', () => {
+    if (storage.recording) return;
+    for (const option of storage.options) storage.selected.add(option.id);
+    renderStorageFields();
+  });
+  byId('storage-clear').addEventListener('click', () => {
+    if (storage.recording) return;
+    storage.selected.clear();
+    renderStorageFields();
+  });
+  byId('storage-search').addEventListener('input', renderStorageFields);
   byId('environment-deploy').addEventListener('click', deployEnvironment);
   byId('environment-retry').addEventListener('click', checkEnvironment);
   byId('environment-dialog').addEventListener('cancel', event => event.preventDefault());
@@ -3966,6 +4287,8 @@
   renderCurrentDevice();
   poll();
   renderCapture();
+  renderStorageFields();
+  updateStorageControls();
   const languageSelector = byId('language-select');
   languageSelector.value = language;
   languageSelector.addEventListener('change', event => applyLanguage(event.target.value));
