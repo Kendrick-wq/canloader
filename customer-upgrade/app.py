@@ -387,6 +387,10 @@ def run_upgrade(job, device, name=None, source=None):
 
 
 class CaptureJob:
+    @staticmethod
+    def text(value):
+        return value.decode("utf-8", errors="replace") if isinstance(value, (bytes, bytearray)) else str(value)
+
     def __init__(self, client, command, seconds):
         self.client = client
         self.command = command
@@ -406,9 +410,9 @@ class CaptureJob:
             stdin, stdout, stderr = self.client.exec_command(self.command, timeout=self.seconds + 20)
             self.channel = stdout.channel
             self.state = "running"
-            line = stdout.readline(65536).decode(errors="replace").strip()
+            line = self.text(stdout.readline(65536)).strip()
             if not line:
-                detail = stderr.read(2048).decode(errors="replace").strip()
+                detail = self.text(stderr.read(2048)).strip()
                 raise RuntimeError(detail or "PLC capture returned no result.")
             result = json.loads(line)
             if not result.get("ok"):
