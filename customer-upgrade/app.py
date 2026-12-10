@@ -4,6 +4,7 @@ import argparse
 import base64
 import binascii
 from contextlib import closing, nullcontext
+import csv
 from datetime import datetime
 import errno
 import gzip
@@ -386,6 +387,93 @@ def run_upgrade(job, device, name=None, source=None):
         job.record(f"Could not finish the upgrade: {exc}", state="failed")
 
 
+def project_data_root():
+    base = Path(sys.executable).resolve().parent.parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
+    return base / "data"
+
+
+def storage_page_name(value, used):
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', str(value or "未分类")).strip() or "未分类"
+    candidate = name
+    index = 2
+    while candidate in used:
+        candidate = f"{name}_{index}"
+        index += 1
+    used.add(candidate)
+    return candidate
+
+
+class StorageSession:
+    def __init__(self, template_data, cluster):
+        self.root = project_data_root()
+        self.root.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        base = f"{stamp}_第{cluster - 79}簇"
+        folder = self.root / base
+        index = 2
+        while folder.exists():
+            folder = self.root / f"{base}_{index}"
+            index += 1
+        folder.mkdir(parents=True)
+        self.folder = folder
+        self.rows = 0
+        self.writers = []
+        self.files = []
+        self.pages = []
+        used = set()
+        for main in template_data.get("mainIndices", []):
+            page = main.get("page") or "未分类"
+            if page not in [item[0] for item in self.pages]:
+                columns = []
+                for candidate in template_data.get("mainIndices", []):
+                    if (candidate.get("page") or "未分类") != page:
+                        continue
+                    for field in candidate.get("fields", []):
+                        sub = str(field.get("sub", ""))
+                        count = 0
+                        match = re.fullmatch(r"(\d+)\s*[-–~～]\s*(\d+)", sub)
+                        if match:
+                            count = int(match.group(2)) - int(match.group(1)) + 1
+                        if count > 1:
+                            start = int(match.group(1))
+                            for offset in range(count):
+                                columns.append((f"{candidate['index']}:{start + offset}",
+                                                f"{field.get('name', '')} [{start + offset}]"))
+                        elif re.fullmatch(r"\d+", sub):
+                            columns.append((f"{candidate['index']}:{sub}", field.get("name", "")))
+                self.pages.append((page, columns))
+        for page, columns in self.pages:
+            filename = f"{storage_page_name(page, used)}.csv"
+            path = folder / filename
+            handle = path.open("w", encoding="utf-8-sig", newline="")
+            writer = csv.writer(handle)
+            writer.writerow(["时间", *[label for _, label in columns]])
+            handle.flush()
+            self.files.append(handle)
+            self.writers.append((writer, columns))
+
+    def write(self, timestamp, values):
+        if not self.writers:
+            return
+        for writer, columns in self.writers:
+            writer.writerow([timestamp, *[values.get(key, "") for key, _ in columns]])
+        self.rows += 1
+
+    def close(self):
+        for handle in self.files:
+            try:
+                handle.flush()
+                handle.close()
+            except OSError:
+                pass
+        self.files.clear()
+        self.writers.clear()
+
+    def status(self):
+        return {"folder": str(self.folder), "rows": self.rows,
+                "files": [path.name for path in sorted(self.folder.glob("*.csv"))]}
+
+
 class CaptureJob:
     @staticmethod
     def text(value):
@@ -453,8 +541,10 @@ class LocalServer(ThreadingHTTPServer):
         self.device = None
         self.template_token = None
         self.template_index = None
+        self.template_data = None
         self.can_feed = None
         self.capture = None
+        self.storage_session = None
         self.parameter_busy = False
         self.lock = Lock()
 
@@ -467,9 +557,42 @@ class LocalServer(ThreadingHTTPServer):
     def server_close(self):
         self.stop_can_feed()
         self.stop_capture()
+        self.stop_storage()
         if self.device:
             self.device.close()
         super().server_close()
+
+    def start_storage(self, cluster):
+        with self.lock:
+            if not self.template_data:
+                raise RuntimeError("请先加载 Excel 模板。")
+            if self.storage_session is not None:
+                self.storage_session.close()
+            self.storage_session = StorageSession(self.template_data, int(cluster))
+            return self.storage_session.status()
+
+    def storage_row(self, timestamp, values):
+        with self.lock:
+            if self.storage_session is None:
+                raise RuntimeError("数据存储尚未开始。")
+            self.storage_session.write(str(timestamp), values)
+            return self.storage_session.status()
+
+    def stop_storage(self):
+        with self.lock:
+            session = self.storage_session
+            if session is None:
+                return {"state": "idle"}
+            session.close()
+            result = session.status()
+            self.storage_session = None
+            return result
+
+    def storage_status(self):
+        with self.lock:
+            if self.storage_session is None:
+                return {"state": "idle"}
+            return self.storage_session.status()
 
     def stop_capture(self):
         if self.capture is not None:
@@ -617,6 +740,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, self.server.environment_status())
             except Exception as exc:
                 return self.send_json(409, {"error": str(exc)})
+        if self.path == "/storage/status":
+            return self.send_json(200, self.server.storage_status())
         if self.path == "/capture/download":
             try:
                 content, name = self.server.download_capture()
@@ -705,11 +830,13 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             logging.exception("Could not parse the uploaded template.")
             return self.send_json(400, {"error": "无法解析 Excel 模板，请检查当前状态工作表。"})
+        self.server.stop_storage()
         with self.server.lock:
             self.server.stop_can_feed()
             self.server.stop_capture()
             self.server.template_token = result["token"] = secrets.token_hex(16)
             self.server.template_index = index_fields(result)
+            self.server.template_data = result
         result["name"] = name
         return self.send_json(200, result)
 
@@ -761,6 +888,27 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(202, self.server.deploy_environment())
             except Exception as exc:
                 return self.send_json(409, {"error": str(exc)})
+        if self.path == "/storage/start":
+            try:
+                size = int(self.headers["Content-Length"])
+                data = json.loads(self.rfile.read(size))
+                return self.send_json(200, self.server.start_storage(int(data.get("cluster", 80))))
+            except Exception as exc:
+                return self.send_json(409, {"error": str(exc)})
+        if self.path == "/storage/row":
+            try:
+                size = int(self.headers["Content-Length"])
+                if not 0 < size <= MAX_REQUEST:
+                    return self.send_json(413, {"error": "存储数据过大。"})
+                data = json.loads(self.rfile.read(size))
+                values = data.get("values") or {}
+                if not isinstance(values, dict):
+                    raise ValueError()
+                return self.send_json(200, self.server.storage_row(data.get("timestamp") or datetime.now().isoformat(sep=" "), values))
+            except Exception as exc:
+                return self.send_json(409, {"error": str(exc)})
+        if self.path == "/storage/stop":
+            return self.send_json(200, self.server.stop_storage())
         if self.path == "/export-csv":
             try:
                 size = int(self.headers["Content-Length"])

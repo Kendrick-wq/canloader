@@ -1053,6 +1053,7 @@
   .data-control select { width: 100%; min-height: 32px; margin: 0; padding: 5px 8px; font-size: 11.5px; }
   .data-control-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .data-control-buttons button { min-height: 32px; padding: 5px 8px; font-size: 11px; }
+  #storage-toggle.danger-action { background: #b91c1c; color: #fff; }
   .data-detail-side { display: grid; gap: 8px; align-content: start; min-width: 0; }
   .data-detail-layout { align-items: start; }
   .header-inner { padding: 6px 0; gap: 10px; }
@@ -1335,6 +1336,7 @@
                   <label class="data-control"><span>电池簇</span><select id="data-cluster"></select></label>
                   <div class="data-control-buttons">
                     <button id="data-query-devices" class="outline" type="button">查询设备</button>
+                    <button id="storage-toggle" type="button" disabled>开始存储</button>
                     <button id="data-install-and-query" class="outline" type="button" hidden>安装 CAN 驱动并查询</button>
                   </div>
                   <label class="data-control"><span>刷新</span>
@@ -1347,8 +1349,6 @@
                   </label>
                   <div class="data-control-buttons">
                     <button id="data-pause" class="outline" type="button" disabled>暂停</button>
-                    <button id="storage-start" type="button" disabled>开始存储</button>
-                    <button id="storage-stop" class="outline" type="button" disabled>停止存储</button>
                   </div>
                   <p id="storage-inline-status" class="hint">未开始存储。</p>
                 </div>
@@ -2054,8 +2054,8 @@
       [/^采集失败：(.+)$/, 'Capture failed: $1'],
       [/^正在存储，共 (\d+) 列，每 ([\d.]+) 秒记录一行。$/, 'Logging $1 columns every $2 seconds.'],
       [/^存储已停止，共 (\d+) 行，已生成 CSV。$/, 'Logging stopped: $1 rows, CSV generated.'],
-      [/^正在存储 · (\d+) 行 · (\d+) 列$/, 'Logging: $1 rows, $2 columns'],
-      [/^存储已停止 · (\d+) 行 · (\d+) 列$/, 'Logging stopped: $1 rows, $2 columns'],
+      [/^正在存储 · (\d+) 行 · 自动保存到 data 文件夹$/, 'Logging: $1 rows, auto-saving to data folder'],
+      [/^存储已保存：(.+)$/, 'Saved: $1'],
       [/^(.+) \((\d+)\)$/, (match, category, count) => `${I18N_EN[category] || category} (${count})`],
       [/^(.+) · (.+) · (\d+) 项$/, (match, category, device, count) => `${I18N_EN[category] || category} · ${device} · ${count} items`],
     ];
@@ -2177,8 +2177,7 @@
   let clusterAddress = 80;
   let liveValues = {};
   let storage = {
-    options: [], selected: new Set(), recording: false, rows: [], columns: [],
-    lastCsv: '', startedAt: null, timer: null,
+    recording: false, rows: 0, folder: '', queue: Promise.resolve(),
   };
   let liveTimer = null;
   let captureTimer = null;
@@ -2444,8 +2443,8 @@
     selectDataView(dataView, false);
     dataRenderedToken = data.token ?? template.name;
     if (storage.recording) stopStorage();
-    buildStorageColumns();
     renderCommandList();
+    updateStorageControls();
   }
   function fieldFor(data, main, sub) {
     const group = data.mainIndices.find(item => item.index === String(main));
@@ -3028,84 +3027,79 @@
       showToast(error.message, 'error');
     }
   }
-  function buildStorageColumns() {
-    const data = template.data;
-    storage.columns = [];
-    if (!data) return;
-    for (const main of data.mainIndices) {
-      for (const field of main.fields) {
-        const count = arrayLength(field.sub);
-        const start = Number.parseInt(field.sub, 10);
-        if (count > 1 && Number.isInteger(start)) {
-          for (let offset = 0; offset < count; offset += 1) {
-            storage.columns.push({key: `${main.index}:${start + offset}`,
-                                  label: `${main.category} · ${field.name} [${start + offset}]`});
-          }
-        } else {
-          storage.columns.push({key: `${main.index}:${field.sub}`,
-                                label: `${main.category} · ${field.name}`});
-        }
-      }
-    }
-    updateStorageControls();
-  }
   function updateStorageControls() {
-    const start = byId('storage-start');
-    if (!start) return;
-    start.disabled = storage.recording || template.state !== 'ready' || connection.state !== 'connected';
-    byId('storage-stop').disabled = !storage.recording;
+    const toggle = byId('storage-toggle');
+    if (!toggle) return;
+    toggle.textContent = storage.recording ? '停止存储' : '开始存储';
+    toggle.classList.toggle('danger-action', storage.recording);
+    toggle.disabled = !storage.recording && (template.state !== 'ready' || connection.state !== 'connected');
     const status = byId('storage-inline-status');
     if (storage.recording) {
-      status.textContent = `正在存储 · ${storage.rows.length} 行 · ${storage.columns.length} 列`;
-    } else if (storage.rows.length) {
-      status.textContent = `存储已停止 · ${storage.rows.length} 行 · ${storage.columns.length} 列`;
+      status.textContent = `正在存储 · ${storage.rows} 行 · 自动保存到 data 文件夹`;
+    } else if (storage.folder) {
+      status.textContent = `存储已保存：${storage.folder}`;
     } else {
       status.textContent = '未开始存储。';
     }
   }
   function recordStorageRow(values) {
     if (!storage.recording || !Object.keys(values).length) return;
+    const texts = {};
+    for (const [key, value] of Object.entries(values)) texts[key] = value?.text ?? '';
     const timestamp = new Date().toLocaleString('sv-SE');
-    storage.rows.push([timestamp, ...storage.columns.map(column => values[column.key]?.text ?? '')]);
-    if (storage.rows.length >= 100000) {
-      stopStorage();
-      return;
-    }
+    storage.rows += 1;
     updateStorageControls();
+    storage.queue = storage.queue.then(async () => {
+      const response = await fetch('/storage/row', {
+        method: 'POST',
+        headers: {...headers, 'Content-Type': 'application/json'},
+        body: JSON.stringify({timestamp, values: texts}),
+      });
+      if (!response.ok) throw new Error((await response.json()).error || '写入存储文件失败。');
+    }).catch(error => {
+      showToast(error.message, 'error');
+      storage.recording = false;
+      updateStorageControls();
+    });
   }
-  function startStorage() {
-    buildStorageColumns();
-    if (!storage.columns.length) {
-      showToast('当前没有可存储的数据项。', 'error');
-      return;
+  async function startStorage() {
+    try {
+      const response = await fetch('/storage/start', {
+        method: 'POST',
+        headers: {...headers, 'Content-Type': 'application/json'},
+        body: JSON.stringify({cluster: clusterAddress}),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '无法开始存储。');
+      storage.recording = true;
+      storage.rows = 0;
+      storage.folder = result.folder;
+      storage.queue = Promise.resolve();
+      updateStorageControls();
+      recordStorageRow(liveValues);
+    } catch (error) {
+      showToast(error.message, 'error');
     }
-    storage.rows = [];
-    storage.lastCsv = '';
-    storage.recording = true;
-    storage.startedAt = new Date();
-    recordStorageRow(liveValues);
-    updateStorageControls();
   }
-  function csvBlobContent(header, rows) {
-    return `\uFEFF${[header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+  function toggleStorage() {
+    if (storage.recording) stopStorage();
+    else startStorage();
   }
-  function stopStorage() {
+  async function stopStorage() {
     if (!storage.recording) return;
     storage.recording = false;
-    const header = ['时间', ...storage.columns.map(column => column.label)];
-    storage.lastCsv = storage.rows.length ? csvBlobContent(header, storage.rows) : '';
     updateStorageControls();
-    if (storage.lastCsv) downloadStorageCsv();
-  }
-  function downloadStorageCsv() {
-    if (!storage.lastCsv) return;
-    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '');
-    const blob = new Blob([storage.lastCsv], {type: 'text/csv;charset=utf-8'});
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `第${clusterAddress - 79}簇_数据存储_${stamp}.csv`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+    try {
+      await storage.queue;
+      const response = await fetch('/storage/stop', {method: 'POST', headers});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '无法结束存储。');
+      storage.folder = result.folder || storage.folder;
+      storage.rows = result.rows ?? storage.rows;
+      updateStorageControls();
+    } catch (error) {
+      showToast(error.message, 'error');
+    }
   }
   function setLiveStatus(message) {
     const status = byId('data-live-status');
@@ -4212,8 +4206,7 @@
   for (const button of document.querySelectorAll('.connect-plc')) {
     button.addEventListener('click', openConnection);
   }
-  byId('storage-start').addEventListener('click', startStorage);
-  byId('storage-stop').addEventListener('click', stopStorage);
+  byId('storage-toggle').addEventListener('click', toggleStorage);
   byId('environment-deploy').addEventListener('click', deployEnvironment);
   byId('environment-retry').addEventListener('click', checkEnvironment);
   byId('environment-dialog').addEventListener('cancel', event => event.preventDefault());
