@@ -1037,6 +1037,12 @@
   .data-view-tabs { margin-bottom: 10px; }
   .data-view-tab { padding: 7px 12px; }
   .data-summary { margin-bottom: 8px; }
+  .capture-panel { max-width: 720px; }
+  .capture-controls { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+  .capture-controls .compact-field { min-width: 150px; }
+  #capture-seconds { width: 120px; margin: 0; }
+  .capture-metrics { display: flex; gap: 16px; flex-wrap: wrap; margin: 14px 0; color: #64748b; font-size: 11.5px; }
+  .capture-metrics strong { color: #1d3448; font-variant-numeric: tabular-nums; }
   .params-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
   .params-toolbar input { max-width: 320px; min-height: 38px; margin: 0; }
 
@@ -1160,6 +1166,12 @@
       </svg>
       <span>数据查看</span>
       <span class="tab-badge" id="data-tab-badge">Excel</span>
+    </button>
+    <button class="module-tab" id="tab-capture" type="button" role="tab" aria-selected="false" aria-controls="module-capture" data-module="capture" tabindex="-1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="2"></circle><path d="M6.5 6.5a8 8 0 0 0 0 11M17.5 6.5a8 8 0 0 1 0 11M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"></path>
+      </svg>
+      <span>报文采集</span>
     </button>
     <button class="module-tab" id="tab-parameters" type="button" role="tab" aria-selected="false" aria-controls="module-parameters" data-module="parameters" tabindex="-1">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1289,7 +1301,7 @@
                   </label>
                   <div class="data-control-buttons">
                     <button id="data-pause" class="outline" type="button" disabled>暂停</button>
-                    <button id="data-export" class="outline" type="button" disabled>导出</button>
+                    <button id="data-export" class="outline" type="button" disabled>导出 CSV</button>
                   </div>
                 </div>
               </div>
@@ -1328,6 +1340,32 @@
             <p>后续可在这里接入趋势曲线、历史数据或自定义看板。</p>
           </div>
         </div>
+      </div>
+    </section>
+
+    <section id="module-capture" class="module" role="tabpanel" aria-labelledby="tab-capture" hidden>
+      <header class="module-header">
+        <div>
+          <h2>报文采集</h2>
+          <p>在 PLC 上采集原始 CAN 报文，完成后下载压缩包。</p>
+        </div>
+      </header>
+      <div class="panel capture-panel">
+        <div class="capture-controls">
+          <label class="compact-field"><span>采集时长（秒）</span>
+            <input id="capture-seconds" type="number" min="1" max="60" value="10">
+          </label>
+          <button id="capture-start" type="button">开始采集</button>
+          <button id="capture-cancel" class="outline" type="button" hidden>取消采集</button>
+        </div>
+        <p id="capture-status" class="notice" role="status">连接 PLC 并查询设备后，可以开始采集原始 CAN 报文。</p>
+        <div class="capture-metrics">
+          <span>帧数 <strong id="capture-frames">0</strong></span>
+          <span>大小 <strong id="capture-size">0 B</strong></span>
+          <span>已用 <strong id="capture-elapsed">0 s</strong></span>
+        </div>
+        <button id="capture-download" class="outline" type="button" disabled>下载压缩包</button>
+        <p class="hint">采集时长最多 60 秒。原始报文压缩包包含 frames.csv 和 metadata.json。</p>
       </div>
     </section>
 
@@ -1616,6 +1654,7 @@
     '暂停': 'Pause',
     '继续': 'Resume',
     '导出': 'Export',
+    '导出 CSV': 'Export CSV',
     '连接 PLC 并查询设备后开始读取 CAN 报文。': 'Connect to the PLC and query devices to start reading CAN frames.',
     '数据采集控制': 'Data acquisition controls',
     '关键参数与告警': 'Key values and alarms',
@@ -1847,6 +1886,25 @@
     'PLC 任务输出，自动刷新。': 'PLC task output, refreshed automatically.',
     '跳到最新': 'Jump to Latest',
     '关闭': 'Close',
+    '报文采集': 'CAN Capture',
+    '在 PLC 上采集原始 CAN 报文，完成后下载压缩包。': 'Capture raw CAN frames on the PLC and download a compressed archive.',
+    '采集时长（秒）': 'Duration (seconds)',
+    '开始采集': 'Start Capture',
+    '取消采集': 'Cancel Capture',
+    '帧数': 'Frames',
+    '大小': 'Size',
+    '已用': 'Elapsed',
+    '下载压缩包': 'Download Archive',
+    '采集时长最多 60 秒。原始报文压缩包包含 frames.csv 和 metadata.json。': 'Capture duration is limited to 60 seconds. The archive contains frames.csv and metadata.json.',
+    '连接 PLC 并查询设备后，可以开始采集原始 CAN 报文。': 'Connect to the PLC and query devices before capturing raw CAN frames.',
+    '连接正常，点击开始采集原始 CAN 报文。': 'Connected. Click Start Capture to record raw CAN frames.',
+    '正在启动 PLC 采集进程…': 'Starting the PLC capture process…',
+    '采集已取消。': 'Capture cancelled.',
+    '等待采集。': 'Waiting for capture.',
+    '采集时长必须为 1–60 秒。': 'Capture duration must be between 1 and 60 seconds.',
+    '无法开始采集。': 'Could not start capture.',
+    '无法读取采集状态。': 'Could not read capture status.',
+    '下载失败。': 'Download failed.',
     '清除日志和状态': 'Clear Logs and State',
     '最近升级日志': 'Recent Upgrade Logs',
     '保存在 PLC 的 /opt/canloader。': 'Stored on the PLC under /opt/canloader.',
@@ -1895,6 +1953,9 @@
       [/^电池 #(.*)$/, 'Cell #$1'],
       [/^连接器 #(.*)$/, 'Connector #$1'],
       [/^下载 (.+)$/, 'Download $1'],
+      [/^正在采集，已进行 (\d+) \/ (\d+) 秒。$/, 'Capturing $1 / $2 seconds.'],
+      [/^采集完成，共 (\d+) 帧。$/, 'Capture complete: $1 frames.'],
+      [/^采集失败：(.+)$/, 'Capture failed: $1'],
       [/^(.+) \((\d+)\)$/, (match, category, count) => `${I18N_EN[category] || category} (${count})`],
       [/^(.+) · (.+) · (\d+) 项$/, (match, category, device, count) => `${I18N_EN[category] || category} · ${device} · ${count} items`],
     ];
@@ -2015,6 +2076,8 @@
   let clusterAddress = 80;
   let liveValues = {};
   let liveTimer = null;
+  let captureTimer = null;
+  let captureState = {state: 'idle', frames: 0, bytes: 0, elapsed: 0, error: ''};
   let livePolling = false;
   let dataPaused = false;
   let selectedDeviceKey = null;
@@ -2072,6 +2135,7 @@
     }
     const refresh = byId('footer-refresh');
     if (refresh) refresh.textContent = `${Number(byId('data-refresh').value) / 1000} s`;
+    if (activeModule === 'capture') renderCapture(captureState);
   }
   function selectDevice(device) {
     selectedDeviceKey = deviceKey(device);
@@ -2144,12 +2208,12 @@
     }
   }
   function selectModule(name, focus = false) {
-    if (!['data', 'parameters', 'upgrade'].includes(name)) name = 'upgrade';
+    if (!['data', 'capture', 'parameters', 'upgrade'].includes(name)) name = 'upgrade';
     activeModule = name;
     byId('workspace').classList.toggle('upgrade-mode', name === 'upgrade');
-    byId('device-tree').hidden = name === 'data';
-    byId('device-tree-caption').textContent = name === 'data' ? 'CAN 采集' : 'Net 0 / Net 1';
-    for (const moduleName of ['data', 'parameters', 'upgrade']) {
+    byId('device-tree').hidden = ['data', 'capture'].includes(name);
+    byId('device-tree-caption').textContent = ['data', 'capture'].includes(name) ? 'CAN 采集' : 'Net 0 / Net 1';
+    for (const moduleName of ['data', 'capture', 'parameters', 'upgrade']) {
       byId(`module-${moduleName}`).hidden = moduleName !== name;
       const tab = byId(`tab-${moduleName}`);
       tab.setAttribute('aria-selected', String(moduleName === name));
@@ -2157,6 +2221,7 @@
     }
     if (focus) byId(`tab-${name}`).focus();
     renderCurrentDevice();
+    if (name === 'capture') pollCapture();
     scheduleLive(0);
   }
   function renderTemplate() {
@@ -2177,6 +2242,7 @@
     byId('data-pause').disabled = !ready;
     byId('params-connect-note').hidden = !ready || connected;
     if (ready && dataRenderedToken !== (template.data?.token ?? template.name)) renderDataTemplate();
+    updateExportAvailability();
     renderCurrentDevice();
   }
   function showToast(message, kind = 'info') {
@@ -2678,6 +2744,175 @@
     document.querySelectorAll('[data-live-main]').forEach(updateLiveValue);
     document.querySelectorAll('[data-enum-main]').forEach(updateEnumValue);
     updateOverview();
+    updateExportAvailability();
+  }
+  function renderCapture(state = captureState) {
+    captureState = state;
+    const active = ['starting', 'running'].includes(state.state);
+    byId('capture-status').textContent = ({
+      idle: connection.state === 'connected'
+        ? '连接正常，点击开始采集原始 CAN 报文。'
+        : '连接 PLC 并查询设备后，可以开始采集原始 CAN 报文。',
+      starting: '正在启动 PLC 采集进程…',
+      running: `正在采集，已进行 ${state.elapsed ?? 0} / ${state.seconds ?? 0} 秒。`,
+      completed: `采集完成，共 ${state.frames ?? 0} 帧。`,
+      cancelled: '采集已取消。',
+      failed: `采集失败：${state.error || '未知错误'}`,
+    })[state.state] ?? '等待采集。';
+    byId('capture-frames').textContent = String(state.frames ?? 0);
+    byId('capture-size').textContent = sizeText(state.bytes ?? 0);
+    byId('capture-elapsed').textContent = `${state.elapsed ?? 0} s`;
+    byId('capture-start').disabled = active || connection.state !== 'connected';
+    byId('capture-cancel').hidden = !active;
+    byId('capture-download').disabled = state.state !== 'completed';
+    clearTimeout(captureTimer);
+    if (active && activeModule === 'capture') {
+      captureTimer = setTimeout(pollCapture, 700);
+    }
+  }
+  async function startCapture() {
+    const seconds = Number(byId('capture-seconds').value);
+    if (!Number.isFinite(seconds) || seconds < 1 || seconds > 60) {
+      showToast('采集时长必须为 1–60 秒。', 'error');
+      return;
+    }
+    byId('capture-start').disabled = true;
+    try {
+      const response = await fetch('/capture/start', {
+        method: 'POST',
+        headers: {...headers, 'Content-Type': 'application/json'},
+        body: JSON.stringify({seconds}),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '无法开始采集。');
+      renderCapture(result);
+    } catch (error) {
+      byId('capture-start').disabled = false;
+      showToast(error.message, 'error');
+    }
+  }
+  async function pollCapture() {
+    if (activeModule !== 'capture') return;
+    try {
+      const response = await fetch('/capture/status', {headers});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '无法读取采集状态。');
+      renderCapture(result);
+    } catch (error) {
+      showToast(error.message, 'error');
+    }
+  }
+  async function cancelCapture() {
+    try {
+      await fetch('/capture/cancel', {method: 'POST', headers});
+      renderCapture({state: 'cancelled'});
+    } catch (error) {
+      showToast(error.message, 'error');
+    }
+  }
+  async function downloadCapture() {
+    try {
+      const response = await fetch('/capture/download', {headers});
+      if (!response.ok) throw new Error((await response.json()).error || '下载失败。');
+      const blob = await response.blob();
+      const disposition = response.headers.get('Content-Disposition') || '';
+      const match = disposition.match(/filename="([^"]+)"/);
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = match?.[1] || 'capture.zip';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+    } catch (error) {
+      showToast(error.message, 'error');
+    }
+  }
+  function updateExportAvailability() {
+    const button = byId('data-export');
+    if (button) button.disabled = !(template.state === 'ready' && Object.keys(liveValues).length);
+  }
+  function csvCell(value) {
+    let text = String(value ?? '');
+    if (/^[=+\-@]/.test(text)) text = `'${text}`;
+    return `"${text.replaceAll('"', '""')}"`;
+  }
+  function safePageName(name, used) {
+    let result = String(name || '未分类').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim() || '未分类';
+    if (used.has(result)) {
+      let index = 2;
+      while (used.has(`${result}_${index}`)) index += 1;
+      result = `${result}_${index}`;
+    }
+    used.add(result);
+    return result;
+  }
+  function buildExportFiles() {
+    const data = template.data;
+    const pages = new Map();
+    const exportedAt = new Date().toLocaleString();
+    for (const main of data.mainIndices) {
+      for (const field of main.fields) {
+        if (field.access === 'RW') continue;
+        const count = arrayLength(field.sub);
+        const start = Number.parseInt(field.sub, 10);
+        const subs = count > 1 && Number.isInteger(start)
+          ? Array.from({length: count}, (_, offset) => start + offset)
+          : [field.sub];
+        for (const sub of subs) {
+          const point = liveValues[`${main.index}:${sub}`];
+          if (!point) continue;
+          const page = main.page || '未分类';
+          if (!pages.has(page)) pages.set(page, []);
+          pages.get(page).push([
+            clusterAddress, page, main.category || '', main.index, sub, field.name,
+            point.text, field.type || '', field.description || '', exportedAt, point.stale ? '是' : '否',
+          ]);
+        }
+      }
+    }
+    return [...pages.entries()].map(([page, rows]) => {
+      const header = ['簇地址', '导出sheet名', '信息名称', '主索引', '子索引', '变量名称', '数值', '类型', '说明', '导出时间', '是否过期'];
+      const lines = [header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+      return {page, content: `\uFEFF${lines}\r\n`};
+    });
+  }
+  async function exportDataCsv() {
+    if (template.state !== 'ready' || !Object.keys(liveValues).length) {
+      showToast('当前没有可导出的解析数据。', 'error');
+      return;
+    }
+    const files = buildExportFiles();
+    if (!files.length) {
+      showToast('当前没有可导出的解析数据。', 'error');
+      return;
+    }
+    const used = new Set();
+    const named = files.map(file => ({name: `${safePageName(file.page, used)}.csv`, content: file.content}));
+    try {
+      if (named.length === 1) {
+        const blob = new Blob([named[0].content], {type: 'text/csv;charset=utf-8'});
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = named[0].name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+      } else {
+        const response = await fetch('/export-csv', {
+          method: 'POST',
+          headers: {...headers, 'Content-Type': 'application/json'},
+          body: JSON.stringify({files: named}),
+        });
+        if (!response.ok) throw new Error((await response.json()).error || '导出失败。');
+        const blob = await response.blob();
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `第${clusterAddress - 79}簇_解析数据_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.zip`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+      }
+      showToast(`已导出 ${named.length} 个 CSV 文件。`);
+    } catch (error) {
+      showToast(error.message, 'error');
+    }
   }
   function setLiveStatus(message) {
     const status = byId('data-live-status');
@@ -3544,7 +3779,7 @@
       renderConnection(connection);
     }
   });
-  const moduleOrder = ['data', 'parameters', 'upgrade'];
+  const moduleOrder = ['data', 'capture', 'parameters', 'upgrade'];
   for (const tab of document.querySelectorAll('.module-tab')) {
     tab.addEventListener('click', () => selectModule(tab.dataset.module));
   }
@@ -3594,10 +3829,15 @@
   for (const button of document.querySelectorAll('.connect-plc')) {
     button.addEventListener('click', openConnection);
   }
+  byId('capture-start').addEventListener('click', startCapture);
+  byId('capture-cancel').addEventListener('click', cancelCapture);
+  byId('capture-download').addEventListener('click', downloadCapture);
+  byId('data-export').addEventListener('click', exportDataCsv);
   selectModule('upgrade');
   renderTemplate();
   renderCurrentDevice();
   poll();
+  renderCapture();
   const languageSelector = byId('language-select');
   languageSelector.value = language;
   languageSelector.addEventListener('change', event => applyLanguage(event.target.value));

@@ -9,6 +9,7 @@ import errno
 import gzip
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
 import ipaddress
 import json
 import logging
@@ -23,6 +24,7 @@ from tempfile import TemporaryDirectory
 from threading import Event, Lock, Thread
 import time
 import webbrowser
+import zipfile
 
 import paramiko
 from canloader.firmware import parse_firmware
@@ -34,6 +36,7 @@ ASSETS = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 RELEASE_FILES = ("release.tar.gz", "dependencies.tar.gz", "dependencies.json")
 MAX_REQUEST = 5 * 1024 * 1024
 MAX_TEMPLATE = 4 * 1024 * 1024
+MAX_CAPTURE = 64 * 1024 * 1024
 MAX_TEMPLATE_REQUEST = 4 * ((MAX_TEMPLATE + 2) // 3) + 1024
 PROGRESS = re.compile(r"\bProgress (\d+)%, retries=(\d+), elapsed=([\d.]+)s")
 DEVICE_STATUS = re.compile(r"\b(Discovered|Before upgrade|Before reset|After reset): net=(\d+), addr=(\d+).*?\bboot=([^,\s]+), app=([^,\s]+)")
@@ -73,6 +76,7 @@ class Job:
         self.discover = discover
         self.install = install
         self.reader_command = None
+        self.folder = None
         self.lock = Lock()
         self.cancel_requested = Event()
         self.lines = []
@@ -356,6 +360,7 @@ def run_upgrade(job, device, name=None, source=None):
             if not all((ASSETS / name).is_file() for name in RELEASE_FILES):
                 raise RuntimeError("The package is missing the compiled CAN driver or Canloader dependencies.")
             if job.discover:
+                job.folder = folder
                 with (ASSETS / "release.tar.gz").open("rb") as archive:
                     release = hashlib.file_digest(archive, "sha256").hexdigest()
                 job.reader_command = f"python3 -B {quote(folder + '/device_job.py')} --read-can {release}"
@@ -381,6 +386,59 @@ def run_upgrade(job, device, name=None, source=None):
         job.record(f"Could not finish the upgrade: {exc}", state="failed")
 
 
+class CaptureJob:
+    def __init__(self, client, command, seconds):
+        self.client = client
+        self.command = command
+        self.seconds = seconds
+        self.started_at = time.monotonic()
+        self.state = "starting"
+        self.frames = 0
+        self.bytes = 0
+        self.path = None
+        self.error = ""
+        self.channel = None
+        self.cancelled = Event()
+        Thread(target=self.run, daemon=True, name="can-capture").start()
+
+    def run(self):
+        try:
+            stdin, stdout, stderr = self.client.exec_command(self.command, timeout=self.seconds + 20)
+            self.channel = stdout.channel
+            self.state = "running"
+            line = stdout.readline(65536).decode(errors="replace").strip()
+            if not line:
+                detail = stderr.read(2048).decode(errors="replace").strip()
+                raise RuntimeError(detail or "PLC capture returned no result.")
+            result = json.loads(line)
+            if not result.get("ok"):
+                raise RuntimeError(result.get("error") or "PLC capture failed.")
+            self.path = result["path"]
+            self.frames = int(result.get("frames") or 0)
+            self.bytes = int(result.get("bytes") or 0)
+            self.state = "completed"
+        except Exception as exc:
+            if not self.cancelled.is_set():
+                self.state = "failed"
+                self.error = str(exc)
+            else:
+                self.state = "cancelled"
+        finally:
+            if self.channel:
+                self.channel.close()
+
+    def snapshot(self):
+        elapsed = min(self.seconds, time.monotonic() - self.started_at)
+        return {"state": self.state, "seconds": self.seconds, "elapsed": round(elapsed, 1),
+                "frames": self.frames, "bytes": self.bytes, "error": self.error}
+
+    def cancel(self):
+        self.cancelled.set()
+        if self.channel:
+            self.channel.close()
+        self.state = "cancelled"
+
+
 class LocalServer(ThreadingHTTPServer):
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Handler)
@@ -392,17 +450,63 @@ class LocalServer(ThreadingHTTPServer):
         self.template_token = None
         self.template_index = None
         self.can_feed = None
+        self.capture = None
+        self.parameter_busy = False
         self.lock = Lock()
 
     def busy(self):
-        return (self.job is not None and self.job.snapshot()["state"] in {"running", "cancelling", "unknown"}
+        return (self.capture is not None and self.capture.state in {"starting", "running"}
+                or self.parameter_busy
+                or self.job is not None and self.job.snapshot()["state"] in {"running", "cancelling", "unknown"}
                 or self.discovery is not None and self.discovery.snapshot()["state"] == "running")
 
     def server_close(self):
         self.stop_can_feed()
+        self.stop_capture()
         if self.device:
             self.device.close()
         super().server_close()
+
+    def stop_capture(self):
+        if self.capture is not None:
+            self.capture.cancel()
+            self.capture = None
+
+    def start_capture(self, seconds):
+        with self.lock:
+            if not self.device or not self.device.connected():
+                raise RuntimeError("请先连接 PLC。")
+            scan = self.discovery
+            if not scan or scan.snapshot()["state"] != "success" or not scan.folder:
+                raise RuntimeError("请先在软件升级页查询设备，完成运行环境部署。")
+            if self.busy():
+                raise RuntimeError("PLC 正在执行其他操作。")
+            self.stop_can_feed()
+            command = f"python3 -B {quote(scan.folder + '/device_job.py')} --capture {int(seconds)}"
+            self.capture = CaptureJob(self.device.client, command, seconds)
+            return self.capture.snapshot()
+
+    def capture_status(self):
+        with self.lock:
+            if self.capture is None:
+                return {"state": "idle"}
+            return self.capture.snapshot()
+
+    def cancel_capture(self):
+        with self.lock:
+            self.stop_capture()
+            return {"state": "cancelled"}
+
+    def download_capture(self):
+        with self.lock:
+            capture = self.capture
+            if capture is None or capture.state != "completed" or not capture.path:
+                raise RuntimeError("采集文件尚未生成。")
+            path = capture.path
+        with self.device.client.open_sftp() as files:
+            with files.open(path, "rb") as source:
+                content = source.read(MAX_CAPTURE)
+        return content, Path(path).name
 
     def stop_can_feed(self):
         if self.can_feed is not None:
@@ -464,6 +568,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         if match := re.fullmatch(r"/can-data\?(8[0-8])&([0-9a-f]{32})", self.path):
             return self.send_json(200, self.server.can_data(int(match[1]), match[2]))
+        if self.path == "/capture/status":
+            return self.send_json(200, self.server.capture_status())
+        if self.path == "/capture/download":
+            try:
+                content, name = self.server.download_capture()
+            except Exception as exc:
+                return self.send_json(409, {"error": str(exc)})
+            return self.send_data(200, content, "application/zip", attachment=name)
         if match := re.fullmatch(r"/status\?(\d{1,8})", self.path):
             job = self.server.job
             device = self.server.device
@@ -548,6 +660,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"error": "无法解析 Excel 模板，请检查当前状态工作表。"})
         with self.server.lock:
             self.server.stop_can_feed()
+            self.server.stop_capture()
             self.server.template_token = result["token"] = secrets.token_hex(16)
             self.server.template_index = index_fields(result)
         result["name"] = name
@@ -584,6 +697,39 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         if self.path == "/import-template":
             return self.import_template()
+        if self.path == "/capture/start":
+            try:
+                size = int(self.headers["Content-Length"])
+                data = json.loads(self.rfile.read(size))
+                seconds = int(data.get("seconds", 10))
+                if not 1 <= seconds <= 60:
+                    return self.send_json(400, {"error": "采集时长必须为 1–60 秒。"})
+                return self.send_json(202, self.server.start_capture(seconds))
+            except Exception as exc:
+                return self.send_json(409, {"error": str(exc)})
+        if self.path == "/capture/cancel":
+            return self.send_json(200, self.server.cancel_capture())
+        if self.path == "/export-csv":
+            try:
+                size = int(self.headers["Content-Length"])
+                if not 0 < size <= MAX_REQUEST:
+                    return self.send_json(413, {"error": "导出数据过大。"})
+                data = json.loads(self.rfile.read(size))
+                files = data.get("files")
+                if not isinstance(files, list) or not 1 <= len(files) <= 20:
+                    raise ValueError()
+                buffer = io.BytesIO()
+                with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                    for item in files:
+                        name = str(item.get("name") or "")
+                        content = str(item.get("content") or "")
+                        if not name.endswith(".csv") or Path(name).name != name or len(content.encode()) > MAX_TEMPLATE:
+                            raise ValueError()
+                        archive.writestr(name, content.encode("utf-8"))
+                return self.send_data(200, buffer.getvalue(), "application/zip",
+                                      attachment=f"parsed-data-{datetime.now():%Y%m%d-%H%M%S}.zip")
+            except Exception:
+                return self.send_json(400, {"error": "导出数据格式不正确。"})
         if self.path == "/clear-upgrade-history":
             return self.clear_upgrade_history()
         if self.path == "/cancel":
@@ -598,6 +744,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self.server.busy() or (device and device.state == "connecting"):
                     return self.send_json(409, {"error": "Wait for the current operation to finish before disconnecting."})
                 if device:
+                    self.server.stop_capture()
                     self.server.stop_can_feed()
                     device.close()
                 self.server.device = None
@@ -635,6 +782,7 @@ class Handler(BaseHTTPRequestHandler):
             if not scan or scan["state"] != "success" or not any(item["net"] == net for item in scan["devices"]):
                 return self.send_json(409, {"error": "Query the devices first. The selected network must have reported a device."})
             job = self.server.job = Job(net=net)
+            self.server.stop_capture()
             self.server.stop_can_feed()
             Thread(target=run_upgrade, args=(job, device, name, source), daemon=True).start()
         self.send_json(202, {"state": "running", "net": net})
@@ -651,6 +799,7 @@ class Handler(BaseHTTPRequestHandler):
             if install and (not previous or previous.snapshot()["state"] != "install-required"):
                 return self.send_json(409, {"error": "Query devices before requesting driver installation."})
             job = self.server.discovery = Job(discover=True, install=install)
+            self.server.stop_capture()
             self.server.stop_can_feed()
             self.server.job = None
             Thread(target=run_upgrade, args=(job, device), daemon=True).start()
@@ -671,6 +820,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.busy() or (previous and previous.state == "connecting"):
                 return self.send_json(409, {"error": "A connection or upgrade is already in progress."})
             if previous:
+                self.server.stop_capture()
                 self.server.stop_can_feed()
                 previous.close()
             self.server.device = device = DeviceConnection(str(address), password)

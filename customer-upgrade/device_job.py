@@ -290,6 +290,7 @@ def main():
     parser.add_argument("--install", action="store_true")
     parser.add_argument("--net", type=int, choices=(0, 1))
     parser.add_argument("--read-can")
+    parser.add_argument("--capture", type=float)
     args = parser.parse_args()
     if args.install and not args.discover:
         parser.error("--install requires --discover")
@@ -299,6 +300,25 @@ def main():
         run_worker(job, args)
     elif args.probe_deps:
         print("CANLOADER_DEPS_PRESENT" if find_dependencies(job) else "CANLOADER_DEPS_NEEDED")
+    elif args.capture is not None:
+        if not 0 < args.capture <= 60:
+            parser.error("capture duration must be between 1 and 60 seconds")
+        releases = [path for path in (ROOT / "releases").glob("*")
+                    if (path / "python/canloader/capture.py").is_file()]
+        if not releases:
+            parser.error("CAN runtime is not deployed")
+        release = max(releases, key=lambda path: path.stat().st_mtime)
+        dependencies = find_dependencies(job)
+        if dependencies is None:
+            dependencies = next((path for path in (ROOT / "dependencies").glob("*")
+                                 if (path / "grpc").is_dir()), None)
+        if dependencies is None:
+            parser.error("CAN dependencies are not deployed")
+        command = [sys.executable, "-B", "-u", "-m", "canloader.capture",
+                   "--seconds", str(args.capture)]
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (release / "python", dependencies))),
+                   PYTHONIOENCODING="utf-8")
+        os.execve(sys.executable, command, env)
     elif args.read_can:
         if len(args.read_can) != 64 or any(c not in "0123456789abcdef" for c in args.read_can):
             parser.error("invalid CAN runtime identifier")
