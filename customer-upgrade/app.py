@@ -610,6 +610,22 @@ class LocalServer(ThreadingHTTPServer):
                 return {"state": "idle"}
             return self.storage_session.status()
 
+    def active_query(self, main, length, address=80):
+        status = self.environment_status()
+        if not status["ready"]:
+            raise RuntimeError("运行环境缺少" + "、".join(status["missing"]))
+        with self.lock:
+            if self.busy():
+                raise RuntimeError("PLC 正在执行其他操作。")
+            command = (f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} "
+                       f"--query {main},0,{length},{int(address)}")
+            _, stdout, stderr = self.device.client.exec_command(command, timeout=15)
+            output = stdout.read().decode(errors="replace")
+            error = stderr.read().decode(errors="replace")
+            if "QUERY_SENT" not in output:
+                raise RuntimeError(error.strip() or output.strip() or "主动查询未发送成功。")
+            return {"state": "sent", "main": main, "length": length}
+
     def stop_capture(self):
         if self.capture is not None:
             self.capture.cancel()
@@ -925,6 +941,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(409, {"error": str(exc)})
         if self.path == "/storage/stop":
             return self.send_json(200, self.server.stop_storage())
+        if self.path == "/query":
+            try:
+                size = int(self.headers["Content-Length"])
+                data = json.loads(self.rfile.read(size))
+                return self.send_json(200, self.server.active_query(
+                    int(data.get("main")), max(1, min(255, int(data.get("length", 1)))),
+                    int(data.get("address", 80))))
+            except Exception as exc:
+                return self.send_json(409, {"error": str(exc)})
         if self.path == "/export-csv":
             try:
                 size = int(self.headers["Content-Length"])

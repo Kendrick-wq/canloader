@@ -7,6 +7,7 @@ import fcntl
 import gzip
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 import shutil
@@ -291,6 +292,7 @@ def main():
     parser.add_argument("--net", type=int, choices=(0, 1))
     parser.add_argument("--read-can")
     parser.add_argument("--capture", type=float)
+    parser.add_argument("--query", help="main,start,length,address")
     args = parser.parse_args()
     if args.install and not args.discover:
         parser.error("--install requires --discover")
@@ -319,6 +321,36 @@ def main():
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (release / "python", dependencies))),
                    PYTHONIOENCODING="utf-8")
         os.execve(sys.executable, command, env)
+    elif args.query:
+        try:
+            main, start, length, address = map(int, args.query.split(","))
+        except ValueError:
+            parser.error("--query must be main,start,length,address")
+        if not (0 <= main <= 255 and 0 <= start <= 255 and 1 <= length <= 255 and 80 <= address <= 88):
+            parser.error("invalid active query range")
+        releases = [path for path in (ROOT / "releases").glob("*")
+                    if (path / "python/canloader/models.py").is_file()]
+        if not releases:
+            parser.error("CAN runtime is not deployed")
+        release = max(releases, key=lambda path: path.stat().st_mtime)
+        dependencies = find_dependencies(job)
+        if dependencies is None:
+            dependencies = next((path for path in (ROOT / "dependencies").glob("*")
+                                 if (path / "grpc").is_dir()), None)
+        if dependencies is None:
+            parser.error("CAN dependencies are not deployed")
+        sys.path[:0] = [str(release / "python"), str(dependencies)]
+        from canloader.models import CanFrame
+        from canloader.plc_gds import PlcGdsCan
+        can = PlcGdsCan(logging.getLogger("active-query"))
+        try:
+            can.start()
+            request_id = (8 << 25) | (0xFF << 16) | (address << 8) | main
+            can.send(CanFrame(request_id, bytes((0, start & 0xFF, length & 0xFF)), extended=True), timeout=3)
+            time.sleep(0.3)
+        finally:
+            can.close()
+        print("QUERY_SENT", flush=True)
     elif args.read_can:
         if len(args.read_can) != 64 or any(c not in "0123456789abcdef" for c in args.read_can):
             parser.error("invalid CAN runtime identifier")

@@ -1021,6 +1021,8 @@
   .main-detail-head h3 { margin: 3px 0 0; font-size: 16px; }
   .main-detail-head p { margin: 3px 0 0; color: var(--muted); font-size: 11.5px; }
   .main-detail-head .main-index-index { display: inline-block; }
+  .main-detail-actions { display: flex; align-items: center; gap: 7px; flex: none; }
+  .main-detail-actions button { min-height: 27px; padding: 3px 9px; font-size: 10.5px; }
   .switch-panel { margin: 0 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #f8fcfa; }
   .switch-panel h4 { margin: 0 0 9px; font-size: 13px; }
   .switch-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
@@ -1956,6 +1958,10 @@
     '报文采集': 'CAN Capture',
     '数据存储': 'Data Logging',
     '指令下发': 'Command Output',
+    '主动查询': 'Active Query',
+    '查询中…': 'Querying…',
+    '先清空当前数据，再向 BCMU 发起主动查询': 'Clear current data, then send an active query to the BCMU',
+    '该主索引不需要主动查询，点击后清空当前数据': 'This index does not need an active query; clicking clears current data',
     '以下为模板中属性包含 W（可写）的主索引。详细状态只显示只读主索引。': 'Writable main indices from the template. Detailed Status only shows read-only indices.',
     '加载模板后显示可写主索引。': 'Load a template to list writable main indices.',
     '模板中没有可写主索引。': 'No writable main indices in this template.',
@@ -2181,6 +2187,7 @@
   let captureState = {state: 'idle', frames: 0, bytes: 0, elapsed: 0, error: ''};
   let livePolling = false;
   let dataStatusText = '待采集';
+  const ACTIVE_QUERY_MAINS = new Set([72, 75, 96, 97, 160, 161]);
   let selectedDeviceKey = null;
   let currentDevices = [];
   let toastTimer = null;
@@ -3232,6 +3239,57 @@
     }
     renderMainDetail();
   }
+  function mainQueryLength(mainIndex) {
+    const main = template.data?.mainIndices.find(item => Number(item.index) === Number(mainIndex));
+    let maximum = 0;
+    for (const field of main?.fields || []) {
+      const range = String(field.sub).match(/^(\d+)\s*[-–~～]\s*(\d+)$/);
+      if (range) maximum = Math.max(maximum, Number(range[2]) + 1);
+      else if (/^\d+$/.test(String(field.sub))) maximum = Math.max(maximum, Number(field.sub) + 1);
+    }
+    return Math.max(1, Math.min(255, maximum));
+  }
+  function clearMainData(mainIndex) {
+    const cleared = [Number(mainIndex)];
+    if ([160, 161].includes(Number(mainIndex))) cleared.push(162);
+    for (const index of cleared) {
+      const prefix = `${index}:`;
+      for (const key of Object.keys(liveValues)) {
+        if (key.startsWith(prefix)) delete liveValues[key];
+      }
+    }
+    document.querySelectorAll(`[data-live-main="${mainIndex}"]`).forEach(updateLiveValue);
+    document.querySelectorAll(`[data-enum-main="${mainIndex}"]`).forEach(updateEnumValue);
+    updateSwitchStates();
+    updateOverview();
+  }
+  async function queryMainData(mainIndex, button) {
+    clearMainData(mainIndex);
+    if (!ACTIVE_QUERY_MAINS.has(mainIndex)) {
+      showToast(`主索引 ${mainIndex} 不需要主动查询，已清空当前数据。`);
+      scheduleLive(0);
+      return;
+    }
+    button.disabled = true;
+    const label = button.textContent;
+    button.textContent = '查询中…';
+    try {
+      const response = await fetch('/query', {
+        method: 'POST',
+        headers: {...headers, 'Content-Type': 'application/json'},
+        body: JSON.stringify({main: mainIndex, length: mainQueryLength(mainIndex), address: clusterAddress}),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '主动查询失败。');
+      showToast(`主索引 ${mainIndex} 已发起主动查询，正在等待数据更新。`);
+      scheduleLive(300);
+    } catch (error) {
+      showToast(error.message, 'error');
+    } finally {
+      button.disabled = false;
+      button.textContent = label;
+    }
+  }
   function renderMainDetail() {
     const detail = byId('data-main-detail');
     detail.replaceChildren();
@@ -3261,7 +3319,18 @@
     access.className = 'access-badge';
     access.dataset.access = main.access;
     access.textContent = dataAccessLabel(main);
-    head.append(copy, access);
+    const actions = document.createElement('div');
+    actions.className = 'main-detail-actions';
+    const queryButton = document.createElement('button');
+    queryButton.type = 'button';
+    queryButton.className = 'outline';
+    queryButton.textContent = '主动查询';
+    queryButton.title = ACTIVE_QUERY_MAINS.has(Number(main.index))
+      ? '先清空当前数据，再向 BCMU 发起主动查询'
+      : '该主索引不需要主动查询，点击后清空当前数据';
+    queryButton.addEventListener('click', () => queryMainData(Number(main.index), queryButton));
+    actions.append(access, queryButton);
+    head.append(copy, actions);
     const wrap = document.createElement('div');
     wrap.className = 'field-table-wrap';
     const table = document.createElement('table');
