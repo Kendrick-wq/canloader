@@ -2,7 +2,6 @@
 
 import argparse
 import csv
-import gzip
 import json
 import logging
 from pathlib import Path
@@ -28,14 +27,14 @@ def main() -> int:
     wall_started = time.time()
     stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(wall_started))
     stem = f"capture-{stamp}"
-    csv_path = args.output_dir / f"{stem}.csv.gz"
+    csv_path = args.output_dir / f"{stem}.csv"
     zip_path = args.output_dir / f"{stem}.zip"
     can = PlcGdsCan(logging.getLogger(__name__))
     count = 0
     started = time.monotonic()
     try:
         can.start()
-        with gzip.open(csv_path, "wt", encoding="utf-8", newline="") as output:
+        with csv_path.open("w", encoding="utf-8", newline="") as output:
             writer = csv.writer(output)
             writer.writerow(["timestamp_s", "can_id", "extended", "remote", "dlc", "data"])
             while time.monotonic() - started < seconds:
