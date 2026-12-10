@@ -875,6 +875,11 @@
     margin: 0 0 14px;
     border-bottom: 1px solid var(--line);
   }
+  .data-view-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+  .data-view-top .data-view-tabs { margin-bottom: 0; flex: 1 1 auto; }
+  .cluster-switch { display: flex; align-items: center; gap: 6px; margin-left: auto; flex: none; }
+  .cluster-switch span { color: #64748b; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .cluster-switch select { width: auto; min-width: 160px; min-height: 33px; margin: 0; padding: 5px 8px; font-size: 12px; }
   .data-view-tab {
     padding: 9px 14px;
     border: 0;
@@ -1293,10 +1298,13 @@
         <p class="hint">软件升级无需模板。 <button class="link-button" type="button" data-go-upgrade>进入软件升级</button></p>
       </div>
       <div id="data-shell" hidden>
-        <div class="data-view-tabs" role="tablist" aria-label="数据查看页面">
-          <button id="data-view-overview" class="data-view-tab" type="button" role="tab" aria-selected="true" aria-controls="data-overview-panel" data-view="overview">状态概览</button>
-          <button id="data-view-detail" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-detail-panel" data-view="detail">详细状态</button>
-          <button id="data-view-command" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-command-panel" data-view="command">指令下发</button>
+        <div class="data-view-top">
+          <div class="data-view-tabs" role="tablist" aria-label="数据查看页面">
+            <button id="data-view-overview" class="data-view-tab" type="button" role="tab" aria-selected="true" aria-controls="data-overview-panel" data-view="overview">状态概览</button>
+            <button id="data-view-detail" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-detail-panel" data-view="detail">详细状态</button>
+            <button id="data-view-command" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-command-panel" data-view="command">指令下发</button>
+          </div>
+          <label class="cluster-switch"><span>电池簇</span><select id="data-cluster"></select></label>
         </div>
         <div id="data-overview-panel" class="data-view-panel" role="tabpanel" aria-labelledby="data-view-overview">
           <div class="overview-grid">
@@ -1338,7 +1346,6 @@
               </article>
               <div id="overview-controls-slot" class="data-controls-slot">
                 <div id="data-controls" class="data-controls" aria-label="数据采集控制">
-                  <label class="data-control"><span>电池簇</span><select id="data-cluster"></select></label>
                   <div class="data-control-buttons">
                     <button id="data-query-devices" class="outline" type="button">查询设备</button>
                     <button id="storage-toggle" type="button" disabled>开始存储</button>
