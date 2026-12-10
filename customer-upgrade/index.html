@@ -921,24 +921,25 @@
   .battery-stat-copy { display: grid; gap: 1px; min-width: 0; }
   .battery-stat-copy small { color: #64748b; font-size: 9.5px; font-weight: 700; }
   .battery-stat-copy strong { color: #122c3f; font-size: 11px; font-variant-numeric: tabular-nums; line-height: 1.15; overflow-wrap: anywhere; }
-  .overview-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .overview-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .overview-metric {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
-    gap: 8px;
+    gap: 7px;
     min-width: 0;
-    padding: 12px 13px;
+    padding: 9px 10px;
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: 9px;
     background: #fff;
   }
-  .metric-icon { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 8px; background: #eef6fb; color: #0f766e; }
-  .metric-icon svg { width: 16px; height: 16px; }
+  .metric-icon { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 7px; background: #eef6fb; color: #0f766e; }
+  .metric-icon svg { width: 15px; height: 15px; }
+  .overview-status-metric .metric-icon { width: auto; min-width: 48px; max-width: 90px; padding: 0 5px; color: #065f46; background: #d9f4e8; font-size: 9.5px; font-weight: 700; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
   .metric-body { display: grid; gap: 1px; min-width: 0; }
-  .metric-body > span { color: #64748b; font-size: 10.5px; font-weight: 650; }
-  .metric-body strong { overflow: hidden; color: #122c3f; font-size: 18px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-  .metric-body small { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+  .metric-body > span { color: #64748b; font-size: 10px; font-weight: 650; line-height: 1.2; }
+  .metric-body strong { overflow: hidden; color: #122c3f; font-size: 16px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+  .metric-body small { overflow: hidden; color: var(--muted); font-size: 9.5px; text-overflow: ellipsis; white-space: nowrap; }
   .alarm-panel { overflow: hidden; }
   .alarm-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
   .alarm-head h3 { margin: 0; font-size: 14px; }
@@ -947,7 +948,7 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
-    max-height: 420px;
+    max-height: 180px;
     margin: 0;
     padding: 8px;
     overflow: auto;
@@ -955,7 +956,7 @@
   }
   .alarm-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 5px 6px; border: 1px solid #eef2f6; border-radius: 6px; }
   .alarm-row[data-state=normal], .alarm-row[data-state=unknown] { display: none; }
-  .alarm-empty { display: grid; place-items: center; min-height: 54px; margin: 0; padding: 14px; color: #047857; font-size: 12px; }
+  .alarm-empty { display: grid; place-items: center; min-height: 40px; margin: 0; padding: 9px; color: #047857; font-size: 11.5px; }
   .alarm-empty[data-state=unknown] { color: #64748b; }
   .alarm-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
   .alarm-row[data-state=normal] .alarm-dot { background: #10b981; box-shadow: 0 0 0 2px #d1fae5; }
@@ -1052,6 +1053,7 @@
   }
   @media (max-width: 1180px) {
     .data-layout { grid-template-columns: minmax(0, 1fr); }
+    .overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
   @media (max-width: 1020px) {
     main.workspace { grid-template-columns: minmax(0, 1fr); }
@@ -1102,7 +1104,7 @@
     .battery-body { width: 66px; height: 132px; }
     .battery-cap { width: 30px; }
     #battery-percent { font-size: 17px; }
-    .alarm-list { grid-template-columns: minmax(0, 1fr); max-height: 340px; }
+    .alarm-list { grid-template-columns: minmax(0, 1fr); max-height: 180px; }
     .array-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .data-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .data-live-status { grid-column: 1 / -1; }
@@ -1610,6 +1612,45 @@
     '数据采集控制': 'Data acquisition controls',
     '关键参数与告警': 'Key values and alarms',
     '最高单体电压': 'Highest Cell Voltage',
+    '最高单节电压': 'Highest Cell Voltage',
+    '最高单节电压电池号': 'Highest Voltage Cell No.',
+    '最低单节电压': 'Lowest Cell Voltage',
+    '最低单节电压电池号': 'Lowest Voltage Cell No.',
+    '最高单节温度': 'Highest Cell Temperature',
+    '最高单节温度电池号': 'Highest Temperature Cell No.',
+    '最低单节温度': 'Lowest Cell Temperature',
+    '充电电流限值': 'Charge Current Limit',
+    '放电电流限值': 'Discharge Current Limit',
+    '上电时间': 'Power-on Time',
+    '充放电状态': 'Charge/Discharge Status',
+    '工作状态': 'Operating Status',
+    '电池柜总电压采样': 'Rack Total Voltage Sample',
+    '电池柜外端电压采样': 'Rack External Voltage Sample',
+    '累计充电电量': 'Cumulative Charge Capacity',
+    '累计放电电量': 'Cumulative Discharge Capacity',
+    '电池柜历史充电电能': 'Historical Charge Energy',
+    '电池柜历史放电电能': 'Historical Discharge Energy',
+    '实时状态': 'Live status',
+    '空闲': 'Idle',
+    '充电': 'Charging',
+    '放电': 'Discharging',
+    '初始化': 'Initializing',
+    '停止': 'Stopped',
+    '正在启动': 'Starting',
+    '运行': 'Running',
+    '正在停止': 'Stopping',
+    '请求保护': 'Protection requested',
+    '请求待机': 'Standby requested',
+    '未就绪': 'Not ready',
+    '充满': 'Full',
+    '放空': 'Empty',
+    '充满预警': 'Full warning',
+    '放空预警': 'Empty warning',
+    '核容': 'Capacity test',
+    '均衡': 'Balancing',
+    '调试': 'Debug',
+    '远程': 'Remote',
+    '就地': 'Local',
     '最低单体电压': 'Lowest Cell Voltage',
     '最高单体温度': 'Highest Cell Temperature',
     '最低单体温度': 'Lowest Cell Temperature',
@@ -2160,6 +2201,12 @@
     voltage: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h7l-1 8 9-12h-7l1-8Z"></path></svg>',
     temperature: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V5a2 2 0 0 0-4 0v9.76a4 4 0 1 0 4 0Z"></path><path d="M12 9v6"></path></svg>',
     connector: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7V3m8 4V3M6 7h12v4a6 6 0 0 1-12 0V7Z"></path><path d="M12 17v4"></path></svg>',
+    current: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-6 4 12 2-6h6"></path></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>',
+    battery: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="16" height="10" rx="2"></rect><path d="M21 11v2M7 10v4M11 10v4"></path></svg>',
+    plug: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7V3m8 4V3M6 7h12v4a6 6 0 0 1-12 0V7Z"></path><path d="M12 17v4"></path></svg>',
+    energy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h7l-1 8 9-12h-7l1-8Z"></path></svg>',
+    number: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16"></path></svg>',
   };
   function renderDataTemplate() {
     const data = template.data;
@@ -2227,33 +2274,56 @@
     }
 
     const metrics = [
-      ['最高单体电压', 93, 0, 93, 5, '电池 #', 'voltage'],
-      ['最低单体电压', 93, 15, 93, 20, '电池 #', 'voltage'],
-      ['最高单体温度', 82, 4, 82, 3, '电池 #', 'temperature'],
-      ['最低单体温度', 82, 1, 82, 0, '电池 #', 'temperature'],
-      ['最高连接器温度', 99, 0, 99, 1, '连接器 #', 'connector'],
-      ['最低连接器温度', 99, 2, 99, 3, '连接器 #', 'connector'],
+      {label: '充电电流限值', main: 90, sub: 0, icon: 'current'},
+      {label: '放电电流限值', main: 90, sub: 1, icon: 'current'},
+      {label: '上电时间', main: 84, sub: 0, icon: 'clock'},
+      {label: '充放电状态', main: 50, sub: 3, status: true},
+      {label: '工作状态', main: 50, sub: 1, status: true},
+      {label: '最高单节电压', main: 93, sub: 0, icon: 'voltage'},
+      {label: '最低单节电压', main: 93, sub: 15, icon: 'voltage'},
+      {label: '最高单节温度', main: 82, sub: 4, icon: 'temperature'},
+      {label: '最低单节温度', main: 82, sub: 1, icon: 'temperature'},
+      {label: '最高单节电压电池号', main: 93, sub: 5, icon: 'number'},
+      {label: '最低单节电压电池号', main: 93, sub: 20, icon: 'number'},
+      {label: '最高单节温度电池号', main: 82, sub: 3, icon: 'number'},
+      {label: '电池柜总电压采样', main: 89, sub: 0, icon: 'battery'},
+      {label: '电池柜外端电压采样', main: 89, sub: 1, icon: 'plug'},
+      {label: '累计充电电量', main: 83, sub: 5, icon: 'energy'},
+      {label: '累计放电电量', main: 83, sub: 6, icon: 'energy'},
+      {label: '剩余电能', main: 83, sub: 1, icon: 'energy'},
+      {label: '电池柜历史充电电能', main: 83, sub: 7, icon: 'energy'},
+      {label: '电池柜历史放电电能', main: 83, sub: 8, icon: 'energy'},
+      {label: '最高连接器温度', main: 99, sub: 0, icon: 'connector'},
+      {label: '最低连接器温度', main: 99, sub: 2, icon: 'connector'},
     ];
     const container = byId('overview-metrics');
     container.replaceChildren();
-    for (const [label, main, sub, noteMain, noteSub, notePrefix, iconKind] of metrics) {
+    for (const metric of metrics) {
+      const field = fieldFor(data, metric.main, metric.sub);
       const card = document.createElement('article');
-      card.className = 'overview-metric';
+      card.className = `overview-metric${metric.status ? ' overview-status-metric' : ''}`;
       const icon = document.createElement('span');
       icon.className = 'metric-icon';
       icon.setAttribute('aria-hidden', 'true');
-      icon.innerHTML = METRIC_ICONS[iconKind];
       const body = document.createElement('div');
       body.className = 'metric-body';
       const title = document.createElement('span');
-      title.textContent = label;
-      const value = document.createElement('strong');
-      value.textContent = '—';
-      if (fieldFor(data, main, sub)) bindLiveValue(value, main, sub);
-      const note = document.createElement('small');
-      note.textContent = '等待数据';
-      if (fieldFor(data, noteMain, noteSub)) bindLiveValue(note, noteMain, noteSub, notePrefix);
-      body.append(title, value, note);
+      title.textContent = metric.label;
+      body.append(title);
+      if (metric.status) {
+        icon.classList.add('status-icon');
+        if (field) bindEnumValue(icon, metric.main, metric.sub, field.description || '');
+        else icon.textContent = '—';
+        const note = document.createElement('small');
+        note.textContent = '实时状态';
+        body.append(note);
+      } else {
+        icon.innerHTML = METRIC_ICONS[metric.icon];
+        const value = document.createElement('strong');
+        value.textContent = '—';
+        if (field) bindLiveValue(value, metric.main, metric.sub);
+        body.append(value);
+      }
       card.append(icon, body);
       container.append(card);
     }
@@ -2415,9 +2485,32 @@
     if (element.textContent !== text) element.textContent = text;
     element.dataset.liveStale = String(entries.length > 0 && entries.every(value => value.stale));
   }
+  function bindEnumValue(element, main, sub, description) {
+    element.dataset.enumMain = main;
+    element.dataset.enumSub = sub;
+    element.dataset.enumDescription = description;
+    updateEnumValue(element);
+  }
+  function updateEnumValue(element) {
+    const {enumMain: main, enumSub: sub, enumDescription: description} = element.dataset;
+    const text = liveValues[`${main}:${sub}`]?.text;
+    const raw = numberFromText(text);
+    let label = '—';
+    if (raw != null) {
+      const values = {};
+      const pattern = /(\d+)\s*[:：]\s*([^,，;；、\n]+)/g;
+      let match;
+      while ((match = pattern.exec(description || ''))) {
+        values[Number(match[1])] = match[2].trim();
+      }
+      label = values[raw] ?? text;
+    }
+    if (element.textContent !== label) element.textContent = label;
+  }
   function applyLiveValues(values) {
     liveValues = values;
     document.querySelectorAll('[data-live-main]').forEach(updateLiveValue);
+    document.querySelectorAll('[data-enum-main]').forEach(updateEnumValue);
     updateOverview();
   }
   function setLiveStatus(message) {
