@@ -10,6 +10,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -302,6 +303,7 @@ def main():
     parser.add_argument("--capture", type=float)
     parser.add_argument("--query", help="main,start,length,address")
     parser.add_argument("--release")
+    parser.add_argument("--params")
     args = parser.parse_args()
     if args.install and not args.discover:
         parser.error("--install requires --discover")
@@ -360,6 +362,27 @@ def main():
         finally:
             can.close()
         print("QUERY_SENT", flush=True)
+    elif args.params:
+        job_id = args.params
+        if not re.fullmatch(r"[0-9a-f]{16,32}", job_id):
+            parser.error("invalid parameter job id")
+        releases = [path for path in (ROOT / "releases").glob("*")
+                    if (path / "python/canloader/params.py").is_file()]
+        if not releases:
+            parser.error("CAN runtime is not deployed")
+        release = max(releases, key=lambda path: path.stat().st_mtime)
+        dependencies = find_dependencies(job)
+        if dependencies is None:
+            dependencies = next((path for path in (ROOT / "dependencies").glob("*")
+                                 if (path / "grpc").is_dir()), None)
+        if dependencies is None:
+            parser.error("CAN dependencies are not deployed")
+        folder = ROOT / "params" / job_id
+        command = [sys.executable, "-B", "-u", "-m", "canloader.params",
+                   "--job", str(folder / "job.json"), "--result", str(folder / "result.json")]
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (release / "python", dependencies))),
+                   PYTHONIOENCODING="utf-8")
+        os.execve(sys.executable, command, env)
     elif args.read_can:
         if len(args.read_can) != 64 or any(c not in "0123456789abcdef" for c in args.read_can):
             parser.error("invalid CAN runtime identifier")

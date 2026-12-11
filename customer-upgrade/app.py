@@ -497,6 +497,70 @@ class StorageSession:
                 "files": [path.name for path in sorted(self.folder.glob("*.csv"))]}
 
 
+class ParamJob:
+    def __init__(self, client, job_id, job, command):
+        self.client = client
+        self.job_id = job_id
+        self.job = job
+        self.command = command
+        self.state = "starting"
+        self.error = ""
+        self.result = None
+        self.channel = None
+        self.cancelled = Event()
+        Thread(target=self.run, daemon=True, name="bcmu-params").start()
+
+    def run(self):
+        folder = f"{REMOTE}/params/{self.job_id}"
+        try:
+            with self.client.open_sftp() as files:
+                try:
+                    files.mkdir(f"{REMOTE}/params", 0o750)
+                except OSError:
+                    pass
+                try:
+                    files.mkdir(folder, 0o700)
+                except OSError:
+                    pass
+                with files.open(f"{folder}/job.json", "w") as target:
+                    target.write(json.dumps(self.job, ensure_ascii=False).encode())
+            stdin, stdout, stderr = self.client.exec_command(self.command, timeout=600)
+            self.channel = stdout.channel
+            self.state = "running"
+            stdout.read()
+            error = stderr.read().decode(errors="replace").strip()
+            with self.client.open_sftp() as files:
+                try:
+                    with files.open(f"{folder}/result.json", "rb") as source:
+                        self.result = json.loads(source.read().decode(errors="replace"))
+                except OSError:
+                    if not self.cancelled.is_set():
+                        raise RuntimeError(error or "PLC parameter job returned no result.")
+            if self.cancelled.is_set():
+                self.state = "cancelled"
+            elif self.result and self.result.get("state") in {"completed", "failed"}:
+                self.state = self.result["state"]
+            else:
+                self.state = "failed"
+                self.error = self.result.get("error", "") if self.result else ""
+        except Exception as exc:
+            self.state = "cancelled" if self.cancelled.is_set() else "failed"
+            self.error = str(exc)
+        finally:
+            if self.channel:
+                self.channel.close()
+
+    def snapshot(self):
+        return {"job_id": self.job_id, "state": self.state, "error": self.error,
+                "result": self.result}
+
+    def cancel(self):
+        self.cancelled.set()
+        if self.channel:
+            self.channel.close()
+        self.state = "cancelled"
+
+
 class CaptureJob:
     @staticmethod
     def text(value):
@@ -568,11 +632,13 @@ class LocalServer(ThreadingHTTPServer):
         self.can_feed = None
         self.capture = None
         self.storage_session = None
+        self.param_job = None
         self.parameter_busy = False
         self.lock = Lock()
 
     def busy(self):
         return (self.capture is not None and self.capture.state in {"starting", "running"}
+                or self.param_job is not None and self.param_job.state in {"starting", "running"}
                 or self.parameter_busy
                 or self.job is not None and self.job.snapshot()["state"] in {"running", "cancelling", "unknown"}
                 or self.discovery is not None and self.discovery.snapshot()["state"] == "running")
@@ -580,10 +646,35 @@ class LocalServer(ThreadingHTTPServer):
     def server_close(self):
         self.stop_can_feed()
         self.stop_capture()
+        self.stop_param_job()
         self.stop_storage()
         if self.device:
             self.device.close()
         super().server_close()
+
+    def stop_param_job(self):
+        if self.param_job is not None:
+            self.param_job.cancel()
+            self.param_job = None
+
+    def start_params(self, job):
+        status = self.environment_status()
+        if not status["ready"]:
+            raise RuntimeError("运行环境缺少" + "、".join(status["missing"]))
+        with self.lock:
+            if self.busy():
+                raise RuntimeError("PLC 正在执行其他操作。")
+            self.stop_can_feed()
+            job_id = secrets.token_hex(12)
+            command = f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} --params {job_id}"
+            self.param_job = ParamJob(self.device.client, job_id, job, command)
+            return self.param_job.snapshot()
+
+    def params_status(self):
+        with self.lock:
+            if self.param_job is None:
+                return {"state": "idle"}
+            return self.param_job.snapshot()
 
     def start_storage(self, cluster):
         with self.lock:
@@ -781,6 +872,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(409, {"error": str(exc)})
         if self.path == "/storage/status":
             return self.send_json(200, self.server.storage_status())
+        if self.path == "/params/status":
+            return self.send_json(200, self.server.params_status())
         if self.path == "/capture/download":
             try:
                 content, name = self.server.download_capture()
@@ -873,6 +966,7 @@ class Handler(BaseHTTPRequestHandler):
         with self.server.lock:
             self.server.stop_can_feed()
             self.server.stop_capture()
+            self.server.stop_param_job()
             self.server.template_token = result["token"] = secrets.token_hex(16)
             self.server.template_index = index_fields(result)
             self.server.template_data = result
@@ -948,6 +1042,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(409, {"error": str(exc)})
         if self.path == "/storage/stop":
             return self.send_json(200, self.server.stop_storage())
+        if self.path == "/params/start":
+            try:
+                size = int(self.headers["Content-Length"])
+                if not 0 < size <= MAX_REQUEST:
+                    return self.send_json(413, {"error": "参数任务过大。"})
+                data = json.loads(self.rfile.read(size))
+                if not isinstance(data, dict) or not isinstance(data.get("segments"), list):
+                    raise ValueError("参数任务格式不正确。")
+                return self.send_json(202, self.server.start_params(data))
+            except Exception as exc:
+                return self.send_json(409, {"error": str(exc)})
+        if self.path == "/params/cancel":
+            self.server.stop_param_job()
+            return self.send_json(200, {"state": "cancelled"})
         if self.path == "/query":
             try:
                 size = int(self.headers["Content-Length"])
@@ -993,6 +1101,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(409, {"error": "Wait for the current operation to finish before disconnecting."})
                 if device:
                     self.server.stop_capture()
+                    self.server.stop_param_job()
                     self.server.stop_can_feed()
                     device.close()
                 self.server.device = None
@@ -1031,6 +1140,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(409, {"error": "Query the devices first. The selected network must have reported a device."})
             job = self.server.job = Job(net=net)
             self.server.stop_capture()
+            self.server.stop_param_job()
             self.server.stop_can_feed()
             Thread(target=run_upgrade, args=(job, device, name, source), daemon=True).start()
         self.send_json(202, {"state": "running", "net": net})
@@ -1048,6 +1158,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(409, {"error": "Query devices before requesting driver installation."})
             job = self.server.discovery = Job(discover=True, install=install)
             self.server.stop_capture()
+            self.server.stop_param_job()
             self.server.stop_can_feed()
             self.server.job = None
             Thread(target=run_upgrade, args=(job, device), daemon=True).start()
@@ -1069,6 +1180,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(409, {"error": "A connection or upgrade is already in progress."})
             if previous:
                 self.server.stop_capture()
+                self.server.stop_param_job()
                 self.server.stop_can_feed()
                 previous.close()
             self.server.device = device = DeviceConnection(str(address), password)

@@ -22,7 +22,7 @@ def main():
     }
     for name in ("release.tar.gz", "dependencies.tar.gz", "dependencies.json"):
         files[name] = args.assets / name
-    for name in ("__init__.py", "firmware.py", "loader.py", "models.py", "protocol.py", "telemetry.py", "capture.py"):
+    for name in ("__init__.py", "firmware.py", "loader.py", "models.py", "protocol.py", "telemetry.py", "capture.py", "params.py"):
         files[f"canloader/{name}"] = canloader / name
     files["README.md"] = source / "python-package-readme.md"
     wheels = sorted(args.wheels.glob("*.whl"))

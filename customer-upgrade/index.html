@@ -2238,6 +2238,8 @@
   let selectedDeviceKey = null;
   let parameterRows = [];
   let selectedParameter = null;
+  let parameterJobRunning = false;
+  let parameterTimer = null;
   let currentDevices = [];
   let toastTimer = null;
 
@@ -3237,11 +3239,11 @@
     return String(parameter.actual ?? '') === String(parameter.readback) ? 'same' : 'different';
   }
   function updateParameterButtons() {
-    const ready = parameterRows.length > 0;
+    const ready = parameterRows.length > 0 && !parameterJobRunning;
     byId('params-query-all').disabled = !ready;
     byId('params-download-all').disabled = !ready;
-    byId('params-query-one').disabled = !selectedParameter;
-    byId('params-download-one').disabled = !selectedParameter;
+    byId('params-query-one').disabled = !ready || !selectedParameter;
+    byId('params-download-one').disabled = !ready || !selectedParameter;
     byId('params-count').textContent = `${parameterRows.length} 个参数`;
     byId('params-device').textContent = `第 ${clusterAddress - 79} 簇 · ${clusterAddress}`;
   }
@@ -3283,9 +3285,10 @@
       }
       const actual = document.createElement('td');
       actual.className = 'param-actual';
+      if (parameter.actual == null) parameter.actual = parameter.initial ?? '';
       const input = document.createElement('input');
       input.type = 'text';
-      input.value = parameter.actual ?? parameter.initial ?? '';
+      input.value = parameter.actual;
       input.placeholder = '未读取';
       input.addEventListener('input', () => {
         parameter.actual = input.value;
@@ -3326,6 +3329,115 @@
   }
   function parameterNotReady() {
     byId('params-status').textContent = '界面已就绪，参数下发和回读逻辑将在下一步接入。';
+  }
+  function parameterSize(typeName) {
+    const name = String(typeName || '').toUpperCase();
+    if (name.startsWith('U8') || name.startsWith('S8') || name.startsWith('I8')) return 1;
+    if (name.startsWith('U16') || name.startsWith('S16') || name.startsWith('I16')) return 2;
+    if (name.startsWith('U32') || name.startsWith('S32') || name.startsWith('I32')) return 4;
+    return 2;
+  }
+  function parameterSegments(scope) {
+    const source = scope === 'one'
+      ? parameterRows.filter(parameter => parameter.segment === selectedParameter?.segment)
+      : parameterRows;
+    const groups = new Map();
+    for (const parameter of source) {
+      if (!groups.has(parameter.segment)) groups.set(parameter.segment, []);
+      groups.get(parameter.segment).push(parameter);
+    }
+    return [...groups.entries()].map(([segment, rows]) => {
+      rows.sort((a, b) => Number(a.address) - Number(b.address));
+      return {
+        segment: Number(segment),
+        base_address: Number(rows[0].address),
+        type_size: parameterSize(rows[0].type),
+        items: rows.map(parameter => ({
+          address: Number(parameter.address),
+          type: parameter.type || '',
+          value: String(parameter.actual ?? parameter.initial ?? ''),
+        })),
+      };
+    });
+  }
+  function applyParameterResult(result) {
+    for (const segment of result?.segments ?? []) {
+      for (const item of segment.items ?? []) {
+        const parameter = parameterRows.find(row => Number(row.address) === Number(item.address));
+        if (!parameter) continue;
+        parameter.readback = item.readback == null ? '' : String(item.readback);
+        if (item.match === true) parameter.match = 'same';
+        else if (item.match === false) parameter.match = 'different';
+        else parameter.match = '';
+      }
+    }
+    renderParameters();
+  }
+  function stopParameterPolling() {
+    clearTimeout(parameterTimer);
+    parameterTimer = null;
+    parameterJobRunning = false;
+    updateParameterButtons();
+  }
+  async function pollParameterJob() {
+    if (!parameterJobRunning) return;
+    try {
+      const response = await fetch('/params/status', {headers});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '无法读取参数任务状态。');
+      if (result.state === 'running' || result.state === 'starting') {
+        byId('params-status').textContent = 'PLC 正在执行参数任务，请等待回读结果…';
+        parameterTimer = setTimeout(pollParameterJob, 700);
+        return;
+      }
+      stopParameterPolling();
+      if (result.state === 'completed') {
+        applyParameterResult(result.result);
+        byId('params-status').textContent = '参数任务完成，已更新回读值和结果。';
+      } else if (result.state === 'cancelled') {
+        byId('params-status').textContent = '参数任务已取消。';
+      } else {
+        byId('params-status').textContent = `参数任务失败：${result.error || result.result?.error || '未知错误'}`;
+      }
+    } catch (error) {
+      stopParameterPolling();
+      byId('params-status').textContent = `参数任务失败：${error.message}`;
+    }
+  }
+  async function runParameterJob(action, scope) {
+    if (parameterJobRunning) return;
+    if (scope === 'one' && !selectedParameter) {
+      showToast('请先点击一行参数，再执行单段操作。', 'error');
+      return;
+    }
+    const segments = parameterSegments(scope);
+    if (!segments.length) {
+      showToast('没有可执行的参数。', 'error');
+      return;
+    }
+    for (const segment of segments) {
+      for (const parameter of parameterRows.filter(row => row.segment === segment.segment)) {
+        parameter.readback = '';
+        parameter.match = '';
+      }
+    }
+    renderParameters();
+    parameterJobRunning = true;
+    updateParameterButtons();
+    byId('params-status').textContent = `${action === 'write' ? '正在下载' : '正在查询'} ${segments.length} 段参数…`;
+    try {
+      const response = await fetch('/params/start', {
+        method: 'POST',
+        headers: {...headers, 'Content-Type': 'application/json'},
+        body: JSON.stringify({cluster: clusterAddress, action, segments}),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '无法启动参数任务。');
+      parameterTimer = setTimeout(pollParameterJob, 500);
+    } catch (error) {
+      stopParameterPolling();
+      byId('params-status').textContent = `参数任务失败：${error.message}`;
+    }
   }
   function renderDataMainList() {
     const data = template.data;
@@ -4353,9 +4465,10 @@
     button.addEventListener('click', openConnection);
   }
   byId('params-search').addEventListener('input', renderParameters);
-  for (const id of ['params-download-one', 'params-query-one', 'params-download-all', 'params-query-all']) {
-    byId(id).addEventListener('click', parameterNotReady);
-  }
+  byId('params-download-one').addEventListener('click', () => runParameterJob('write', 'one'));
+  byId('params-query-one').addEventListener('click', () => runParameterJob('read', 'one'));
+  byId('params-download-all').addEventListener('click', () => runParameterJob('write', 'all'));
+  byId('params-query-all').addEventListener('click', () => runParameterJob('read', 'all'));
   byId('storage-toggle').addEventListener('click', toggleStorage);
   byId('environment-deploy').addEventListener('click', deployEnvironment);
   byId('environment-retry').addEventListener('click', checkEnvironment);
