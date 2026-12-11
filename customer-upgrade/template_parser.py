@@ -62,6 +62,58 @@ def _read_sheet(path: Path, sheet_name: str) -> list[list[Any]]:
     raise TemplateError('只支持 .xls 或 .xlsx 文件。')
 
 
+def parse_parameters(path: Path) -> list[dict[str, Any]]:
+    try:
+        rows = _read_sheet(path, '配置参数')
+    except TemplateError:
+        return []
+    header_row = None
+    headers: list[str] = []
+    for index, row in enumerate(rows[:20]):
+        values = [_text(value) for value in row]
+        if {'地址', '变量名称', '子索引'} <= set(values):
+            header_row = index
+            headers = values
+            break
+    if header_row is None:
+        return []
+    columns: dict[str, int] = {}
+    for index, header in enumerate(headers):
+        if header and header not in columns:
+            columns[header] = index
+
+    def cell(row: list[Any], name: str) -> Any:
+        index = columns.get(name)
+        return row[index] if index is not None and index < len(row) else None
+
+    parameters = []
+    for row in rows[header_row + 1:]:
+        name = _text(cell(row, '变量名称'))
+        address = _number(cell(row, '地址'))
+        if not name or address is None:
+            continue
+        parameters.append({
+            'address': address,
+            'name': name,
+            'mainIndex': _text(cell(row, '主索引')),
+            'page': _text(cell(row, '页面')),
+            'sequence': _text(cell(row, '序号')),
+            'subIndex': _text(cell(row, '子索引')),
+            'initial': _text(cell(row, '初始值')),
+            'type': _text(cell(row, '数据类型')),
+            'range': _text(cell(row, '取值范围')),
+            'description': _text(cell(row, '含义说明')),
+            'format': _number(cell(row, '显示格式')),
+            'transport': _text(cell(row, '传输方式')),
+            'period': _text(cell(row, '周期(单位:mS)')),
+            'access': _text(cell(row, '读写属性')).upper(),
+            'net': _text(cell(row, 'NET通道')),
+            'selection': _text(cell(row, '参数选择')),
+        })
+    parameters.sort(key=lambda item: (float(item['address']) if str(item['address']).replace('.', '', 1).isdigit() else 10**12, item['address']))
+    return parameters
+
+
 def parse_alarms(path: Path) -> list[dict[str, Any]]:
     try:
         rows = _read_sheet(path, '故障告警信息')
@@ -236,6 +288,7 @@ def parse_template(path: Path) -> dict[str, Any]:
             })
     ro_main = sum(1 for item in main_indices if item['readOnly'])
     alarms = parse_alarms(path)
+    parameters = parse_parameters(path)
     return {
         'sheet': '当前状态',
         'summary': {
@@ -244,8 +297,10 @@ def parse_template(path: Path) -> dict[str, Any]:
             'pageCount': len(pages),
             'readOnlyMainIndexCount': ro_main,
             'alarmCount': len(alarms),
+            'parameterCount': len(parameters),
         },
         'pages': pages,
         'mainIndices': main_indices,
         'alarms': alarms,
+        'parameters': parameters,
     }

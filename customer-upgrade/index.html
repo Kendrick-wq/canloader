@@ -1092,6 +1092,28 @@
   .capture-metrics strong { color: #1d3448; font-variant-numeric: tabular-nums; }
   .params-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
   .params-toolbar input { max-width: 320px; min-height: 38px; margin: 0; }
+  .params-legend { display: inline-flex; align-items: center; gap: 4px; color: #64748b; font-size: 10.5px; }
+  .params-legend i { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+  .params-legend i[data-state="same"] { background: #10b981; }
+  .params-legend i[data-state="different"] { background: #ef4444; }
+  .params-legend i:nth-of-type(2) { margin-left: 5px; }
+  .params-legend i:nth-of-type(3) { margin-left: 5px; }
+  .parameter-table { min-width: 780px; }
+  .parameter-table tbody tr.parameter-row { cursor: pointer; }
+  .parameter-table tbody tr.parameter-row:hover td { background: #f7fafc; }
+  .parameter-table tbody tr.parameter-row[aria-selected="true"] td { background: #eef8f4; }
+  .parameter-table .param-address { width: 92px; color: #526174; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .parameter-table .param-name { min-width: 260px; color: #1d3448; }
+  .parameter-table .param-name small { display: block; margin-top: 2px; color: #7b8b9a; font-size: 10px; }
+  .param-actual input { width: 100%; min-width: 110px; min-height: 30px; margin: 0; padding: 4px 7px; font-size: 11.5px; }
+  .param-readback { color: #526174; font-variant-numeric: tabular-nums; }
+  .param-result { display: inline-flex; align-items: center; gap: 5px; color: #64748b; font-size: 10.5px; white-space: nowrap; }
+  .param-result::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; }
+  .param-result[data-state="same"] { color: #047857; }
+  .param-result[data-state="same"]::before { background: #10b981; }
+  .param-result[data-state="different"] { color: #b91c1c; }
+  .param-result[data-state="different"]::before { background: #ef4444; }
+  .param-result[data-state="unknown"] { color: #64748b; }
 
   .toast {
     position: fixed;
@@ -1441,9 +1463,10 @@
         </div>
         <div class="module-actions">
           <span class="context-chip" id="params-device">未选择设备</span>
-          <button id="params-read" class="outline" type="button" disabled>从 PLC 读取</button>
-          <button id="params-apply" type="button" disabled>下发修改</button>
-          <button id="params-revert" class="outline" type="button" disabled>撤销</button>
+          <button id="params-download-one" class="outline" type="button" disabled>单段下载</button>
+          <button id="params-query-one" class="outline" type="button" disabled>单段查询</button>
+          <button id="params-download-all" type="button" disabled>全部下载</button>
+          <button id="params-query-all" class="outline" type="button" disabled>全部查询</button>
         </div>
       </header>
       <div id="params-template-gate" class="module-gate">
@@ -1456,17 +1479,19 @@
       <div id="params-shell" hidden>
         <p id="params-connect-note" class="notice" hidden>连接 PLC 后读取参数值。下方表格将根据模板和设备数据填充。</p>
         <div class="params-toolbar">
-          <input id="params-search" type="search" placeholder="搜索参数" disabled>
+          <input id="params-search" type="search" placeholder="搜索参数">
           <span class="context-chip" id="params-count">0 个参数</span>
+          <span class="params-legend"><i data-state="same"></i>一致 <i data-state="different"></i>不一致 <i data-state="unknown"></i>未回读</span>
         </div>
+        <p id="params-status" class="notice" role="status">选择参数行后可以单独下载或查询；也可以全部下载或全部查询。</p>
         <section class="panel">
           <div class="table-scroll">
             <table class="parameter-table">
-              <thead><tr><th>分组</th><th>参数</th><th>当前值</th><th>新值</th><th>单位</th><th>状态</th></tr></thead>
-              <tbody></tbody>
+              <thead><tr><th>地址</th><th>参数名</th><th>实际参数值</th><th>回读参数值</th><th>结果</th></tr></thead>
+              <tbody id="params-body"></tbody>
             </table>
           </div>
-          <p class="table-empty">Excel 解析和设备读写服务接入后，这里将显示参数定义。</p>
+          <p id="params-empty" class="table-empty">加载 Excel 模板后显示配置参数。</p>
         </section>
       </div>
     </section>
@@ -2206,6 +2231,8 @@
   let dataStatusText = '待采集';
   const ACTIVE_QUERY_MAINS = new Set([72, 75, 96, 97, 160, 161]);
   let selectedDeviceKey = null;
+  let parameterRows = [];
+  let selectedParameter = null;
   let currentDevices = [];
   let toastTimer = null;
 
@@ -2350,6 +2377,7 @@
     if (focus) byId(`tab-${name}`).focus();
     renderCurrentDevice();
     if (name === 'capture') pollCapture();
+    if (name === 'parameters' && template.state === 'ready') renderParameters();
     scheduleLive(0);
   }
   function renderTemplate() {
@@ -2368,6 +2396,7 @@
     byId('params-shell').hidden = !ready;
     byId('data-refresh').disabled = !ready;
     byId('params-connect-note').hidden = !ready || connected;
+    if (ready) renderParameters();
     if (ready && dataRenderedToken !== (template.data?.token ?? template.name)) renderDataTemplate();
     renderCurrentDevice();
   }
@@ -3197,6 +3226,96 @@
       card.append(title, meta, fields);
       container.append(card);
     }
+  }
+  function parameterResult(parameter) {
+    if (parameter.readback == null || parameter.readback === '') return 'unknown';
+    return String(parameter.actual ?? '') === String(parameter.readback) ? 'same' : 'different';
+  }
+  function updateParameterButtons() {
+    const ready = parameterRows.length > 0;
+    byId('params-query-all').disabled = !ready;
+    byId('params-download-all').disabled = !ready;
+    byId('params-query-one').disabled = !selectedParameter;
+    byId('params-download-one').disabled = !selectedParameter;
+    byId('params-count').textContent = `${parameterRows.length} 个参数`;
+    byId('params-device').textContent = `第 ${clusterAddress - 79} 簇 · ${clusterAddress}`;
+  }
+  function selectParameter(parameter, row) {
+    selectedParameter = parameter;
+    for (const item of document.querySelectorAll('#params-body .parameter-row')) {
+      item.setAttribute('aria-selected', String(item === row));
+    }
+    updateParameterButtons();
+  }
+  function renderParameters() {
+    const data = template.data;
+    parameterRows = data?.parameters ?? [];
+    const body = byId('params-body');
+    body.replaceChildren();
+    const query = (byId('params-search')?.value || '').trim().toLowerCase();
+    const visible = parameterRows.filter(parameter => !query
+      || `${parameter.address} ${parameter.name} ${parameter.description}`.toLowerCase().includes(query));
+    for (const parameter of visible) {
+      const row = document.createElement('tr');
+      row.className = 'parameter-row';
+      row.dataset.address = String(parameter.address);
+      row.setAttribute('aria-selected', 'false');
+      const address = document.createElement('td');
+      address.className = 'param-address';
+      address.textContent = String(parameter.address);
+      const name = document.createElement('td');
+      name.className = 'param-name';
+      name.textContent = parameter.name;
+      if (parameter.type || parameter.range) {
+        const detail = document.createElement('small');
+        detail.textContent = [parameter.type, parameter.range].filter(Boolean).join(' · ');
+        name.append(detail);
+      }
+      const actual = document.createElement('td');
+      actual.className = 'param-actual';
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = parameter.actual ?? parameter.initial ?? '';
+      input.placeholder = '未读取';
+      input.addEventListener('input', () => {
+        parameter.actual = input.value;
+        updateParameterResult(parameter, result);
+      });
+      input.addEventListener('click', () => selectParameter(parameter, row));
+      actual.append(input);
+      const readback = document.createElement('td');
+      readback.className = 'param-readback';
+      readback.textContent = parameter.readback == null || parameter.readback === '' ? '—' : parameter.readback;
+      const resultCell = document.createElement('td');
+      const result = document.createElement('span');
+      result.className = 'param-result';
+      resultCell.append(result);
+      row.append(address, name, actual, readback, resultCell);
+      row.addEventListener('click', () => selectParameter(parameter, row));
+      updateParameterResult(parameter, result);
+      body.append(row);
+    }
+    if (selectedParameter && !parameterRows.includes(selectedParameter)) selectedParameter = null;
+    byId('params-empty').hidden = visible.length > 0;
+    byId('params-empty').textContent = parameterRows.length
+      ? (visible.length ? '' : '没有匹配的参数。')
+      : '模板中没有配置参数。';
+    byId('params-search').disabled = !parameterRows.length;
+    byId('params-status').textContent = parameterRows.length
+      ? '点击参数行选择单段操作；实际参数值可以直接修改。'
+      : '加载包含「配置参数」工作表的模板后显示参数。';
+    updateParameterButtons();
+  }
+  function updateParameterResult(parameter, element) {
+    const state = parameterResult(parameter);
+    const labels = {same: '一致', different: '不一致', unknown: '未回读'};
+    element.dataset.state = state;
+    element.textContent = labels[state];
+    element.title = parameter.readback == null || parameter.readback === ''
+      ? '还没有回读值' : `实际值 ${parameter.actual ?? ''}，回读值 ${parameter.readback}`;
+  }
+  function parameterNotReady() {
+    byId('params-status').textContent = '界面已就绪，参数下发和回读逻辑将在下一步接入。';
   }
   function renderDataMainList() {
     const data = template.data;
@@ -4222,6 +4341,10 @@
   });
   for (const button of document.querySelectorAll('.connect-plc')) {
     button.addEventListener('click', openConnection);
+  }
+  byId('params-search').addEventListener('input', renderParameters);
+  for (const id of ['params-download-one', 'params-query-one', 'params-download-all', 'params-query-all']) {
+    byId(id).addEventListener('click', parameterNotReady);
   }
   byId('storage-toggle').addEventListener('click', toggleStorage);
   byId('environment-deploy').addEventListener('click', deployEnvironment);
