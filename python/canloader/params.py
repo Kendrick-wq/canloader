@@ -173,6 +173,19 @@ class ParamChannel:
         self.send(RUP_FUN, M_INDEX_REQUEST, data)
         time.sleep(0.01)
 
+    def enter_config(self) -> None:
+        self.send(RUP_FUN, M_INDEX_REQUEST, bytes((0xC1, 0x00, 0xFF, 0x00)))
+        ack = self.receive(M_INDEX_REQUEST, lambda data: data[:4] == b"\xC1\x00\xFF\x00", timeout=1.0)
+        if not ack:
+            raise TimeoutError("BCMU did not acknowledge parameter configuration mode")
+        status = self.receive(M_INDEX_STATUS, lambda data: data[:3] == b"\xC1\x00\x01", timeout=1.0)
+        if not status:
+            raise TimeoutError("BCMU did not report parameter configuration idle")
+
+    def exit_config(self) -> None:
+        self.send(RUP_FUN, M_INDEX_REQUEST, bytes((0xC1, 0x00, 0x00, 0xFF)))
+        self.receive(M_INDEX_REQUEST, lambda data: data[:4] == b"\xC1\x00\x00\xFF", timeout=1.0)
+
     def query(self, size: int) -> list[bytes]:
         code = {4: 0x09, 2: 0x07, 1: 0x06}[size]
         self.send(REQ_FUN, M_INDEX_QUERY, bytes((0xE0, 0x00, code)))
@@ -272,6 +285,8 @@ def run(job_path: Path, result_path: Path, prefix: str, timeout: float, dry_run:
     channel = ParamChannel(cluster, prefix, timeout, dry_run)
     result: dict[str, Any] = {"cluster": cluster, "action": action, "state": "running", "segments": []}
     try:
+        if not dry_run:
+            channel.enter_config()
         for segment in segments:
             result_segment = {"segment": segment.segment, "state": "completed", "items": []}
             if action == "write":
@@ -305,6 +320,11 @@ def run(job_path: Path, result_path: Path, prefix: str, timeout: float, dry_run:
         result["state"] = "failed"
         result["error"] = str(exc)
     finally:
+        try:
+            if not dry_run:
+                channel.exit_config()
+        except Exception:
+            pass
         channel.close()
     result_path.parent.mkdir(parents=True, exist_ok=True)
     result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
