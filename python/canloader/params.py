@@ -177,16 +177,16 @@ class ParamChannel:
 
     def enter_config(self) -> None:
         self.send(RUP_FUN, M_INDEX_REQUEST, bytes((0xC1, 0x00, 0xFF, 0x00)))
-        ack = self.receive(M_INDEX_REQUEST, lambda data: data[:4] == b"\xC1\x00\xFF\x00", timeout=1.0)
+        ack = self.receive(M_INDEX_REQUEST, lambda data: data[:4] == b"\xC1\x00\xFF\x00", timeout=3.0)
         if not ack:
             raise TimeoutError("BCMU did not acknowledge parameter configuration mode")
-        status = self.receive(M_INDEX_STATUS, lambda data: data[:3] == b"\xC1\x00\x01", timeout=1.0)
+        status = self.receive(M_INDEX_STATUS, lambda data: data[:3] == b"\xC1\x00\x01", timeout=3.0)
         if not status:
             raise TimeoutError("BCMU did not report parameter configuration idle")
 
     def exit_config(self) -> None:
         self.send(RUP_FUN, M_INDEX_REQUEST, bytes((0xC1, 0x00, 0x00, 0xFF)))
-        self.receive(M_INDEX_REQUEST, lambda data: data[:4] == b"\xC1\x00\x00\xFF", timeout=1.0)
+        self.receive(M_INDEX_REQUEST, lambda data: data[:4] == b"\xC1\x00\x00\xFF", timeout=3.0)
 
     def query(self, size: int) -> list[bytes]:
         code = {4: 0x09, 2: 0x07, 1: 0x06}[size]
