@@ -87,17 +87,22 @@ def parse_parameters(path: Path) -> list[dict[str, Any]]:
         return row[index] if index is not None and index < len(row) else None
 
     parameters = []
+    segment = 0
     for row in rows[header_row + 1:]:
         name = _text(cell(row, '变量名称'))
         address = _number(cell(row, '地址'))
         if not name or address is None:
             continue
+        sequence = _text(cell(row, '序号'))
+        if not parameters or (sequence.isdigit() and int(sequence) == 0):
+            segment += 1
         parameters.append({
+            'segment': segment,
             'address': address,
             'name': name,
             'mainIndex': _text(cell(row, '主索引')),
             'page': _text(cell(row, '页面')),
-            'sequence': _text(cell(row, '序号')),
+            'sequence': sequence,
             'subIndex': _text(cell(row, '子索引')),
             'initial': _text(cell(row, '初始值')),
             'type': _text(cell(row, '数据类型')),
@@ -111,6 +116,13 @@ def parse_parameters(path: Path) -> list[dict[str, Any]]:
             'selection': _text(cell(row, '参数选择')),
         })
     parameters.sort(key=lambda item: (float(item['address']) if str(item['address']).replace('.', '', 1).isdigit() else 10**12, item['address']))
+    segment_order = {}
+    for parameter in parameters:
+        segment_order.setdefault(parameter['segment'], parameter['address'])
+    remap = {segment: index for index, segment in enumerate(
+        sorted(segment_order, key=lambda segment: (float(segment_order[segment]) if str(segment_order[segment]).replace('.', '', 1).isdigit() else 10**12, segment_order[segment])), 1)}
+    for parameter in parameters:
+        parameter['segment'] = remap[parameter['segment']]
     return parameters
 
 

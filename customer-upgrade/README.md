@@ -1,6 +1,6 @@
-# PLC BCMU 服务控制台
+# PLC BMS 数据监控工具
 
-本机使用时双击 `customer-upgrade/PLC升级BCMU.exe`，网页会自动打开。后续本机更新覆盖同一路径的 EXE。
+本机使用时双击 `customer-upgrade/PLC-BMS-Data-Console.exe`，网页会自动打开。后续本机更新覆盖同一路径的 EXE。
 
 ## 功能与页面规划
 
@@ -72,17 +72,17 @@
 
 ### 参数配置
 
-参数配置页加载 Excel「配置参数」工作表的全部参数，表格列为地址、参数名、实际参数值、回读参数值和结果。实际参数值可以直接编辑；结果小图标灰色表示还没有回读值，绿色表示实际值与回读值一致，红色表示不一致。点击参数行选中后可以执行单段下载或单段查询；顶部还提供全部下载和全部查询。当前只完成界面，参数下发、JSON 下发 PLC 和回读逻辑待接入。
+参数配置页加载 Excel「配置参数」工作表的全部参数，表格列为段号、地址、参数名、实际参数值、回读参数值和结果；段号相同的行使用相同浅色底纹，不同段交替区分。实际参数值可以直接编辑；结果小图标灰色表示还没有回读值，绿色表示实际值与回读值一致，红色表示不一致。点击参数行选中后可以执行单段下载或单段查询；顶部还提供全部下载和全部查询。当前只完成界面，参数下发、JSON 下发 PLC 和回读逻辑待接入。
 
 当前只完成界面，参数下发、JSON 下发 PLC 和回读逻辑待接入；实际值编辑和一致性图标已经预留。
 
 ## 使用软件升级
 
-交付时发给客户 `dist/PLC-BCMU-Upgrader.zip` 和要升级的 `.hex` 固件。客户在可访问 PLC 的 64 位 Windows 电脑上完整解压 ZIP，保留 `PLC-BCMU-Upgrader.exe` 和同目录的 `_internal`，再双击 EXE。网页会弹出连接窗口。输入 PLC IPv4 地址和 `admin` 的 SSH 密码后点击「连接 PLC」。连接成功后点击「查询设备」，确认目标设备在线，在「升级目标」中选择 BCMU（Net 0）或 BMU（Net 1），再选择该类型对应的 `.hex` 文件并点击「开始升级」。任务结束后可以继续使用该连接，也可以在页面顶部点击「断开连接」。
+交付时发给客户 `dist/PLC-BMS-Data-Console.zip` 和要升级的 `.hex` 固件。客户在可访问 PLC 的 64 位 Windows 电脑上完整解压 ZIP，保留 `PLC-BMS-Data-Console.exe` 和同目录的 `_internal`，再双击 EXE。网页会弹出连接窗口。输入 PLC IPv4 地址和 `admin` 的 SSH 密码后点击「连接 PLC」。连接成功后点击「查询设备」，确认目标设备在线，在「升级目标」中选择 BCMU（Net 0）或 BMU（Net 1），再选择该类型对应的 `.hex` 文件并点击「开始升级」。任务结束后可以继续使用该连接，也可以在页面顶部点击「断开连接」。
 
-如果 EXE 无法打开，双击解压后的 `Diagnose.cmd`，将自动打开的 `PLC-BCMU-Upgrader-Diagnostics-*.txt` 发给技术支持。诊断会尝试检查本机启动、收集对应的 Windows 事件，并记录文件和权限信息。它不会连接 PLC 或更改 Windows 安全设置。程序本身的启动日志位于 `%LOCALAPPDATA%\PLC-CAN-Upgrader\startup.log`。
+如果 EXE 无法打开，双击解压后的 `Diagnose.cmd`，将自动打开的 `PLC-BMS-Data-Console-Diagnostics-*.txt` 发给技术支持。诊断会尝试检查本机启动、收集对应的 Windows 事件，并记录文件和权限信息。它不会连接 PLC 或更改 Windows 安全设置。程序本身的启动日志位于 `%LOCALAPPDATA%\PLC-BMS-Data-Console\startup.log`。
 
-已有获准使用的 Windows x64 Python 3.12 时，可发放不含 EXE 的 `dist/PLC-BCMU-Upgrader-Python.zip`。完整解压后双击 `Start-PLC-Upgrader.cmd`。启动脚本会离线安装包内缺少的 SSH 依赖，随后自动打开网页。此分发包包含可读的应用源文件。
+已有获准使用的 Windows x64 Python 3.12 时，可发放不含 EXE 的 `dist/PLC-BMS-Data-Console-Python.zip`。完整解压后双击 `Start-PLC-Upgrader.cmd`。启动脚本会离线安装包内缺少的 SSH 依赖，随后自动打开网页。此分发包包含可读的应用源文件。
 
 软件升级标签页的「下载升级日志」会弹出 PLC 上最近两次升级的记录。点击对应记录旁的「下载」即可保存原始日志文件。刚完成升级时可点击「刷新」获取最新列表。
 
@@ -102,9 +102,9 @@
 
 准备与目标设备匹配、已验证的编译后 `PCWE` 运行目录和现有 PLCnext gRPC 依赖目录。gRPC 依赖目录包含生成的 `stubs`、x86_64 Linux Python 3.12 的 `grpcio` wheel 和 `protobuf` wheel。在仓库根目录执行以下命令，将路径换成实际目录。
 
-完成下面的 PLC 运行文件和 `$data` 准备步骤后，本机更新使用 `python -m PyInstaller --noconfirm --onefile --name PLC升级BCMU --paths python --hidden-import xlrd --hidden-import openpyxl --hidden-import et_xmlfile @data --distpath customer-upgrade --workpath build/customer-web-bundle --specpath build/customer-web-bundle customer-upgrade/launcher.py`。
+完成下面的 PLC 运行文件和 `$data` 准备步骤后，本机更新使用 `python -m PyInstaller --noconfirm --onefile --name PLC-BMS-Data-Console --paths python --hidden-import xlrd --hidden-import openpyxl --hidden-import et_xmlfile @data --distpath customer-upgrade --workpath build/customer-web-bundle --specpath build/customer-web-bundle customer-upgrade/launcher.py`。
 
-需要给客户分发时再构建 `dist/PLC-BCMU-Upgrader.zip`。便携包含启动程序和运行库，客户无需安装 Python 或 PLCnext Engineer。当前构建未签名，受管电脑可能需要 IT 批准。
+需要给客户分发时再构建 `dist/PLC-BMS-Data-Console.zip`。便携包含启动程序和运行库，客户无需安装 Python 或 PLCnext Engineer。当前构建未签名，受管电脑可能需要 IT 批准。
 
 ```powershell
 python -m pip install -r customer-upgrade/requirements.txt pyinstaller==6.22.3
@@ -113,13 +113,13 @@ $data = @(foreach ($file in @('customer-upgrade/index.html', 'customer-upgrade/d
     '--add-data'
     "$((Resolve-Path $file).Path):."
 })
-python -m PyInstaller --noconfirm --onedir --name PLC-BCMU-Upgrader --paths python --hidden-import xlrd --hidden-import openpyxl --hidden-import et_xmlfile @data --distpath build/customer-web-portable --workpath build/customer-web-bundle --specpath build/customer-web-bundle customer-upgrade/launcher.py
-if ($LASTEXITCODE -ne 0) { throw 'Could not build PLC BCMU Upgrader.' }
-Copy-Item -LiteralPath customer-upgrade/Diagnose.cmd -Destination build/customer-web-portable/PLC-BCMU-Upgrader
+python -m PyInstaller --noconfirm --onedir --name PLC-BMS-Data-Console --paths python --hidden-import xlrd --hidden-import openpyxl --hidden-import et_xmlfile @data --distpath build/customer-web-portable --workpath build/customer-web-bundle --specpath build/customer-web-bundle customer-upgrade/launcher.py
+if ($LASTEXITCODE -ne 0) { throw 'Could not build PLC BMS Data Console.' }
+Copy-Item -LiteralPath customer-upgrade/Diagnose.cmd -Destination build/customer-web-portable/PLC-BMS-Data-Console
 New-Item -ItemType Directory -Path dist -Force | Out-Null
-Compress-Archive -Path build/customer-web-portable/PLC-BCMU-Upgrader -DestinationPath dist/PLC-BCMU-Upgrader.zip -Force
+Compress-Archive -Path build/customer-web-portable/PLC-BMS-Data-Console -DestinationPath dist/PLC-BMS-Data-Console.zip -Force
 python -m pip download --only-binary=:all: --platform win_amd64 --python-version 3.12 --implementation cp --abi cp312 -r customer-upgrade/requirements.txt --dest build/customer-web-portable/python-wheels
-python customer-upgrade/build_python_package.py --assets build/customer-web-assets --wheels build/customer-web-portable/python-wheels --output dist/PLC-BCMU-Upgrader-Python.zip
+python customer-upgrade/build_python_package.py --assets build/customer-web-assets --wheels build/customer-web-portable/python-wheels --output dist/PLC-BMS-Data-Console-Python.zip
 ```
 
 `index.html` 由同一个 Windows 工具提供。它使用本地 HTTP 服务连接 SSH，单独双击 HTML 文件无法启动升级。

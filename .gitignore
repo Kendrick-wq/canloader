@@ -6,6 +6,7 @@ build
 /dist.zip
 /data/
 /customer-upgrade/PLC升级BCMU.exe
+/customer-upgrade/PLC-BMS-Data-Console.exe
 __pycache__/
 *.py[cod]
 .venv/

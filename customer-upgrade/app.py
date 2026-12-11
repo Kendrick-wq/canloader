@@ -45,7 +45,7 @@ DRIVER_INSTALL_REQUIRED = 3
 REMOTE = "/opt/canloader"
 UPGRADE_LOG = re.compile(r"upgrade-(?:[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}(?:_[0-9]+)?|latest|previous)\.log")
 MAX_LOG = 16 * 1024 * 1024
-STATE_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PLC-CAN-Upgrader"
+STATE_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PLC-BMS-Data-Console"
 
 CLEAR_UPGRADE_LOGS = """
 from contextlib import ExitStack
@@ -1098,7 +1098,7 @@ def main():
             logging.info("Startup check passed.")
             print("Startup check passed.", flush=True)
             return
-        print(f"PLC Upgrade BCMU: {url}", flush=True)
+        print(f"PLC BMS Data Console: {url}", flush=True)
         if not args.no_browser:
             logging.info("Requesting launch in the default browser.")
             if webbrowser.open(url):

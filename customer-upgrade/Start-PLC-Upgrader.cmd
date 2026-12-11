@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title PLC BCMU Upgrader
+title PLC BMS Data Console
 pushd "%~dp0"
 if errorlevel 1 goto launch_error
 
@@ -39,7 +39,7 @@ echo Preparing application dependencies. This step runs once.
 if errorlevel 1 goto dependencies_error
 
 :run_upgrader
-echo Starting PLC BCMU Upgrader...
+echo Starting PLC BMS Data Console...
 if /I "%~1"=="--startup-check" (
     "%PLC_PYTHON%" %PLC_PYTHON_ARGS% launcher.py --startup-check
     if errorlevel 1 goto launch_error
@@ -65,7 +65,7 @@ goto failed
 
 :launch_error
 echo The upgrader could not start. Check the error above and the startup log at:
-echo "%LOCALAPPDATA%\PLC-CAN-Upgrader\startup.log"
+echo "%LOCALAPPDATA%\PLC-BMS-Data-Console\startup.log"
 
 :failed
 if /I not "%~1"=="--startup-check" pause

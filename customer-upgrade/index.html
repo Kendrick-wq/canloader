@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PLC BCMU 服务控制台</title>
+<title>PLC BMS 数据监控工具</title>
 <style>
   :root {
     color-scheme: light;
@@ -1102,6 +1102,10 @@
   .parameter-table tbody tr.parameter-row { cursor: pointer; }
   .parameter-table tbody tr.parameter-row:hover td { background: #f7fafc; }
   .parameter-table tbody tr.parameter-row[aria-selected="true"] td { background: #eef8f4; }
+  .parameter-table tbody tr.parameter-row[data-segment-alt="true"] td { background: #f6faf8; }
+  .parameter-table tbody tr.parameter-row[data-segment-alt="true"]:hover td { background: #eef7f3; }
+  .parameter-table tbody tr.parameter-row[data-segment-alt="true"][aria-selected="true"] td { background: #eef8f4; }
+  .parameter-table .param-segment { width: 64px; color: #64748b; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .parameter-table .param-address { width: 92px; color: #526174; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .parameter-table .param-name { min-width: 260px; color: #1d3448; }
   .parameter-table .param-name small { display: block; margin-top: 2px; color: #7b8b9a; font-size: 10px; }
@@ -1219,8 +1223,8 @@
         </svg>
       </span>
       <div class="brand-copy">
-        <h1>PLC BCMU 服务控制台</h1>
-        <p>数据 · 参数 · 升级</p>
+        <h1>PLC BMS 数据监控工具</h1>
+        <p>数据监控 · 参数配置 · 软件升级</p>
       </div>
     </div>
     <div class="context-bar">
@@ -1487,7 +1491,7 @@
         <section class="panel">
           <div class="table-scroll">
             <table class="parameter-table">
-              <thead><tr><th>地址</th><th>参数名</th><th>实际参数值</th><th>回读参数值</th><th>结果</th></tr></thead>
+              <thead><tr><th>段号</th><th>地址</th><th>参数名</th><th>实际参数值</th><th>回读参数值</th><th>结果</th></tr></thead>
               <tbody id="params-body"></tbody>
             </table>
           </div>
@@ -1701,8 +1705,8 @@
   const networkNames = {0: 'BCMU', 1: 'BMU'};
   const transferLabels = {release:'CAN 驱动和脚本', dependencies:'Python 依赖', firmware:'HEX 固件'};
   const I18N_EN = Object.freeze({
-    'PLC BCMU 服务控制台': 'PLC BCMU Service Console',
-    '数据 · 参数 · 升级': 'Data · Parameters · Upgrade',
+    'PLC BMS 数据监控工具': 'PLC BMS Data Console',
+    '数据监控 · 参数配置 · 软件升级': 'BMS Data · Parameters · Upgrade',
     '当前设备': 'Current device',
     '未选择设备': 'No device selected',
     '未连接': 'Disconnected',
@@ -2118,6 +2122,7 @@
     return `${match[1]}${englishText(match[2])}${match[3]}`;
   }
   function translatePage() {
+    document.title = language === 'en' ? 'PLC BMS Data Console' : 'PLC BMS 数据监控工具';
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let node;
     while ((node = walker.nextNode())) {
@@ -3259,7 +3264,12 @@
       const row = document.createElement('tr');
       row.className = 'parameter-row';
       row.dataset.address = String(parameter.address);
+      row.dataset.segment = String(parameter.segment);
+      row.dataset.segmentAlt = String(Number(parameter.segment) % 2 === 0);
       row.setAttribute('aria-selected', 'false');
+      const segment = document.createElement('td');
+      segment.className = 'param-segment';
+      segment.textContent = String(parameter.segment ?? '');
       const address = document.createElement('td');
       address.className = 'param-address';
       address.textContent = String(parameter.address);
@@ -3290,7 +3300,7 @@
       const result = document.createElement('span');
       result.className = 'param-result';
       resultCell.append(result);
-      row.append(address, name, actual, readback, resultCell);
+      row.append(segment, address, name, actual, readback, resultCell);
       row.addEventListener('click', () => selectParameter(parameter, row));
       updateParameterResult(parameter, result);
       body.append(row);
