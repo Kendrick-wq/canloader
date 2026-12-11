@@ -94,12 +94,14 @@ class Segment:
     items: list[Item] = field(default_factory=list)
 
 
-def load_job(path: Path) -> tuple[int, str, list[Segment]]:
+def load_job(path: Path) -> tuple[int, str, list[Segment], bool]:
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     cluster = int(data.get("cluster", 80))
     action = str(data.get("action", "write")).lower()
-    if action not in {"read", "write"}:
-        raise ValueError("action must be 'read' or 'write'")
+    if action not in {"read", "write", "enter", "exit"}:
+        raise ValueError("action must be 'read', 'write', 'enter' or 'exit'")
+    if action in {"enter", "exit"}:
+        return cluster, action, [], False
     segments = []
     for raw_segment in data.get("segments", []):
         items = []
@@ -121,7 +123,7 @@ def load_job(path: Path) -> tuple[int, str, list[Segment]]:
     segments.sort(key=lambda segment: segment.segment)
     if not segments:
         raise ValueError("job contains no segments")
-    return cluster, action, segments
+    return cluster, action, segments, bool(data.get("config_ready", False))
 
 
 class ParamChannel:
@@ -281,47 +283,56 @@ def build_write_frames(base: int, nbytes: int, packet: bytes) -> list[bytes]:
 
 
 def run(job_path: Path, result_path: Path, prefix: str, timeout: float, dry_run: bool) -> dict[str, Any]:
-    cluster, action, segments = load_job(job_path)
+    cluster, action, segments, config_ready = load_job(job_path)
     channel = ParamChannel(cluster, prefix, timeout, dry_run)
     result: dict[str, Any] = {"cluster": cluster, "action": action, "state": "running", "segments": []}
     try:
-        if not dry_run:
-            channel.enter_config()
-        for segment in segments:
-            result_segment = {"segment": segment.segment, "state": "completed", "items": []}
-            if action == "write":
-                raw = b"".join(encode_value(item.value, item.type_name, item.size) for item in segment.items)
-                channel.write_segment(segment.base_address, raw)
-            if dry_run:
-                result_segment["items"] = [
-                    {"address": item.address, "readback": None, "actual": item.value,
-                     "match": None} for item in segment.items
-                ]
+        if action in {"enter", "exit"}:
+            if not dry_run:
+                if action == "enter":
+                    channel.enter_config()
+                else:
+                    channel.exit_config()
+            result["state"] = "completed"
+            result["config"] = "entered" if action == "enter" else "exited"
+        else:
+            if not dry_run and not config_ready:
+                channel.enter_config()
+            for segment in segments:
+                result_segment = {"segment": segment.segment, "state": "completed", "items": []}
+                if action == "write":
+                    raw = b"".join(encode_value(item.value, item.type_name, item.size) for item in segment.items)
+                    channel.write_segment(segment.base_address, raw)
+                if dry_run:
+                    result_segment["items"] = [
+                        {"address": item.address, "readback": None, "actual": item.value,
+                         "match": None} for item in segment.items
+                    ]
+                    result["segments"].append(result_segment)
+                    continue
+                for item in segment.items:
+                    try:
+                        readback = channel.read_one(item.address, item.size)
+                        actual = None if item.value is None else int(str(item.value), 0)
+                        result_segment["items"].append({
+                            "address": item.address,
+                            "readback": readback,
+                            "actual": actual,
+                            "match": actual is None or actual == readback,
+                        })
+                    except Exception as exc:
+                        result_segment["state"] = "failed"
+                        result_segment["error"] = str(exc)
+                        result_segment["items"].append({"address": item.address, "error": str(exc)})
+                        break
                 result["segments"].append(result_segment)
-                continue
-            for item in segment.items:
-                try:
-                    readback = channel.read_one(item.address, item.size)
-                    actual = None if item.value is None else int(str(item.value), 0)
-                    result_segment["items"].append({
-                        "address": item.address,
-                        "readback": readback,
-                        "actual": actual,
-                        "match": actual is None or actual == readback,
-                    })
-                except Exception as exc:
-                    result_segment["state"] = "failed"
-                    result_segment["error"] = str(exc)
-                    result_segment["items"].append({"address": item.address, "error": str(exc)})
-                    break
-            result["segments"].append(result_segment)
         result["state"] = "failed" if any(item["state"] != "completed" for item in result["segments"]) else "completed"
     except Exception as exc:
         result["state"] = "failed"
         result["error"] = str(exc)
     finally:
         try:
-            if not dry_run:
+            if not dry_run and action not in {"enter", "exit"} and not config_ready:
                 channel.exit_config()
         except Exception:
             pass

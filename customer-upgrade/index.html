@@ -1096,6 +1096,12 @@
   .params-legend i { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
   .params-legend i[data-state="same"] { background: #10b981; }
   .params-legend i[data-state="different"] { background: #ef4444; }
+  .params-config-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+  .params-config-row button { min-height: 28px; padding: 4px 9px; font-size: 11px; }
+  .config-status { padding: 4px 9px; border-radius: 999px; background: #eef2f6; color: #64748b; font-size: 11px; font-weight: 650; }
+  .config-status[data-state="in"] { background: #dcfce7; color: #047857; }
+  .config-status[data-state="working"] { background: #fff0d4; color: #734a13; }
+  .config-status[data-state="failed"] { background: #fee2e2; color: #b91c1c; }
   .params-legend i:nth-of-type(2) { margin-left: 5px; }
   .params-legend i:nth-of-type(3) { margin-left: 5px; }
   .parameter-table { min-width: 780px; }
@@ -1487,6 +1493,11 @@
           <span class="context-chip" id="params-count">0 个参数</span>
           <span class="params-legend"><i data-state="same"></i>一致 <i data-state="different"></i>不一致 <i data-state="unknown"></i>未回读</span>
         </div>
+        <div class="params-config-row">
+          <span id="params-config-status" class="config-status" data-state="out">未进入参数配置</span>
+          <button id="params-enter-config" class="outline" type="button">进入参数配置</button>
+          <button id="params-exit-config" class="outline" type="button" hidden>退出参数配置</button>
+        </div>
         <p id="params-status" class="notice" role="status">选择参数行后可以单独下载或查询；也可以全部下载或全部查询。</p>
         <section class="panel">
           <div class="table-scroll">
@@ -1717,6 +1728,13 @@
     'SSH 已断开': 'SSH disconnected',
     '数据查看': 'Data View',
     '参数配置': 'Parameters',
+    '进入参数配置': 'Enter Parameter Mode',
+    '退出参数配置': 'Exit Parameter Mode',
+    '未进入参数配置': 'Parameter mode not entered',
+    '已进入参数配置': 'Parameter mode entered',
+    '正在进入…': 'Entering…',
+    '正在退出…': 'Exiting…',
+    '参数配置状态切换失败': 'Parameter mode change failed',
     '软件升级': 'Software Upgrade',
     '升级中': 'Upgrading',
     '工作区模块': 'Workspace modules',
@@ -2239,6 +2257,8 @@
   let parameterRows = [];
   let selectedParameter = null;
   let parameterJobRunning = false;
+  let parameterJobMode = 'job';
+  let parameterConfigEntered = false;
   let parameterTimer = null;
   let currentDevices = [];
   let toastTimer = null;
@@ -2500,8 +2520,12 @@
     selectDataView(dataView, false);
     dataRenderedToken = data.token ?? template.name;
     if (storage.recording) stopStorage();
+    parameterConfigEntered = false;
+    parameterJobRunning = false;
+    clearTimeout(parameterTimer);
     renderCommandList();
     updateStorageControls();
+    updateParameterButtons();
   }
   function fieldFor(data, main, sub) {
     const group = data.mainIndices.find(item => item.index === String(main));
@@ -3239,13 +3263,19 @@
     return String(parameter.actual ?? '') === String(parameter.readback) ? 'same' : 'different';
   }
   function updateParameterButtons() {
-    const ready = parameterRows.length > 0 && !parameterJobRunning;
+    const ready = parameterRows.length > 0 && !parameterJobRunning && parameterConfigEntered;
     byId('params-query-all').disabled = !ready;
     byId('params-download-all').disabled = !ready;
     byId('params-query-one').disabled = !ready || !selectedParameter;
     byId('params-download-one').disabled = !ready || !selectedParameter;
     byId('params-count').textContent = `${parameterRows.length} 个参数`;
     byId('params-device').textContent = `第 ${clusterAddress - 79} 簇 · ${clusterAddress}`;
+    byId('params-enter-config').disabled = parameterJobRunning || parameterConfigEntered || !parameterRows.length;
+    byId('params-exit-config').hidden = !parameterConfigEntered;
+    byId('params-exit-config').disabled = parameterJobRunning;
+    const status = byId('params-config-status');
+    status.dataset.state = parameterConfigEntered ? 'in' : 'out';
+    status.textContent = parameterConfigEntered ? '已进入参数配置' : '未进入参数配置';
   }
   function selectParameter(parameter, row) {
     selectedParameter = parameter;
@@ -3386,26 +3416,68 @@
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '无法读取参数任务状态。');
       if (result.state === 'running' || result.state === 'starting') {
-        byId('params-status').textContent = 'PLC 正在执行参数任务，请等待回读结果…';
+        byId('params-status').textContent = parameterJobMode === 'enter'
+          ? '正在进入参数配置模式，等待 BCMU 确认…'
+          : parameterJobMode === 'exit' ? '正在退出参数配置模式…'
+            : 'PLC 正在执行参数任务，请等待回读结果…';
         parameterTimer = setTimeout(pollParameterJob, 700);
         return;
       }
+      const mode = parameterJobMode;
       stopParameterPolling();
       if (result.state === 'completed') {
-        applyParameterResult(result.result);
-        byId('params-status').textContent = '参数任务完成，已更新回读值和结果。';
+        if (mode === 'enter') {
+          parameterConfigEntered = true;
+          byId('params-status').textContent = '已进入参数配置模式，可以开始参数下载或查询。';
+        } else if (mode === 'exit') {
+          parameterConfigEntered = false;
+          byId('params-status').textContent = '已退出参数配置模式。';
+        } else {
+          applyParameterResult(result.result);
+          byId('params-status').textContent = '参数任务完成，已更新回读值和结果。';
+        }
       } else if (result.state === 'cancelled') {
         byId('params-status').textContent = '参数任务已取消。';
       } else {
         byId('params-status').textContent = `参数任务失败：${result.error || result.result?.error || '未知错误'}`;
       }
+      updateParameterButtons();
     } catch (error) {
       stopParameterPolling();
       byId('params-status').textContent = `参数任务失败：${error.message}`;
     }
   }
+  async function startParameterConfig(action) {
+    if (parameterJobRunning) return;
+    parameterJobMode = action;
+    parameterJobRunning = true;
+    updateParameterButtons();
+    byId('params-config-status').dataset.state = 'working';
+    byId('params-config-status').textContent = action === 'enter' ? '正在进入…' : '正在退出…';
+    byId('params-status').textContent = action === 'enter'
+      ? '正在发送进入参数配置命令…' : '正在发送退出参数配置命令…';
+    try {
+      const response = await fetch('/params/start', {
+        method: 'POST',
+        headers: {...headers, 'Content-Type': 'application/json'},
+        body: JSON.stringify({cluster: clusterAddress, action, segments: []}),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '参数配置命令发送失败。');
+      parameterTimer = setTimeout(pollParameterJob, 400);
+    } catch (error) {
+      stopParameterPolling();
+      byId('params-config-status').dataset.state = 'failed';
+      byId('params-config-status').textContent = '参数配置状态切换失败';
+      byId('params-status').textContent = `参数任务失败：${error.message}`;
+    }
+  }
   async function runParameterJob(action, scope) {
     if (parameterJobRunning) return;
+    if (!parameterConfigEntered) {
+      showToast('请先进入参数配置模式。', 'error');
+      return;
+    }
     if (scope === 'one' && !selectedParameter) {
       showToast('请先点击一行参数，再执行单段操作。', 'error');
       return;
@@ -3422,6 +3494,7 @@
       }
     }
     renderParameters();
+    parameterJobMode = 'job';
     parameterJobRunning = true;
     updateParameterButtons();
     byId('params-status').textContent = `${action === 'write' ? '正在下载' : '正在查询'} ${segments.length} 段参数…`;
@@ -3429,7 +3502,7 @@
       const response = await fetch('/params/start', {
         method: 'POST',
         headers: {...headers, 'Content-Type': 'application/json'},
-        body: JSON.stringify({cluster: clusterAddress, action, segments}),
+        body: JSON.stringify({cluster: clusterAddress, action, segments, config_ready: true}),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '无法启动参数任务。');
@@ -3946,6 +4019,10 @@
       environmentCheckedAddress = null;
       if (byId('environment-dialog').open) byId('environment-dialog').close();
       if (storage.recording) stopStorage();
+      parameterConfigEntered = false;
+      parameterJobRunning = false;
+      clearTimeout(parameterTimer);
+      updateParameterButtons();
     }
     if (!currentDevices.length) renderDeviceTree(currentDevices);
     applyTargetHighlight();
@@ -4465,6 +4542,8 @@
     button.addEventListener('click', openConnection);
   }
   byId('params-search').addEventListener('input', renderParameters);
+  byId('params-enter-config').addEventListener('click', () => startParameterConfig('enter'));
+  byId('params-exit-config').addEventListener('click', () => startParameterConfig('exit'));
   byId('params-download-one').addEventListener('click', () => runParameterJob('write', 'one'));
   byId('params-query-one').addEventListener('click', () => runParameterJob('read', 'one'));
   byId('params-download-all').addEventListener('click', () => runParameterJob('write', 'all'));
