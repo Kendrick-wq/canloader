@@ -14,6 +14,7 @@ import io
 import ipaddress
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import re
@@ -29,6 +30,10 @@ import zipfile
 
 import paramiko
 from canloader.firmware import parse_firmware
+from canloader.params import type_size
+from canloader.telemetry import ADSC_INDICES
+from canloader.work_state import work_state_frame
+from debug_login import load_debug_login
 from live_data import CanFeed, index_fields
 from template_parser import TemplateError, parse_template
 
@@ -46,6 +51,43 @@ REMOTE = "/opt/canloader"
 UPGRADE_LOG = re.compile(r"upgrade-(?:[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}(?:_[0-9]+)?|latest|previous)\.log")
 MAX_LOG = 16 * 1024 * 1024
 STATE_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PLC-BMS-Data-Console"
+MEASUREMENT_GROUPS = {"adsc": ("first", "other"), "cvow": ("afe",)}
+
+
+def measurement_rules(data, *, legacy=False):
+    if not isinstance(data, dict):
+        raise ValueError("无效的异常规则。")
+    rules = {}
+    for name, groups in MEASUREMENT_GROUPS.items():
+        source = data.get(name, {})
+        if not isinstance(source, dict):
+            raise ValueError("无效的异常规则。")
+        rules[name] = {}
+        for group in groups:
+            rule = source.get(group, {"operator": "lt", "threshold": None})
+            if legacy and isinstance(rule, list) and len(rule) == 2:
+                lower, upper = rule
+                # A legacy range with both sides set requires a new choice of direction.
+                if lower is None and upper is not None:
+                    rule = {"operator": "gt", "threshold": upper}
+                else:
+                    rule = {"operator": "lt", "threshold": lower if upper is None else None}
+            if not isinstance(rule, dict) or rule.get("operator") not in ("lt", "gt") or "threshold" not in rule:
+                raise ValueError("请选择有效的比较条件。")
+            threshold = rule["threshold"]
+            if threshold is not None and (type(threshold) not in (int, float) or not math.isfinite(threshold)):
+                raise ValueError("阈值必须是有效数字。")
+            rules[name][group] = {"operator": rule["operator"], "threshold": threshold}
+    return rules
+
+
+def load_measurement_rules():
+    try:
+        return measurement_rules(
+            json.loads((STATE_DIR / "measurement-rules.json").read_text(encoding="utf-8")), legacy=True,
+        )
+    except (OSError, ValueError, OverflowError):
+        return measurement_rules({})
 
 CLEAR_UPGRADE_LOGS = """
 from contextlib import ExitStack
@@ -506,6 +548,7 @@ class ParamJob:
         self.state = "starting"
         self.error = ""
         self.result = None
+        self.progress = None
         self.channel = None
         self.cancelled = Event()
         Thread(target=self.run, daemon=True, name="bcmu-params").start()
@@ -527,7 +570,12 @@ class ParamJob:
             stdin, stdout, stderr = self.client.exec_command(self.command, timeout=600)
             self.channel = stdout.channel
             self.state = "running"
-            stdout.read()
+            for line in stdout:
+                if isinstance(line, bytes):
+                    line = line.decode(errors="replace")
+                if match := re.fullmatch(r"PARAM_PROGRESS (\d+) (\d+) (\d+)\s*", line):
+                    completed, total, segment = map(int, match.groups())
+                    self.progress = {"completed": completed, "total": total, "segment": segment}
             error = stderr.read().decode(errors="replace").strip()
             with self.client.open_sftp() as files:
                 try:
@@ -552,7 +600,7 @@ class ParamJob:
 
     def snapshot(self):
         return {"job_id": self.job_id, "state": self.state, "error": self.error,
-                "result": self.result}
+                "progress": self.progress, "result": self.result}
 
     def cancel(self):
         self.cancelled.set()
@@ -623,6 +671,7 @@ class LocalServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         self.host = f"127.0.0.1:{self.server_port}"
         self.token = secrets.token_urlsafe(32)
+        self.debug_login = load_debug_login(STATE_DIR / "debug-login.json")
         self.job = None
         self.discovery = None
         self.device = None
@@ -657,17 +706,48 @@ class LocalServer(ThreadingHTTPServer):
             self.param_job.cancel()
             self.param_job = None
 
+    def template_write_segment(self, token, segment):
+        if not isinstance(token, str) or not self.template_data or token != self.template_token:
+            raise ValueError("模板已变化，请重新加载模板后再下载。")
+        rows = sorted(
+            (row for row in self.template_data["parameters"] if row["segment"] == segment),
+            key=lambda row: int(row["address"]),
+        )
+        if not rows:
+            raise ValueError("当前模板中没有所选参数段。")
+        return {
+            "segment": segment, "base_address": int(rows[0]["address"]),
+            "type_size": type_size(rows[0]["type"], 2),
+            "items": [
+                {"address": int(row["address"]), "type": row["type"], "value": row["initial"]}
+                for row in rows
+            ],
+        }
+
     def start_params(self, job):
+        device = self.device
         status = self.environment_status()
         if not status["ready"]:
             raise RuntimeError("运行环境缺少" + "、".join(status["missing"]))
         with self.lock:
             if self.busy():
                 raise RuntimeError("PLC 正在执行其他操作。")
+            if device is None or self.device is not device or not device.connected():
+                raise RuntimeError("PLC 连接已变化，请重试。")
+            if str(job.get("action", "write")).lower() == "write":
+                requested = job["segments"][0]
+                if not isinstance(requested, dict) or type(requested.get("segment")) is not int:
+                    raise ValueError("请选择有效的模板参数段。")
+                segment = self.template_write_segment(job.get("template_token"), requested["segment"])
+                job = {
+                    "cluster": job.get("cluster", 80), "action": "write", "segments": [segment],
+                    "config_ready": job.get("config_ready", False),
+                }
             self.stop_can_feed()
             job_id = secrets.token_hex(12)
-            command = f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} --params {job_id}"
-            self.param_job = ParamJob(self.device.client, job_id, job, command)
+            command = (f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} "
+                       f"--params {job_id} --release {status['release']}")
+            self.param_job = ParamJob(device.client, job_id, job, command)
             return self.param_job.snapshot()
 
     def params_status(self):
@@ -694,13 +774,16 @@ class LocalServer(ThreadingHTTPServer):
 
     def stop_storage(self):
         with self.lock:
-            session = self.storage_session
-            if session is None:
-                return {"state": "idle"}
-            session.close()
-            result = session.status()
-            self.storage_session = None
-            return result
+            return self._stop_storage()
+
+    def _stop_storage(self):
+        session = self.storage_session
+        if session is None:
+            return {"state": "idle"}
+        session.close()
+        result = session.status()
+        self.storage_session = None
+        return result
 
     def storage_status(self):
         with self.lock:
@@ -709,20 +792,55 @@ class LocalServer(ThreadingHTTPServer):
             return self.storage_session.status()
 
     def active_query(self, main, length, address=80):
+        device = self.device
         status = self.environment_status()
         if not status["ready"]:
             raise RuntimeError("运行环境缺少" + "、".join(status["missing"]))
         with self.lock:
             if self.busy():
                 raise RuntimeError("PLC 正在执行其他操作。")
+            if device is None or self.device is not device or not device.connected():
+                raise RuntimeError("PLC 连接已变化，请重试。")
             command = (f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} "
-                       f"--query {main},0,{length},{int(address)}")
-            _, stdout, stderr = self.device.client.exec_command(command, timeout=15)
+                       f"--query {main},0,{length},{int(address)} --release {status['release']}")
+            if main in ADSC_INDICES and self.can_feed is not None:
+                self.can_feed.clear_measurements(address, (main, 162))
+            _, stdout, stderr = device.client.exec_command(command, timeout=15)
             output = stdout.read().decode(errors="replace")
             error = stderr.read().decode(errors="replace")
-            if "QUERY_SENT" not in output:
+            match = re.search(r"^QUERY_SENT(?: (\d+)(?: (\d+) (\d+))?)?$", output, re.M)
+            if not match:
                 raise RuntimeError(error.strip() or output.strip() or "主动查询未发送成功。")
-            return {"state": "sent", "main": main, "length": length}
+            result = {"state": "sent", "main": main, "length": int(match[1]) if match[1] else length}
+            if match[2]:
+                result.update(cellsPerBmu=int(match[2]), totalCells=int(match[3]))
+            return result
+
+    def send_work_state(self, action, address):
+        frame = work_state_frame(action, address)
+        device = self.device
+        status = self.environment_status()
+        if not status["ready"]:
+            raise RuntimeError("运行环境缺少" + "、".join(status["missing"]))
+        with self.lock:
+            if self.busy():
+                raise RuntimeError("PLC 正在执行其他操作。")
+            if device is None or self.device is not device or not device.connected():
+                raise RuntimeError("PLC 连接已变化，请重试。")
+            self.parameter_busy = True
+        try:
+            destination = (frame.can_id >> 8) & 0xFF
+            command = (f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} "
+                       f"--work-state {quote(action)} --destination {destination} --release {status['release']}")
+            _, stdout, stderr = device.client.exec_command(command, timeout=20)
+            output = stdout.read().decode(errors="replace")
+            error = stderr.read().decode(errors="replace")
+            if "WORK_STATE_SENT" not in output.splitlines():
+                raise RuntimeError(error.strip() or "CAN 模块未确认接收指令。")
+            return {"state": "sent", "action": action, "address": address}
+        finally:
+            with self.lock:
+                self.parameter_busy = False
 
     def stop_capture(self):
         if self.capture is not None:
@@ -858,9 +976,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         if self.path == "/":
             page = (ASSETS / "index.html").read_text(encoding="utf-8")
-            return self.send_data(200, page.replace("__UPGRADE_TOKEN__", self.server.token).encode(), "text/html; charset=utf-8")
+            address = self.server.debug_login[0] if self.server.debug_login else ""
+            page = page.replace("__UPGRADE_TOKEN__", self.server.token).replace("__DEBUG_PLC_ADDRESS__", address)
+            return self.send_data(200, page.encode(), "text/html; charset=utf-8")
         if not self.permitted():
             return self.send_error(403)
+        if self.path == "/measurement-rules":
+            return self.send_json(200, load_measurement_rules())
         if match := re.fullmatch(r"/can-data\?(8[0-8])&([0-9a-f]{32})", self.path):
             return self.send_json(200, self.server.can_data(int(match[1]), match[2]))
         if self.path == "/capture/status":
@@ -962,8 +1084,11 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             logging.exception("Could not parse the uploaded template.")
             return self.send_json(400, {"error": "无法解析 Excel 模板，请检查当前状态工作表。"})
-        self.server.stop_storage()
         with self.server.lock:
+            job = self.server.param_job
+            if job is not None and job.state in {"starting", "running"}:
+                return self.send_json(409, {"error": "请等待当前参数任务结束后再加载模板。"})
+            self.server._stop_storage()
             self.server.stop_can_feed()
             self.server.stop_capture()
             self.server.stop_param_job()
@@ -1002,6 +1127,23 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.permitted():
             return self.send_error(403)
+        if self.path == "/measurement-rules":
+            try:
+                size = int(self.headers.get("Content-Length", 0))
+                if not 0 < size <= 2048:
+                    raise ValueError("无效的异常规则。")
+                rules = measurement_rules(json.loads(self.rfile.read(size)))
+            except (ValueError, OverflowError) as exc:
+                return self.send_json(400, {"error": str(exc)})
+            try:
+                STATE_DIR.mkdir(parents=True, exist_ok=True)
+                with TemporaryDirectory(dir=STATE_DIR) as folder:
+                    pending = Path(folder) / "measurement-rules.json"
+                    pending.write_text(json.dumps(rules), encoding="utf-8")
+                    pending.replace(STATE_DIR / pending.name)
+            except OSError:
+                return self.send_json(409, {"error": "无法保存本地异常规则。"})
+            return self.send_json(200, rules)
         if self.path == "/import-template":
             return self.import_template()
         if self.path == "/capture/start":
@@ -1042,6 +1184,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(409, {"error": str(exc)})
         if self.path == "/storage/stop":
             return self.send_json(200, self.server.stop_storage())
+        if self.path == "/can-data/stop":
+            with self.server.lock:
+                self.server.stop_can_feed()
+            return self.send_json(200, {"state": "stopped"})
         if self.path == "/params/start":
             try:
                 size = int(self.headers["Content-Length"])
@@ -1050,12 +1196,28 @@ class Handler(BaseHTTPRequestHandler):
                 data = json.loads(self.rfile.read(size))
                 if not isinstance(data, dict) or not isinstance(data.get("segments"), list):
                     raise ValueError("参数任务格式不正确。")
+                if str(data.get("action", "write")).lower() == "write" and len(data["segments"]) != 1:
+                    return self.send_json(400, {"error": "每次只能下载一段参数。"})
                 return self.send_json(202, self.server.start_params(data))
             except Exception as exc:
                 return self.send_json(409, {"error": str(exc)})
         if self.path == "/params/cancel":
             self.server.stop_param_job()
             return self.send_json(200, {"state": "cancelled"})
+        if self.path == "/work-state":
+            try:
+                size = int(self.headers["Content-Length"])
+                if not 0 < size <= 1024:
+                    raise ValueError("Invalid BCMU work-state request.")
+                data = json.loads(self.rfile.read(size))
+                action, address = data["action"], data["address"]
+                work_state_frame(action, address)
+            except (KeyError, TypeError, ValueError):
+                return self.send_json(400, {"error": "请选择有效的 BCMU 指令和目标。"})
+            try:
+                return self.send_json(200, self.server.send_work_state(action, address))
+            except Exception as exc:
+                return self.send_json(409, {"error": str(exc)})
         if self.path == "/query":
             try:
                 size = int(self.headers["Content-Length"])
@@ -1170,6 +1332,9 @@ class Handler(BaseHTTPRequestHandler):
             if address.is_loopback or address.is_multicast or address.is_unspecified or address.is_link_local:
                 raise ValueError()
             password = data["password"]
+            saved = self.server.debug_login
+            if password == "" and saved and str(address) == saved[0]:
+                password = saved[1]
             if not password or len(password) > 256 or not password.isprintable():
                 raise ValueError()
         except (AttributeError, KeyError, ValueError, TypeError):

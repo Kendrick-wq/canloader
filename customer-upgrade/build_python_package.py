@@ -17,12 +17,13 @@ def main():
     files = {
         name: source / name
         for name in ("Start-PLC-Upgrader.cmd", "launcher.py", "app.py", "template_parser.py",
-                     "index.html", "live_data.py",
+                     "index.html", "live_data.py", "debug_login.py",
                      "device_job.py", "requirements.txt")
     }
     for name in ("release.tar.gz", "dependencies.tar.gz", "dependencies.json"):
         files[name] = args.assets / name
-    for name in ("__init__.py", "firmware.py", "loader.py", "models.py", "protocol.py", "telemetry.py", "capture.py", "params.py"):
+    for name in ("__init__.py", "firmware.py", "loader.py", "models.py", "protocol.py", "telemetry.py",
+                 "capture.py", "params.py", "work_state.py"):
         files[f"canloader/{name}"] = canloader / name
     files["README.md"] = source / "python-package-readme.md"
     wheels = sorted(args.wheels.glob("*.whl"))

@@ -8,7 +8,7 @@ import re
 from threading import Event, Lock, Thread
 import time
 
-from canloader.telemetry import telemetry_key
+from canloader.telemetry import ADSC_INDICES, telemetry_key
 
 
 INTEGER_TYPE = re.compile(r"([USiI])(8|16|32|64)(?:R)?", re.I)
@@ -68,7 +68,15 @@ def decode_frame(index, can_id, payload):
         end = offset + int(kind[2]) // 8
         if end > len(payload):
             return None
-        decoded[f"{main}:{sub}"] = format_value(field, payload[offset:end])
+        data = payload[offset:end]
+        if len(data) == 2 and main in (*ADSC_INDICES, 162):
+            raw = int.from_bytes(data, "little")
+            # Firmware initializes both arrays with 0xFFFF and reserves 0x7FFF for unavailable CVOW.
+            unavailable = raw == 0xFFFF or (main == 162 and raw == 0x7FFF)
+            measurement = int.from_bytes(data, "little", signed=main == 162)
+            decoded[f"{main}:{sub}"] = "—" if unavailable else f"{measurement} mV"
+        else:
+            decoded[f"{main}:{sub}"] = format_value(field, data)
         offset = end
     return (address, decoded) if decoded else None
 
@@ -86,6 +94,7 @@ class CanFeed:
         self.state = "starting"
         self.error = ""
         self.values = {}
+        self.measurement_reset_at = {}
         Thread(target=self.run, args=(command,), daemon=True, name="can-data-stream").start()
 
     def close(self):
@@ -105,6 +114,15 @@ class CanFeed:
             if self.last_batch is not None and now - self.last_batch > STALE_SECONDS and result["state"] == "ready":
                 result["state"] = "delayed"
         return result
+
+    def clear_measurements(self, address, mains):
+        with self.lock:
+            cutoffs = dict.fromkeys(map(str, mains), time.monotonic())
+            self.measurement_reset_at.setdefault(address, {}).update(cutoffs)
+            values = self.values.get(address, {})
+            for key in tuple(values):
+                if key.partition(":")[0] in cutoffs:
+                    del values[key]
 
     def run(self, command):
         channel = None
@@ -138,8 +156,10 @@ class CanFeed:
                     self.last_batch = now
                     self.state = "ready" if batch["ready"] else "unavailable"
                     for address, values in updated:
+                        cutoffs = self.measurement_reset_at.get(address, {})
                         self.values.setdefault(address, {}).update(
-                            (key, (text, now)) for key, text in values.items())
+                            (key, (text, now)) for key, text in values.items()
+                            if now >= cutoffs.get(key.partition(":")[0], 0))
         except Exception as exc:
             if not self.stopped.is_set():
                 logging.warning("CAN data stream stopped: %s", exc)

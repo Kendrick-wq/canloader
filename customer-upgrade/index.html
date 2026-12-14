@@ -871,6 +871,31 @@
   .array-item { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; padding: 4px 6px; border: 1px solid #e4edf3; border-radius: 5px; background: #fff; }
   .array-number { min-width: 1.2em; color: #64748b; font-size: 9px; text-align: right; }
   .array-item strong { overflow: hidden; color: #1d3448; font-size: 10.5px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+  .measurement-rules { display: grid; gap: 10px; }
+  .measurement-rules h4, .measurement-rules p, .measurement-rules label { margin: 0; }
+  .measurement-rules h4 { font-size: 17px; }
+  .measurement-rules p { color: var(--muted); font-size: 12px; }
+  .measurement-rule-fields, .measurement-rule-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  .measurement-rule-range { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0; margin: 0; border: 0; }
+  .measurement-rule-range legend { padding: 0; margin-bottom: 3px; color: var(--ink); font-size: 11px; font-weight: 650; }
+  .measurement-rule-range label, .measurement-rule-filter { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
+  .measurement-rule-range input, .measurement-rule-range select { width: 86px; min-width: 0; min-height: 28px; padding: 3px 6px; margin: 0; font-size: 12px; }
+  .measurement-rule-range select { width: 108px; }
+  .measurement-rule-filter { white-space: nowrap; }
+  .measurement-rule-filter input { width: 15px; height: 15px; min-height: 0; margin: 0; accent-color: var(--accent); }
+  .measurement-rule-actions button { min-height: 28px; padding: 4px 10px; font-size: 11px; }
+  .measurement-rules .measurement-rule-error { color: #a32324; }
+  #measurement-rules-dialog { width: min(520px, calc(100% - 24px)); }
+  #measurement-rules-dialog .measurement-rule-actions { justify-content: flex-end; }
+  .array-grid.measurement-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .array-grid.adsc-grid { grid-template-columns: repeat(10, minmax(62px, 1fr)); }
+  .measurement-grid .array-item { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; }
+  .measurement-grid .array-number { text-align: left; }
+  .measurement-grid .array-item strong { font-size: 12px; white-space: normal; }
+  .measurement-grid [data-afe-first="true"] .array-number { color: #315e82; font-weight: 650; }
+  .measurement-grid [data-abnormal="true"] { border-color: #d87878; background: #fff1f1; }
+  .measurement-grid [data-abnormal="true"] strong, .measurement-mark { color: #a32324; }
+  .measurement-mark { padding-left: 4px; font-size: 9px; font-weight: 650; }
   .field-empty { margin: 0; padding: 18px 14px; color: var(--muted); font-size: 12.5px; }
   .data-view-tabs {
     display: flex;
@@ -956,6 +981,7 @@
   .metric-icon { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 7px; background: #eef6fb; color: #0f766e; }
   .metric-icon svg { width: 15px; height: 15px; }
   .overview-status-metric .metric-icon { width: auto; min-width: 48px; max-width: 90px; padding: 0 5px; color: #065f46; background: #d9f4e8; font-size: 9.5px; font-weight: 700; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
+  .overview-status-metric .metric-icon[data-fault="true"] { color: #b91c1c; }
   .metric-body { display: grid; gap: 1px; min-width: 0; }
   .metric-body > span { color: #64748b; font-size: 10px; font-weight: 650; line-height: 1.2; }
   .metric-body strong { overflow: hidden; color: #122c3f; font-size: 16px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
@@ -1005,13 +1031,10 @@
   .storage-actions { display: flex; gap: 7px; margin: 14px 0; }
   .storage-stats { display: grid; gap: 5px; margin: 13px 0; color: #64748b; font-size: 11.5px; }
   .storage-stats strong { color: #1d3448; font-variant-numeric: tabular-nums; }
-  .command-panel { min-height: 220px; }
-  .command-head h2 { margin: 0 0 4px; font-size: 18px; }
-  .command-main-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
-  .command-main-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfe; }
-  .command-main-card strong { display: block; color: #1d3448; font-size: 12px; }
-  .command-main-card small { display: block; margin-top: 3px; color: #64748b; font-size: 10.5px; }
-  .command-main-card p { margin: 5px 0 0; color: #526174; font-size: 10.5px; line-height: 1.35; }
+  .command-panel { display: grid; gap: 14px; }
+  .command-panel .compact-field { justify-self: start; }
+  .command-main-list { display: flex; flex-wrap: wrap; gap: 8px; }
+  .command-panel .notice { margin: 0; }
   .placeholder-panel h2 { margin: 10px 0 4px; font-size: 18px; }
   .placeholder-panel p { max-width: 460px; margin: 0; color: var(--muted); font-size: 12.5px; }
   .data-detail-layout { display: grid; grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); gap: 12px; align-items: start; }
@@ -1031,8 +1054,9 @@
   .main-detail-head h3 { margin: 3px 0 0; font-size: 16px; }
   .main-detail-head p { margin: 3px 0 0; color: var(--muted); font-size: 11.5px; }
   .main-detail-head .main-index-index { display: inline-block; }
-  .main-detail-actions { display: flex; align-items: center; gap: 7px; flex: none; }
+  .main-detail-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
   .main-detail-actions button { min-height: 27px; padding: 3px 9px; font-size: 10.5px; }
+  .main-detail-actions [data-measurement-count] { color: var(--muted); font-size: 11px; white-space: nowrap; }
   .switch-panel { margin: 0 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #f8fcfa; }
   .switch-panel h4 { margin: 0 0 9px; font-size: 13px; }
   .switch-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
@@ -1092,18 +1116,30 @@
   .capture-metrics strong { color: #1d3448; font-variant-numeric: tabular-nums; }
   .params-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
   .params-toolbar input { max-width: 320px; min-height: 38px; margin: 0; }
-  .params-legend { display: inline-flex; align-items: center; gap: 4px; color: #64748b; font-size: 10.5px; }
-  .params-legend i { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
-  .params-legend i[data-state="same"] { background: #10b981; }
-  .params-legend i[data-state="different"] { background: #ef4444; }
-  .params-config-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
-  .params-config-row button { min-height: 28px; padding: 4px 9px; font-size: 11px; }
+  .parameter-tables { display: grid; gap: 12px; align-items: start; }
+  .parameter-tables[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .parameter-tables .panel { min-width: 0; }
+  .params-sticky {
+    position: sticky;
+    top: var(--params-sticky-top, 0px);
+    z-index: 12;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 3px 10px #0f172a12;
+  }
+  .params-actions, .params-config-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .params-actions { justify-content: space-between; }
+  .params-command-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .params-sticky button { white-space: nowrap; }
+  .params-sticky .compact-field { flex: none; }
+  .params-sticky #params-status { margin: 8px 0 0; padding: 6px 9px; overflow-wrap: anywhere; }
   .config-status { padding: 4px 9px; border-radius: 999px; background: #eef2f6; color: #64748b; font-size: 11px; font-weight: 650; }
   .config-status[data-state="in"] { background: #dcfce7; color: #047857; }
   .config-status[data-state="working"] { background: #fff0d4; color: #734a13; }
   .config-status[data-state="failed"] { background: #fee2e2; color: #b91c1c; }
-  .params-legend i:nth-of-type(2) { margin-left: 5px; }
-  .params-legend i:nth-of-type(3) { margin-left: 5px; }
   .parameter-table { min-width: 780px; }
   .parameter-table tbody tr.parameter-row { cursor: pointer; }
   .parameter-table tbody tr.parameter-row:hover td { background: #f7fafc; }
@@ -1112,18 +1148,27 @@
   .parameter-table tbody tr.parameter-row[data-segment-alt="true"]:hover td { background: #eef7f3; }
   .parameter-table tbody tr.parameter-row[data-segment-alt="true"][aria-selected="true"] td { background: #eef8f4; }
   .parameter-table .param-segment { width: 64px; color: #64748b; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .param-segment-failure { display: block; margin-top: 2px; color: #b91c1c; font-size: 10.5px; }
   .parameter-table .param-address { width: 92px; color: #526174; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .parameter-table .param-name { min-width: 260px; color: #1d3448; }
   .parameter-table .param-name small { display: block; margin-top: 2px; color: #7b8b9a; font-size: 10px; }
-  .param-actual input { width: 100%; min-width: 110px; min-height: 30px; margin: 0; padding: 4px 7px; font-size: 11.5px; }
+  .param-actual { color: var(--ink); font-variant-numeric: tabular-nums; }
   .param-readback { color: #526174; font-variant-numeric: tabular-nums; }
-  .param-result { display: inline-flex; align-items: center; gap: 5px; color: #64748b; font-size: 10.5px; white-space: nowrap; }
-  .param-result::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; }
-  .param-result[data-state="same"] { color: #047857; }
-  .param-result[data-state="same"]::before { background: #10b981; }
-  .param-result[data-state="different"] { color: #b91c1c; }
-  .param-result[data-state="different"]::before { background: #ef4444; }
-  .param-result[data-state="unknown"] { color: #64748b; }
+  .param-result { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+  .param-result[data-state="same"] { background: #10b981; }
+  .param-result[data-state="different"], .param-result[data-state="failed"] { background: #ef4444; }
+  #params-read-dialog, #params-confirm-dialog { width: min(460px, calc(100% - 24px)); }
+  #params-read-dialog .progress-block { margin-block: 12px; }
+  #params-read-dialog .progress-number { font-variant-numeric: tabular-nums; }
+  #params-read-dialog[data-state="failed"] .progress-number { color: #b91c1c; }
+  #params-read-detail { min-height: 1.5em; margin: 8px 0 12px; overflow-wrap: anywhere; }
+  #params-read-dialog .actions, #params-confirm-dialog .actions { justify-content: flex-end; }
+  #params-confirm-detail { margin: 12px 0 16px; color: var(--muted); }
+  .parameter-tables[data-columns="2"] .parameter-table { min-width: 0; }
+  .parameter-tables[data-columns="2"] :is(th, td) { padding-inline: 7px; }
+  .parameter-tables[data-columns="2"] .param-segment { width: 48px; }
+  .parameter-tables[data-columns="2"] .param-address { width: 64px; }
+  .parameter-tables[data-columns="2"] .param-name { min-width: 10rem; overflow-wrap: anywhere; }
 
   .toast {
     position: fixed;
@@ -1164,6 +1209,7 @@
   }
   @media (max-width: 760px) {
     header.app-header { position: static; }
+    .params-sticky { top: 0; }
     .header-inner, main, .module-tabs { width: calc(100% - 28px); }
     .status-bar-inner { width: calc(100% - 28px); }
     #footer-template { max-width: 150px; }
@@ -1196,7 +1242,6 @@
     .metric-group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .switch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .storage-layout { grid-template-columns: minmax(0, 1fr); }
-    .command-main-list { grid-template-columns: minmax(0, 1fr); }
     .overview-battery-card { min-height: 190px; }
     .battery-body { width: 66px; height: 132px; }
     .battery-cap { width: 30px; }
@@ -1280,7 +1325,7 @@
     <form id="connection-form" autocomplete="off" novalidate>
       <div class="connection-field">
         <label for="address">PLC IP 地址</label>
-        <input id="address" type="text" inputmode="decimal" placeholder="192.168.1.12" required autofocus>
+        <input id="address" type="text" inputmode="decimal" value="__DEBUG_PLC_ADDRESS__" required autofocus>
       </div>
       <div class="connection-field">
         <label for="password">PLC 密码</label>
@@ -1382,7 +1427,7 @@
               <div id="overview-controls-slot" class="data-controls-slot">
                 <div id="data-controls" class="data-controls" aria-label="数据采集控制">
                   <div class="data-control-buttons">
-                    <button id="data-query-devices" class="outline" type="button">查询设备</button>
+                    <button id="data-query-devices" class="outline" type="button" disabled>开始查询</button>
                     <button id="storage-toggle" type="button" disabled>开始存储</button>
                     <button id="data-install-and-query" class="outline" type="button" hidden>安装 CAN 驱动并查询</button>
                   </div>
@@ -1427,13 +1472,15 @@
         </div>
         <div id="data-command-panel" class="data-view-panel" role="tabpanel" aria-labelledby="data-view-command" hidden>
           <section class="panel command-panel">
-            <div class="command-head">
-              <div>
-                <h2>指令下发</h2>
-                <p class="hint">以下为模板中属性包含 W（可写）的主索引。详细状态只显示只读主索引。</p>
-              </div>
+            <label class="compact-field"><span>下发目标</span><select id="command-destination"></select></label>
+            <div class="command-main-list">
+              <button class="outline" type="button" data-work-state="release-discharge-limit" disabled>解除放电限制</button>
+              <button class="outline" type="button" data-work-state="release-charge-limit" disabled>解除充电限制</button>
+              <button class="outline" type="button" data-work-state="restore-charge-limit" disabled>恢复充电限制</button>
+              <button class="outline" type="button" data-work-state="restore-discharge-limit" disabled>恢复放电限制</button>
+              <button class="outline" type="button" data-work-state="software-reset" disabled>软件复位</button>
             </div>
-            <div id="command-main-list" class="command-main-list"></div>
+            <p id="command-status" class="notice" role="status">连接 PLC 后可下发指令。</p>
           </section>
         </div>
       </div>
@@ -1466,19 +1513,6 @@
     </section>
 
     <section id="module-parameters" class="module" role="tabpanel" aria-labelledby="tab-parameters" hidden>
-      <header class="module-header">
-        <div>
-          <h2>参数配置</h2>
-          <p>读取、审核并写入 Excel 模板中定义的参数。</p>
-        </div>
-        <div class="module-actions">
-          <span class="context-chip" id="params-device">未选择设备</span>
-          <button id="params-download-one" class="outline" type="button" disabled>单段下载</button>
-          <button id="params-query-one" class="outline" type="button" disabled>单段查询</button>
-          <button id="params-download-all" type="button" disabled>全部下载</button>
-          <button id="params-query-all" class="outline" type="button" disabled>全部查询</button>
-        </div>
-      </header>
       <div id="params-template-gate" class="module-gate">
         <div class="gate-icon xlsx" aria-hidden="true">XLSX</div>
         <h2>加载 Excel 模板</h2>
@@ -1487,27 +1521,56 @@
         <p class="hint">软件升级无需模板。 <button class="link-button" type="button" data-go-upgrade>进入软件升级</button></p>
       </div>
       <div id="params-shell" hidden>
+        <div class="params-sticky" id="params-sticky">
+          <div class="params-actions">
+            <div class="params-command-group">
+              <label class="compact-field"><span>电池簇</span><select id="params-cluster"></select></label>
+              <button id="params-download-one" class="outline" type="button" aria-haspopup="dialog" aria-controls="params-confirm-dialog" disabled>单段下载</button>
+              <button id="params-query-one" class="outline" type="button" aria-haspopup="dialog" aria-controls="params-confirm-dialog" disabled>单段查询</button>
+              <button id="params-query-all" class="outline" type="button" aria-haspopup="dialog" aria-controls="params-confirm-dialog" disabled>全部查询</button>
+            </div>
+            <div class="params-config-row">
+              <span id="params-config-status" class="config-status" data-state="out" role="status">未进入参数配置</span>
+              <button id="params-enter-config" class="outline" type="button">进入参数配置</button>
+              <button id="params-exit-config" class="outline" type="button" hidden>退出参数配置</button>
+              <button id="params-software-reset" class="outline" type="button" data-work-state="software-reset" disabled>软件复位</button>
+            </div>
+          </div>
+          <p id="params-status" class="notice" role="status">参数值来自 Excel 模板。修改后请重新加载模板。</p>
+        </div>
         <p id="params-connect-note" class="notice" hidden>连接 PLC 后读取参数值。下方表格将根据模板和设备数据填充。</p>
         <div class="params-toolbar">
           <input id="params-search" type="search" placeholder="搜索参数">
+          <label class="compact-field"><span>显示</span>
+            <select id="params-segment-filter">
+              <option value="all">全部段</option>
+              <option value="failed">仅失败段</option>
+              <option value="different">仅回读不一致段</option>
+            </select>
+          </label>
           <span class="context-chip" id="params-count">0 个参数</span>
-          <span class="params-legend"><i data-state="same"></i>一致 <i data-state="different"></i>不一致 <i data-state="unknown"></i>未回读</span>
+          <button id="params-export" class="outline" type="button" disabled>导出查询结果</button>
+          <button id="params-reload-template" class="outline" type="button" data-load-template>重新加载模板</button>
         </div>
-        <div class="params-config-row">
-          <span id="params-config-status" class="config-status" data-state="out">未进入参数配置</span>
-          <button id="params-enter-config" class="outline" type="button">进入参数配置</button>
-          <button id="params-exit-config" class="outline" type="button" hidden>退出参数配置</button>
+        <div id="parameter-tables" class="parameter-tables" data-columns="1">
+          <section class="panel">
+            <div class="table-scroll">
+              <table class="parameter-table" aria-label="配置参数">
+                <thead><tr><th scope="col">段号</th><th scope="col">地址</th><th scope="col">参数名</th><th scope="col">模板参数值</th><th scope="col">回读参数值</th><th scope="col">结果</th></tr></thead>
+                <tbody id="params-body"></tbody>
+              </table>
+            </div>
+            <p id="params-empty" class="table-empty">加载 Excel 模板后显示配置参数。</p>
+          </section>
+          <section class="panel" id="params-secondary" hidden>
+            <div class="table-scroll">
+              <table class="parameter-table" aria-label="配置参数（续）">
+                <thead><tr><th scope="col">段号</th><th scope="col">地址</th><th scope="col">参数名</th><th scope="col">模板参数值</th><th scope="col">回读参数值</th><th scope="col">结果</th></tr></thead>
+                <tbody id="params-body-secondary"></tbody>
+              </table>
+            </div>
+          </section>
         </div>
-        <p id="params-status" class="notice" role="status">选择参数行后可以单独下载或查询；也可以全部下载或全部查询。</p>
-        <section class="panel">
-          <div class="table-scroll">
-            <table class="parameter-table">
-              <thead><tr><th>段号</th><th>地址</th><th>参数名</th><th>实际参数值</th><th>回读参数值</th><th>结果</th></tr></thead>
-              <tbody id="params-body"></tbody>
-            </table>
-          </div>
-          <p id="params-empty" class="table-empty">加载 Excel 模板后显示配置参数。</p>
-        </section>
       </div>
     </section>
 
@@ -1658,6 +1721,27 @@
   </div>
 </footer>
 <div id="toast" class="toast" role="status" hidden></div>
+<dialog id="params-confirm-dialog" class="panel" aria-labelledby="params-confirm-title" aria-describedby="params-confirm-detail">
+  <div class="panel-heading"><div><h2 id="params-confirm-title">确认操作</h2></div></div>
+  <p id="params-confirm-detail"></p>
+  <form method="dialog" class="actions">
+    <button class="outline" value="cancel" autofocus>取消</button>
+    <button id="params-confirm-apply" value="confirm">确认</button>
+  </form>
+</dialog>
+<dialog id="measurement-rules-dialog" class="panel" aria-labelledby="measurement-rules-title"></dialog>
+<dialog id="params-read-dialog" class="panel" aria-labelledby="params-read-title">
+  <div class="panel-heading"><div><h2 id="params-read-title">读取全部参数</h2></div></div>
+  <div class="progress-block">
+    <div class="progress-heading">
+      <span class="progress-number" id="params-read-percent">0%</span>
+      <span class="progress-caption" id="params-read-count"></span>
+    </div>
+    <progress id="params-read-progress" max="1" value="0" aria-label="参数读取进度"></progress>
+  </div>
+  <p class="hint" id="params-read-detail" role="status"></p>
+  <div class="actions"><button id="params-read-close" class="outline" type="button" autofocus>在后台继续</button></div>
+</dialog>
 <button id="terminal-tab" class="terminal-tab" type="button" aria-haspopup="dialog" aria-controls="terminal-drawer" aria-expanded="false" hidden>
   <span class="terminal-tab-dot" aria-hidden="true"></span>
   <span>终端</span>
@@ -1745,6 +1829,15 @@
     '免登录进入': 'Enter Without Login',
     '设备': 'Device',
     '查询设备': 'Query Devices',
+    '开始查询': 'Start Query',
+    '停止查询': 'Stop Query',
+    '查询已停止。': 'Query stopped.',
+    '正在准备 CAN 采集…': 'Preparing CAN acquisition…',
+    '请到状态概览点击「开始查询」。': 'Click Start Query in the overview.',
+    '查询此 PLC 前需要安装 CAN 驱动。': 'Install the CAN driver before querying this PLC.',
+    '设备查询失败，请检查 PLC 的 CAN 连接后重试。': 'Device query failed. Check the PLC CAN connection and try again.',
+    '无法关闭 CAN 数据通道。': 'Could not close the CAN data stream.',
+    '查询已停止，存储已暂停。': 'Query stopped. Logging is paused.',
     '安装 CAN 驱动并查询': 'Install CAN Driver and Query',
     '查询 PLC，发现 Net 0 / Net 1 上的设备。': 'Query the PLC to discover devices on Net 0 / Net 1.',
     '未查询': 'Not queried',
@@ -1890,7 +1983,15 @@
     '从 PLC 读取': 'Read from PLC',
     '下发修改': 'Apply Changes',
     '撤销': 'Revert',
-    '读取、审核并写入 Excel 模板中定义的参数。': 'Read, review, and write parameters defined in the Excel template.',
+    '读取全部参数': 'Read All Parameters',
+    '确认操作': 'Confirm Operation',
+    '确认查询': 'Confirm Query',
+    '确认下载': 'Confirm Download',
+    '参数读取进度': 'Parameter read progress',
+    '在后台继续': 'Continue in background',
+    '正在向 PLC 请求参数…': 'Requesting parameters from the PLC…',
+    '参数读取完成。': 'Parameter read complete.',
+    '读取任务已取消。': 'Parameter reading was cancelled.',
     '参数名称、范围、默认值和读写规则来自数据查看共用的工作簿。': 'Parameter names, ranges, defaults, and access rules come from the shared workbook.',
     '连接 PLC 后读取参数值。下方表格将根据模板和设备数据填充。': 'Connect to the PLC to read parameter values. The table fills from the template and device data.',
     '搜索参数': 'Search parameters',
@@ -2025,8 +2126,44 @@
     '主动查询': 'Active Query',
     '查询中…': 'Querying…',
     '先清空当前数据，再向 BCMU 发起主动查询': 'Clear current data, then send an active query to the BCMU',
+    '通过 ADSC 查询刷新 CVOW': 'Refresh CVOW with an ADSC query',
+    '异常规则（mV）': 'Anomaly thresholds (mV)',
+    '参数值来自 Excel 模板。修改后请重新加载模板。': 'Parameter values come from the Excel template. Reload it after making changes.',
+    '重新加载模板': 'Reload template',
+    '模板参数值': 'Template value',
+    '模板已变化，请重新加载模板后再下载。': 'The template has changed. Reload it before writing parameters.',
+    '请等待当前参数任务结束后再加载模板。': 'Wait for the parameter operation to finish before loading a template.',
+    '导出查询结果': 'Export query results',
+    '异常规则': 'Anomaly rules',
+    '选择小于或大于，再填写阈值。留空则关闭该规则。': 'Choose less than or greater than, then enter a threshold. Leave it blank to disable the rule.',
+    'AFE 首节': 'First cell of each AFE',
+    '其他节': 'Other cells',
+    'AFE 读数': 'AFE reading',
+    '条件': 'Condition',
+    '阈值': 'Threshold',
+    '小于': 'Less than',
+    '大于': 'Greater than',
+    '应用规则': 'Apply thresholds',
+    '仅看异常': 'Anomalies only',
+    '异常': 'Flagged',
+    '主动查询后按 BCMU 配置识别 AFE 首节。': 'Run an active query to identify the first cell of each AFE from the BCMU configuration.',
+    '无法保存本地异常规则。': 'Could not save local anomaly thresholds.',
+    '异常规则已保存。': 'Anomaly thresholds saved.',
+    '当前没有符合规则的异常。': 'No readings match the anomaly thresholds.',
+    '等待有效读数。': 'Waiting for valid readings.',
+    '已请求 ADSC 和 CVOW，正在等待数据更新。': 'ADSC and CVOW requested. Waiting for readings.',
     '该主索引不需要主动查询，点击后清空当前数据': 'This index does not need an active query; clicking clears current data',
-    '以下为模板中属性包含 W（可写）的主索引。详细状态只显示只读主索引。': 'Writable main indices from the template. Detailed Status only shows read-only indices.',
+    '下发目标': 'Command Target',
+    '解除放电限制': 'Release Discharge Limit',
+    '解除充电限制': 'Release Charge Limit',
+    '恢复充电限制': 'Restore Charge Limit',
+    '恢复放电限制': 'Restore Discharge Limit',
+    '软件复位': 'Software Reset',
+    '广播 · 所有电池簇': 'Broadcast · All Battery Clusters',
+    '连接 PLC 后可下发指令。': 'Connect to the PLC to send commands.',
+    '正在下发指令…': 'Sending command…',
+    '选择目标后下发指令。': 'Select a target before sending a command.',
+    '确认下发指令': 'Confirm Command',
     '加载模板后显示可写主索引。': 'Load a template to list writable main indices.',
     '模板中没有可写主索引。': 'No writable main indices in this template.',
     '开始存储': 'Start Logging',
@@ -2092,6 +2229,8 @@
     if (!text) return source;
     if (I18N_EN[text]) return I18N_EN[text];
     const rules = [
+      [/^异常 (\d+) \/ 已读 (\d+)$/, 'Flagged $1 / Read $2'],
+      [/^(\d+) · 首节$/, '$1 · First'],
       [/^第 (\d+) 簇 · (\d+) \(0x([0-9A-F]+)\)$/, 'Cluster $1 · $2 (0x$3)'],
       [/^第 (\d+) 簇 · (\d+) · 有数据$/, 'Cluster $1 · $2 · Data'],
       [/^第 (\d+) 簇 · (\d+)$/, 'Cluster $1 · $2'],
@@ -2244,6 +2383,22 @@
   let dataQuery = '';
   let clusterAddress = 80;
   let liveValues = {};
+  const cellLayouts = new Map();
+  const MEASUREMENT_GROUPS = {adsc: {first: 'AFE 首节', other: '其他节'}, cvow: {afe: 'AFE 读数'}};
+  const disabledMeasurementRule = {operator: 'lt', threshold: null};
+  let measurementRules = {
+    adsc: {first: disabledMeasurementRule, other: disabledMeasurementRule},
+    cvow: {afe: disabledMeasurementRule},
+  };
+  const retainedMeasurements = new Map();
+  let measurementQuery = false;
+  let measurementRefresh = 0;
+  const onlyAbnormal = {adsc: false, cvow: false};
+  let measurementRulesReady = false;
+  let savingMeasurementRules = false;
+  const ADSC_BANK_SIZE = 252;
+  const CELLS_PER_AFE = 10;
+  const CVOW_PER_BMU = 2;
   let storage = {
     recording: false, rows: 0, folder: '', queue: Promise.resolve(),
   };
@@ -2251,14 +2406,24 @@
   let captureTimer = null;
   let captureState = {state: 'idle', frames: 0, bytes: 0, elapsed: 0, error: ''};
   let livePolling = false;
+  let livePollRequest = null;
+  let overviewQueryActive = false;
+  let overviewStopping = false;
+  let overviewQueryRevision = 0;
   let dataStatusText = '待采集';
   const ACTIVE_QUERY_MAINS = new Set([72, 75, 96, 97, 160, 161]);
   let selectedDeviceKey = null;
   let parameterRows = [];
+  let visibleParameterRows = [];
+  const parameterFailedSegments = new Map();
+  const wideParameterLayout = window.matchMedia('(min-width: 1360px)');
   let selectedParameter = null;
   let parameterJobRunning = false;
+  let workStatePending = false;
+  let bulkReadProgress = null;
   let parameterJobMode = 'job';
   let parameterConfigEntered = false;
+  let parameterConfigFailed = false;
   let parameterTimer = null;
   let currentDevices = [];
   let toastTimer = null;
@@ -2281,13 +2446,9 @@
     const full = device
       ? `${networkNames[device.net] ?? 'Net'} · Net ${device.net} · ${device.address} (${deviceHex(device)})`
       : '未选择设备';
-    const short = device
-      ? `${networkNames[device.net] ?? 'Net'} · ${device.address} (${deviceHex(device)})`
-      : '未选择设备';
-    const context = activeModule === 'data' ? clusterLabel(clusterAddress) : full;
+    const context = ['data', 'parameters'].includes(activeModule) ? clusterLabel(clusterAddress) : full;
     byId('current-device').textContent = context;
     byId('current-device').title = context;
-    byId('params-device').textContent = short;
     updateStatusBar();
   }
   function updateStatusBar() {
@@ -2423,7 +2584,11 @@
     byId('params-shell').hidden = !ready;
     byId('data-refresh').disabled = !ready;
     byId('params-connect-note').hidden = !ready || connected;
-    if (ready) renderParameters();
+    if (ready && template.data?.parameters !== parameterRows) {
+      selectedParameter = null;
+      resetParameterReview();
+      renderParameters();
+    }
     if (ready && dataRenderedToken !== (template.data?.token ?? template.name)) renderDataTemplate();
     renderCurrentDevice();
   }
@@ -2438,6 +2603,7 @@
   async function applyTemplateFile(file) {
     byId('template-file').value = '';
     if (!file || template.state === 'loading') return;
+    const targetModule = activeModule === 'parameters' ? 'parameters' : 'data';
     if (!/\.(xlsx|xls)$/i.test(file.name)) {
       showToast('请选择 .xlsx 或 .xls Excel 文件。', 'error');
       return;
@@ -2449,6 +2615,10 @@
     const header = String.fromCharCode(...new Uint8Array(await file.slice(0, 64).arrayBuffer()));
     if (header.includes('E-SafeNet')) {
       showToast('该工作簿被 E-SafeNet 加密，请先导出明文 .xls 或 .xlsx 副本。', 'error');
+      return;
+    }
+    if (parameterJobRunning) {
+      showToast('请等待当前参数任务结束后再加载模板。', 'error');
       return;
     }
     template = {state: 'loading', name: file.name, size: file.size};
@@ -2472,7 +2642,7 @@
       dataQuery = '';
       byId('data-search').value = '';
       renderTemplate();
-      selectModule('data', true);
+      selectModule(targetModule, true);
       showToast(`模板已加载：${result.summary.mainIndexCount} 个主索引，${result.summary.fieldCount} 个字段。`);
     } catch (error) {
       template = {state: 'none', name: '', size: 0};
@@ -2521,9 +2691,9 @@
     dataRenderedToken = data.token ?? template.name;
     if (storage.recording) stopStorage();
     parameterConfigEntered = false;
+    parameterConfigFailed = false;
     parameterJobRunning = false;
     clearTimeout(parameterTimer);
-    renderCommandList();
     updateStorageControls();
     updateParameterButtons();
   }
@@ -2558,9 +2728,12 @@
       if (controls && slot && controls.parentElement !== slot) slot.append(controls);
     }
     if (!rerender) return;
-    if (name === 'overview') updateOverview();
+    if (name === 'overview') {
+      updateOverview();
+      if (!overviewQueryActive) setLiveStatus('待采集');
+    }
     if (name === 'detail') renderDataMainList();
-    if (name === 'command') renderCommandList();
+    scheduleLive(0);
   }
   function findFieldByName(data, names) {
     for (const main of data.mainIndices) {
@@ -2745,6 +2918,7 @@
         body.append(title);
         if (metric.status) {
           icon.classList.add('status-icon');
+          icon.removeAttribute('aria-hidden');
           bindEnumValue(icon, found.main, found.field.sub, found.field.description || '');
           const note = document.createElement('small');
           note.textContent = '实时状态';
@@ -2916,11 +3090,23 @@
       label = values[raw] ?? text;
     }
     if (element.textContent !== label) element.textContent = label;
+    if (main === '50' && sub === '1') element.dataset.fault = String(/^(?:故障|fault)$/i.test(label));
   }
   function applyLiveValues(values) {
-    liveValues = values;
+    const retained = retainedMeasurements.get(clusterAddress) ?? {};
+    const current = {...values};
+    for (const [key, value] of Object.entries(values)) {
+      const main = Number.parseInt(key, 10);
+      if (measurementKind(main)) {
+        delete current[key];
+        if (value.text !== '—') retained[key] = {text: value.text, stale: false};
+      }
+    }
+    retainedMeasurements.set(clusterAddress, retained);
+    liveValues = {...current, ...retained};
     document.querySelectorAll('[data-live-main]').forEach(updateLiveValue);
     document.querySelectorAll('[data-enum-main]').forEach(updateEnumValue);
+    updateMeasurements();
     updateSwitchStates();
     updateOverview();
     recordStorageRow(values);
@@ -3008,7 +3194,9 @@
   }
   function csvCell(value) {
     let text = String(value ?? '');
-    if (/^[=+\-@]/.test(text)) text = `'${text}`;
+    if ((/^[=+\-@]/.test(text.trimStart()) || /^[\t\r\n]/.test(text)) && !/^[+-]\d+(?:\.\d+)?$/.test(text)) {
+      text = `'${text}`;
+    }
     return `"${text.replaceAll('"', '""')}"`;
   }
   function safePageName(name, used) {
@@ -3098,7 +3286,8 @@
     toggle.disabled = !storage.recording && (template.state !== 'ready' || connection.state !== 'connected');
     const status = byId('storage-inline-status');
     if (storage.recording) {
-      status.textContent = `正在存储 · ${storage.rows} 行 · 自动保存到 data 文件夹`;
+      status.textContent = overviewQueryActive ? `正在存储 · ${storage.rows} 行 · 自动保存到 data 文件夹`
+        : '查询已停止，存储已暂停。';
     } else if (storage.folder) {
       status.textContent = `存储已保存：${storage.folder}`;
     } else {
@@ -3106,7 +3295,7 @@
     }
   }
   function recordStorageRow(values) {
-    if (!storage.recording || !Object.keys(values).length) return;
+    if (!storage.recording || !overviewQueryActive || !Object.keys(values).length) return;
     const texts = {};
     for (const [key, value] of Object.entries(values)) texts[key] = value?.text ?? '';
     const timestamp = new Date().toLocaleString('sv-SE');
@@ -3127,6 +3316,7 @@
   }
   async function startStorage() {
     try {
+      if (!overviewQueryActive && !await startOverviewQuery()) return;
       const response = await fetch('/storage/start', {
         method: 'POST',
         headers: {...headers, 'Content-Type': 'application/json'},
@@ -3168,26 +3358,36 @@
     dataStatusText = message;
     updateStatusBar();
   }
+  function canPollLive() {
+    return activeModule === 'data' && template.state === 'ready' && !overviewStopping
+      && (dataView !== 'overview' || overviewQueryActive);
+  }
   function scheduleLive(delay) {
     clearTimeout(liveTimer);
-    if (!livePolling) liveTimer = setTimeout(pollLive, delay);
+    if (!livePolling && canPollLive()) liveTimer = setTimeout(pollLive, delay);
   }
   async function pollLive() {
-    if (activeModule !== 'data' || template.state !== 'ready') return;
+    if (!canPollLive()) return;
     if (connection.state !== 'connected') {
       applyLiveValues({});
       setLiveStatus('连接 PLC 并查询设备后开始读取 CAN 报文。');
       return scheduleLive(1000);
     }
+    if (dataView === 'overview' && discovery.state !== 'success') return scheduleLive(300);
+    if (measurementQuery) return scheduleLive(300);
     livePolling = true;
     const address = clusterAddress;
     const {token} = template.data;
     const session = generation;
-    const current = () => activeModule === 'data' && clusterAddress === address
-      && template.data?.token === token && session === generation;
+    const refresh = measurementRefresh;
+    const queryRevision = overviewQueryRevision;
+    const current = () => canPollLive() && clusterAddress === address
+      && template.data?.token === token && session === generation && refresh === measurementRefresh
+      && queryRevision === overviewQueryRevision;
     let delay = Number(byId('data-refresh').value);
     try {
-      const response = await fetch(`/can-data?${address}&${token}`, {headers, signal: AbortSignal.timeout(5000)});
+      livePollRequest = fetch(`/can-data?${address}&${token}`, {headers, signal: AbortSignal.timeout(5000)});
+      const response = await livePollRequest;
       if (!response.ok) throw new Error('本地采集接口暂不可用。');
       const result = await response.json();
       if (!current()) return;
@@ -3203,7 +3403,7 @@
         'template-required': '请重新加载 Excel 模板。',
         disconnected: '请重新连接 PLC。',
         paused: 'PLC 正在查询设备或升级，采集已暂停。',
-        'query-required': '请点击「查询设备」准备 CAN 采集。',
+        'query-required': '请到状态概览点击「开始查询」。',
         starting: '正在打开 PLC 的 CAN 接收通道…',
         unavailable: 'PLC 的 CAN 接收接口暂未就绪。',
         delayed: '暂未收到新的采集批次，等待恢复。',
@@ -3218,6 +3418,7 @@
         setLiveStatus('读取 CAN 数据失败，正在重试。');
       }
     } finally {
+      livePollRequest = null;
       livePolling = false;
       if (!current()) delay = 0;
       scheduleLive(delay);
@@ -3226,82 +3427,168 @@
   function mainHasWrite(main) {
     return !main.readOnly || main.fields.some(field => /W/.test(field.access || ''));
   }
-  function renderCommandList() {
-    const container = byId('command-main-list');
-    const data = template.data;
-    container.replaceChildren();
-    if (!data) {
-      const empty = document.createElement('p');
-      empty.className = 'empty';
-      empty.textContent = '加载模板后显示可写主索引。';
-      container.append(empty);
-      return;
-    }
-    const writable = data.mainIndices.filter(mainHasWrite);
-    if (!writable.length) {
-      const empty = document.createElement('p');
-      empty.className = 'empty';
-      empty.textContent = '模板中没有可写主索引。';
-      container.append(empty);
-      return;
-    }
-    for (const main of writable) {
-      const card = document.createElement('article');
-      card.className = 'command-main-card';
-      const title = document.createElement('strong');
-      title.textContent = `${main.index} · ${main.category}`;
-      const meta = document.createElement('small');
-      meta.textContent = `${main.page} · ${main.device || '设备'} · ${main.fields.length} 项 · ${main.access}`;
-      const fields = document.createElement('p');
-      fields.textContent = main.fields.map(field => `${field.sub} ${field.name}`).join('；');
-      card.append(title, meta, fields);
-      container.append(card);
+  function workStateAvailable() {
+    return connection.state === 'connected' && !workStatePending && !parameterJobRunning
+      && !scanRequest && discovery.state !== 'running' && !submitting
+      && !['running', 'cancelling', 'unknown'].includes(upgradeState)
+      && !['starting', 'running'].includes(captureState.state);
+  }
+  function updateWorkStateButtons() {
+    const available = workStateAvailable();
+    for (const button of document.querySelectorAll('[data-work-state]')) button.disabled = !available;
+    byId('command-destination').disabled = workStatePending;
+    const status = byId('command-status');
+    if (connection.state !== 'connected') {
+      if (status.dataset.state !== 'disconnected') status.textContent = '连接 PLC 后可下发指令。';
+      status.dataset.state = 'disconnected';
+    } else if (!status.dataset.state || status.dataset.state === 'disconnected') {
+      status.textContent = '选择目标后下发指令。';
+      status.dataset.state = 'ready';
     }
   }
   function parameterResult(parameter) {
     if (parameter.readback == null || parameter.readback === '') return 'unknown';
-    return String(parameter.actual ?? '') === String(parameter.readback) ? 'same' : 'different';
+    if (parameter.match) return parameter.match;
+    return String(parameter.initial ?? '') === String(parameter.readback) ? 'same' : 'different';
+  }
+  const PARAMETER_RESULT_LABELS = {same: '一致', different: '不一致', unknown: '未回读', failed: '失败'};
+  function parameterResultState(parameter) {
+    const comparison = parameterResult(parameter);
+    return comparison === 'unknown' && parameterFailedSegments.has(Number(parameter.segment)) ? 'failed' : comparison;
+  }
+  function hasParameterResults() {
+    return parameterRows.length > 0
+      && (parameterFailedSegments.size > 0 || parameterRows.some(parameter => parameterResult(parameter) !== 'unknown'));
+  }
+  function exportParameterResults() {
+    if (parameterJobRunning || !hasParameterResults()) return;
+    const columns = language === 'en'
+      ? ['Cluster address', 'Segment', 'Address', 'Parameter', 'Template value', 'Readback value', 'Result', 'Failure reason']
+      : ['簇地址', '段号', '地址', '参数名', '模板参数值', '回读参数值', '结果', '失败原因'];
+    const labels = language === 'en'
+      ? {same: 'Match', different: 'Mismatch', unknown: 'Pending', failed: 'Failed'} : PARAMETER_RESULT_LABELS;
+    const rows = parameterRows.map(parameter => [
+      clusterAddress, parameter.segment, parameter.address, parameter.name, parameter.initial,
+      parameter.readback, labels[parameterResultState(parameter)], parameterFailedSegments.get(Number(parameter.segment)),
+    ]);
+    const content = [columns, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([`\uFEFF${content}\r\n`], {type: 'text/csv;charset=utf-8'}));
+    const timestamp = new Date().toLocaleString('sv-SE').replace(' ', '_').replaceAll(':', '-');
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `cluster-${clusterAddress}-parameter-results-${timestamp}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
   function updateParameterButtons() {
-    const ready = parameterRows.length > 0 && !parameterJobRunning && parameterConfigEntered;
+    const available = connection.state === 'connected' && parameterRows.length > 0
+      && !parameterJobRunning && !workStatePending;
+    const ready = available && parameterConfigEntered;
     byId('params-query-all').disabled = !ready;
-    byId('params-download-all').disabled = !ready;
     byId('params-query-one').disabled = !ready || !selectedParameter;
     byId('params-download-one').disabled = !ready || !selectedParameter;
-    byId('params-count').textContent = `${parameterRows.length} 个参数`;
-    byId('params-device').textContent = `第 ${clusterAddress - 79} 簇 · ${clusterAddress}`;
-    byId('params-enter-config').disabled = parameterJobRunning || parameterConfigEntered || !parameterRows.length;
+    byId('params-export').disabled = parameterJobRunning || !hasParameterResults();
+    byId('params-reload-template').disabled = parameterJobRunning;
+    byId('params-enter-config').disabled = !available || parameterConfigEntered;
     byId('params-exit-config').hidden = !parameterConfigEntered;
-    byId('params-exit-config').disabled = parameterJobRunning;
+    byId('params-exit-config').disabled = !available;
+    byId('data-cluster').disabled = parameterJobRunning || parameterConfigEntered;
+    byId('params-cluster').disabled = byId('data-cluster').disabled;
     const status = byId('params-config-status');
-    status.dataset.state = parameterConfigEntered ? 'in' : 'out';
-    status.textContent = parameterConfigEntered ? '已进入参数配置' : '未进入参数配置';
+    const changing = parameterJobRunning && parameterJobMode !== 'job';
+    const state = changing ? 'working' : parameterConfigFailed ? 'failed' : parameterConfigEntered ? 'in' : 'out';
+    const labels = {working: parameterJobMode === 'enter' ? '正在进入…' : '正在退出…',
+                    failed: '参数配置状态切换失败', in: '已进入参数配置', out: '未进入参数配置'};
+    status.dataset.state = state;
+    if (status.textContent !== labels[state]) status.textContent = labels[state];
+    updateWorkStateButtons();
+  }
+  function resetParameterReview() {
+    parameterFailedSegments.clear();
+    byId('params-segment-filter').value = 'all';
+    byId('params-status').textContent = '参数值来自 Excel 模板。修改后请重新加载模板。';
+  }
+  function clearParameterReadbacks() {
+    resetParameterReview();
+    for (const parameter of parameterRows) {
+      parameter.readback = '';
+      parameter.match = '';
+    }
+    renderParameters();
   }
   function selectParameter(parameter, row) {
     selectedParameter = parameter;
-    for (const item of document.querySelectorAll('#params-body .parameter-row')) {
+    for (const item of visibleParameterRows) {
       item.setAttribute('aria-selected', String(item === row));
     }
     updateParameterButtons();
   }
+  function layoutParameterRows() {
+    const groups = new Map();
+    if (wideParameterLayout.matches) {
+      for (const row of visibleParameterRows) {
+        const segment = row.dataset.segment;
+        if (!groups.has(segment)) groups.set(segment, []);
+        groups.get(segment).push(row);
+      }
+    }
+    const split = groups.size > 1;
+    let left = visibleParameterRows;
+    let right = [];
+    if (split) {
+      const ordered = [...groups.values()];
+      let splitAfter = 1;
+      let count = 0;
+      let nearest = Infinity;
+      for (let index = 0; index < ordered.length - 1; index++) {
+        count += ordered[index].length;
+        const distance = Math.abs(visibleParameterRows.length / 2 - count);
+        if (distance < nearest) {
+          nearest = distance;
+          splitAfter = index + 1;
+        }
+      }
+      left = ordered.slice(0, splitAfter).flat();
+      right = ordered.slice(splitAfter).flat();
+    }
+    byId('parameter-tables').dataset.columns = split ? '2' : '1';
+    byId('params-secondary').hidden = !split;
+    byId('params-body').replaceChildren(...left);
+    byId('params-body-secondary').replaceChildren(...right);
+  }
   function renderParameters() {
     const data = template.data;
     parameterRows = data?.parameters ?? [];
-    const body = byId('params-body');
-    body.replaceChildren();
     const query = (byId('params-search')?.value || '').trim().toLowerCase();
-    const visible = parameterRows.filter(parameter => !query
-      || `${parameter.address} ${parameter.name} ${parameter.description}`.toLowerCase().includes(query));
-    for (const parameter of visible) {
+    const filter = byId('params-segment-filter');
+    const differentSegments = filter.value === 'different'
+      ? new Set(parameterRows.filter(row => parameterResult(row) === 'different').map(row => Number(row.segment)))
+      : null;
+    const visible = parameterRows.filter(parameter => {
+      const segment = Number(parameter.segment);
+      if (filter.value === 'failed' && !parameterFailedSegments.has(segment)) return false;
+      if (differentSegments && !differentSegments.has(segment)) return false;
+      return !query || `${parameter.address} ${parameter.name} ${parameter.description}`.toLowerCase().includes(query);
+    });
+    if (selectedParameter && !visible.includes(selectedParameter)) selectedParameter = null;
+    visibleParameterRows = visible.map(parameter => {
       const row = document.createElement('tr');
       row.className = 'parameter-row';
       row.dataset.address = String(parameter.address);
       row.dataset.segment = String(parameter.segment);
       row.dataset.segmentAlt = String(Number(parameter.segment) % 2 === 0);
-      row.setAttribute('aria-selected', 'false');
+      row.setAttribute('aria-selected', String(parameter === selectedParameter));
       const segment = document.createElement('td');
       segment.className = 'param-segment';
       segment.textContent = String(parameter.segment ?? '');
+      const failure = parameterFailedSegments.get(Number(parameter.segment));
+      if (failure) {
+        const label = document.createElement('small');
+        label.className = 'param-segment-failure';
+        label.textContent = '失败';
+        label.title = failure;
+        segment.append(label);
+      }
       const address = document.createElement('td');
       address.className = 'param-address';
       address.textContent = String(parameter.address);
@@ -3315,47 +3602,39 @@
       }
       const actual = document.createElement('td');
       actual.className = 'param-actual';
-      if (parameter.actual == null) parameter.actual = parameter.initial ?? '';
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.value = parameter.actual;
-      input.placeholder = '未读取';
-      input.addEventListener('input', () => {
-        parameter.actual = input.value;
-        updateParameterResult(parameter, result);
-      });
-      input.addEventListener('click', () => selectParameter(parameter, row));
-      actual.append(input);
+      actual.textContent = parameter.initial === '' ? '—' : (parameter.initial ?? '—');
       const readback = document.createElement('td');
       readback.className = 'param-readback';
       readback.textContent = parameter.readback == null || parameter.readback === '' ? '—' : parameter.readback;
       const resultCell = document.createElement('td');
       const result = document.createElement('span');
       result.className = 'param-result';
+      result.setAttribute('role', 'img');
       resultCell.append(result);
       row.append(segment, address, name, actual, readback, resultCell);
       row.addEventListener('click', () => selectParameter(parameter, row));
       updateParameterResult(parameter, result);
-      body.append(row);
-    }
-    if (selectedParameter && !parameterRows.includes(selectedParameter)) selectedParameter = null;
+      return row;
+    });
+    layoutParameterRows();
     byId('params-empty').hidden = visible.length > 0;
-    byId('params-empty').textContent = parameterRows.length
-      ? (visible.length ? '' : '没有匹配的参数。')
-      : '模板中没有配置参数。';
+    const emptyText = query ? '没有匹配的参数。'
+      : filter.value === 'failed' ? '没有失败的段。'
+        : filter.value === 'different' ? '没有回读值不一致的段。' : '没有匹配的参数。';
+    byId('params-empty').textContent = parameterRows.length ? emptyText : '模板中没有配置参数。';
     byId('params-search').disabled = !parameterRows.length;
-    byId('params-status').textContent = parameterRows.length
-      ? '点击参数行选择单段操作；实际参数值可以直接修改。'
-      : '加载包含「配置参数」工作表的模板后显示参数。';
+    filter.disabled = !parameterRows.length;
+    byId('params-count').textContent = visible.length === parameterRows.length ? `${parameterRows.length} 个参数`
+      : `${visible.length} / ${parameterRows.length} 个参数`;
     updateParameterButtons();
   }
   function updateParameterResult(parameter, element) {
-    const state = parameterResult(parameter);
-    const labels = {same: '一致', different: '不一致', unknown: '未回读'};
+    const state = parameterResultState(parameter);
+    const failure = parameterFailedSegments.get(Number(parameter.segment));
     element.dataset.state = state;
-    element.textContent = labels[state];
-    element.title = parameter.readback == null || parameter.readback === ''
-      ? '还没有回读值' : `实际值 ${parameter.actual ?? ''}，回读值 ${parameter.readback}`;
+    element.setAttribute('aria-label', PARAMETER_RESULT_LABELS[state]);
+    element.title = state === 'failed' ? failure : parameter.readback == null || parameter.readback === ''
+      ? '还没有回读值' : `模板值 ${parameter.initial ?? ''}，回读值 ${parameter.readback}`;
   }
   function parameterNotReady() {
     byId('params-status').textContent = '界面已就绪，参数下发和回读逻辑将在下一步接入。';
@@ -3385,15 +3664,22 @@
         items: rows.map(parameter => ({
           address: Number(parameter.address),
           type: parameter.type || '',
-          value: String(parameter.actual ?? parameter.initial ?? ''),
+          value: parameter.initial ?? '',
         })),
       };
     });
   }
   function applyParameterResult(result) {
+    parameterFailedSegments.clear();
     for (const segment of result?.segments ?? []) {
+      if (segment.state === 'failed') {
+        parameterFailedSegments.set(Number(segment.segment), segment.error || '参数任务失败');
+      } else if (result.action === 'write' && segment.items?.some(item => item.match === false)) {
+        parameterFailedSegments.set(Number(segment.segment), '回读值不一致');
+      }
       for (const item of segment.items ?? []) {
-        const parameter = parameterRows.find(row => Number(row.address) === Number(item.address));
+        const parameter = parameterRows.find(row => Number(row.segment) === Number(segment.segment)
+          && Number(row.address) === Number(item.address));
         if (!parameter) continue;
         parameter.readback = item.readback == null ? '' : String(item.readback);
         if (item.match === true) parameter.match = 'same';
@@ -3409,6 +3695,32 @@
     parameterJobRunning = false;
     updateParameterButtons();
   }
+  function renderBulkRead(state, progress, error) {
+    if (!bulkReadProgress) return;
+    const {total} = bulkReadProgress;
+    if (state === 'completed') bulkReadProgress.completed = total;
+    else if (progress) bulkReadProgress.completed = Math.min(total, progress.completed);
+    const {completed} = bulkReadProgress;
+    const bar = byId('params-read-progress');
+    bar.max = total;
+    bar.value = completed;
+    byId('params-read-dialog').dataset.state = state;
+    byId('params-read-percent').textContent = `${Math.floor(100 * completed / total)}%`;
+    byId('params-read-count').textContent = language === 'en' ? `${completed} of ${total} segments` : `已读 ${completed} / ${total} 段`;
+    const messages = {
+      running: progress ? (language === 'en' ? `Last completed segment: ${progress.segment}` : `最近完成第 ${progress.segment} 段`)
+        : '正在向 PLC 请求参数…',
+      completed: '参数读取完成。',
+      failed: error || '参数任务失败',
+      cancelled: '读取任务已取消。',
+    };
+    const detail = byId('params-read-detail');
+    const text = messages[state] ?? error ?? '参数任务失败';
+    const message = language === 'en' ? translateTextValue(text) : text;
+    if (detail.textContent !== message) detail.textContent = message;
+    const button = state === 'running' ? '在后台继续' : '关闭';
+    byId('params-read-close').textContent = language === 'en' ? translateTextValue(button) : button;
+  }
   async function pollParameterJob() {
     if (!parameterJobRunning) return;
     try {
@@ -3416,14 +3728,21 @@
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '无法读取参数任务状态。');
       if (result.state === 'running' || result.state === 'starting') {
+        const progress = result.progress;
+        renderBulkRead('running', progress);
         byId('params-status').textContent = parameterJobMode === 'enter'
           ? '正在进入参数配置模式，等待 BCMU 确认…'
           : parameterJobMode === 'exit' ? '正在退出参数配置模式…'
-            : 'PLC 正在执行参数任务，请等待回读结果…';
+            : progress ? `已查询 ${progress.completed} / ${progress.total} 段 · 最近完成第 ${progress.segment} 段`
+              : 'PLC 正在执行参数任务，请等待回读结果…';
         parameterTimer = setTimeout(pollParameterJob, 700);
         return;
       }
       const mode = parameterJobMode;
+      if (result.state === 'completed' && mode === 'enter' &&
+          (result.result?.config !== 'entered' || result.result?.cluster !== clusterAddress)) {
+        throw new Error('PLC 未确认所选簇进入参数配置模式。');
+      }
       stopParameterPolling();
       if (result.state === 'completed') {
         if (mode === 'enter') {
@@ -3439,21 +3758,27 @@
       } else if (result.state === 'cancelled') {
         byId('params-status').textContent = '参数任务已取消。';
       } else {
+        if (mode === 'job') applyParameterResult(result.result);
+        else parameterConfigFailed = true;
         byId('params-status').textContent = `参数任务失败：${result.error || result.result?.error || '未知错误'}`;
       }
+      renderBulkRead(result.state === 'idle' ? 'failed' : result.state, result.progress,
+        result.error || result.result?.error);
       updateParameterButtons();
     } catch (error) {
+      if (parameterJobMode !== 'job') parameterConfigFailed = true;
       stopParameterPolling();
+      renderBulkRead('failed', null, error.message);
       byId('params-status').textContent = `参数任务失败：${error.message}`;
     }
   }
   async function startParameterConfig(action) {
-    if (parameterJobRunning) return;
+    if (parameterJobRunning || connection.state !== 'connected') return;
+    bulkReadProgress = null;
     parameterJobMode = action;
     parameterJobRunning = true;
+    parameterConfigFailed = false;
     updateParameterButtons();
-    byId('params-config-status').dataset.state = 'working';
-    byId('params-config-status').textContent = action === 'enter' ? '正在进入…' : '正在退出…';
     byId('params-status').textContent = action === 'enter'
       ? '正在发送进入参数配置命令…' : '正在发送退出参数配置命令…';
     try {
@@ -3466,14 +3791,75 @@
       if (!response.ok) throw new Error(result.error || '参数配置命令发送失败。');
       parameterTimer = setTimeout(pollParameterJob, 400);
     } catch (error) {
+      parameterConfigFailed = true;
       stopParameterPolling();
-      byId('params-config-status').dataset.state = 'failed';
-      byId('params-config-status').textContent = '参数配置状态切换失败';
       byId('params-status').textContent = `参数任务失败：${error.message}`;
     }
   }
+  function confirmOperation(title, detail) {
+    const dialog = byId('params-confirm-dialog');
+    if (dialog.open) return Promise.resolve(false);
+    byId('params-confirm-title').textContent = language === 'en' ? translateTextValue(title) : title;
+    byId('params-confirm-detail').textContent = detail;
+    dialog.returnValue = '';
+    return new Promise(resolve => {
+      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), {once: true});
+      dialog.showModal();
+    });
+  }
+  function confirmParameterJob(action, scope, address, segments) {
+    const count = segments.reduce((sum, segment) => sum + segment.items.length, 0);
+    const target = scope === 'one'
+      ? (language === 'en' ? `Segment ${segments[0].segment}` : `第 ${segments[0].segment} 段`)
+      : (language === 'en' ? `${segments.length} segments` : `${segments.length} 段`);
+    const detail = language === 'en'
+      ? `${clusterLabel(address)} · ${target} · ${count} parameters`
+      : `${clusterLabel(address)} · ${target} · ${count} 个参数`;
+    return confirmOperation(action === 'write' ? '确认下载' : '确认查询', detail);
+  }
+  async function sendWorkState(event) {
+    if (!workStateAvailable()) return;
+    const button = event.currentTarget;
+    const fromParameters = button.id === 'params-software-reset';
+    const selection = byId('command-destination').value;
+    const address = fromParameters ? clusterAddress : selection === 'broadcast' ? null : Number(selection);
+    const target = address === null ? '广播 · 所有电池簇' : clusterLabel(address);
+    const targetLabel = language === 'en' ? translateTextValue(target) : target;
+    const action = button.dataset.workState;
+    const actionLabel = button.textContent.trim();
+    const addressBefore = connection.address;
+    if (!await confirmOperation('确认下发指令', `${actionLabel} · ${targetLabel}`)) return;
+    if (!workStateAvailable() || connection.address !== addressBefore || (fromParameters && address !== clusterAddress)) return;
+    const status = byId(fromParameters ? 'params-status' : 'command-status');
+    status.dataset.state = 'sending';
+    status.textContent = '正在下发指令…';
+    workStatePending = true;
+    updateParameterButtons();
+    try {
+      const response = await fetch('/work-state', {
+        method: 'POST', headers: {...headers, 'Content-Type': 'application/json'},
+        body: JSON.stringify({action, address}),
+      });
+      const result = await response.json();
+      if (!response.ok || result.state !== 'sent') throw new Error(result.error || 'CAN 模块未确认接收指令。');
+      if (action === 'software-reset' && (address === null || address === clusterAddress)) {
+        parameterConfigEntered = false;
+        parameterConfigFailed = false;
+      }
+      status.dataset.state = 'sent';
+      status.textContent = language === 'en'
+        ? `Handed to the CAN module: ${actionLabel} · ${targetLabel}`
+        : `PLC 已将指令交给 CAN 模块 · ${actionLabel} · ${targetLabel}`;
+    } catch (error) {
+      status.dataset.state = 'failed';
+      status.textContent = language === 'en' ? `Command failed: ${error.message}` : `指令下发失败：${error.message}`;
+    } finally {
+      workStatePending = false;
+      updateParameterButtons();
+    }
+  }
   async function runParameterJob(action, scope) {
-    if (parameterJobRunning) return;
+    if (parameterJobRunning || byId('params-confirm-dialog').open) return;
     if (!parameterConfigEntered) {
       showToast('请先进入参数配置模式。', 'error');
       return;
@@ -3487,6 +3873,19 @@
       showToast('没有可执行的参数。', 'error');
       return;
     }
+    const address = clusterAddress;
+    const templateToken = template.data?.token;
+    if (!await confirmParameterJob(action, scope, address, segments)) return;
+    if (connection.state !== 'connected' || !parameterConfigEntered || parameterJobRunning || address !== clusterAddress) {
+      showToast('PLC 连接或目标簇已变化，请重新选择操作。', 'error');
+      return;
+    }
+    if (!templateToken || templateToken !== template.data?.token) {
+      showToast('模板已变化，请重新加载模板后再下载。', 'error');
+      return;
+    }
+    parameterFailedSegments.clear();
+    byId('params-segment-filter').value = 'all';
     for (const segment of segments) {
       for (const parameter of parameterRows.filter(row => row.segment === segment.segment)) {
         parameter.readback = '';
@@ -3496,19 +3895,30 @@
     renderParameters();
     parameterJobMode = 'job';
     parameterJobRunning = true;
+    bulkReadProgress = action === 'read' && scope === 'all' ? {total: segments.length, completed: 0} : null;
+    if (bulkReadProgress) {
+      renderBulkRead('running');
+      byId('params-read-dialog').showModal();
+    }
     updateParameterButtons();
     byId('params-status').textContent = `${action === 'write' ? '正在下载' : '正在查询'} ${segments.length} 段参数…`;
     try {
+      const job = {cluster: address, action, segments, config_ready: true};
+      if (action === 'write') {
+        job.segments = [{segment: segments[0].segment}];
+        job.template_token = templateToken;
+      }
       const response = await fetch('/params/start', {
         method: 'POST',
         headers: {...headers, 'Content-Type': 'application/json'},
-        body: JSON.stringify({cluster: clusterAddress, action, segments, config_ready: true}),
+        body: JSON.stringify(job),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '无法启动参数任务。');
       parameterTimer = setTimeout(pollParameterJob, 500);
     } catch (error) {
       stopParameterPolling();
+      renderBulkRead('failed', null, error.message);
       byId('params-status').textContent = `参数任务失败：${error.message}`;
     }
   }
@@ -3583,45 +3993,213 @@
     }
     return Math.max(1, Math.min(255, maximum));
   }
+  function measurementKind(main) {
+    if (main === 160 || main === 161) return 'adsc';
+    return main === 162 ? 'cvow' : null;
+  }
+  async function loadMeasurementRules() {
+    try {
+      const response = await fetch('/measurement-rules', {headers});
+      if (response.ok) measurementRules = await response.json();
+    } catch {
+      // The rule editor still works with empty ranges if loading fails.
+    } finally {
+      measurementRulesReady = true;
+      if (measurementKind(Number(selectedMainIndex))) renderMainDetail();
+    }
+  }
+  function renderMeasurementControls(kind) {
+    const controls = document.createElement('div');
+    controls.className = 'measurement-rule-actions';
+    controls.innerHTML = `
+      <label class="measurement-rule-filter"><input type="checkbox"> 仅看异常</label>
+      <output data-measurement-count></output>`;
+    const filter = controls.querySelector('input');
+    filter.checked = onlyAbnormal[kind];
+    filter.addEventListener('change', () => {
+      onlyAbnormal[kind] = filter.checked;
+      updateMeasurements();
+    });
+    return controls;
+  }
+  function openMeasurementRules(kind) {
+    const dialog = byId('measurement-rules-dialog');
+    const form = document.createElement('form');
+    form.className = 'measurement-rules';
+    const controls = Object.entries(MEASUREMENT_GROUPS[kind]).map(([key, label]) => `
+      <fieldset class="measurement-rule-range">
+        <legend>${label}</legend>
+        <label>条件 <select data-operator="${key}">
+          <option value="lt">小于</option><option value="gt">大于</option>
+        </select></label>
+        <label>阈值 <input type="number" step="any" data-threshold="${key}"></label>
+      </fieldset>`).join('');
+    form.innerHTML = `
+      <h4 id="measurement-rules-title">异常规则（mV）</h4>
+      <p>选择小于或大于，再填写阈值。留空则关闭该规则。</p>
+      <div class="measurement-rule-fields">${controls}</div>
+      <div class="measurement-rule-actions">
+        <button type="button" class="outline">取消</button>
+        <button type="submit">应用规则</button>
+      </div>
+      <p class="measurement-rule-error" role="alert" hidden></p>`;
+    const actions = form.querySelector('.measurement-rule-actions');
+    const submit = actions.querySelector('[type="submit"]');
+    const cancel = actions.querySelector('[type="button"]');
+    cancel.addEventListener('click', () => dialog.close());
+    if (kind === 'adsc' && !cellLayouts.get(clusterAddress)?.cellsPerBmu) {
+      const hint = document.createElement('p');
+      hint.textContent = '主动查询后按 BCMU 配置识别 AFE 首节。';
+      actions.before(hint);
+    }
+    for (const [key, rule] of Object.entries(measurementRules[kind])) {
+      form.querySelector(`[data-operator="${key}"]`).value = rule.operator;
+      form.querySelector(`[data-threshold="${key}"]`).value = rule.threshold ?? '';
+    }
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (savingMeasurementRules) return;
+      const problem = form.querySelector('[role="alert"]');
+      problem.hidden = true;
+      const rules = {};
+      for (const key of Object.keys(MEASUREMENT_GROUPS[kind])) {
+        const input = form.querySelector(`[data-threshold="${key}"]`);
+        rules[key] = {
+          operator: form.querySelector(`[data-operator="${key}"]`).value,
+          threshold: input.value === '' ? null : input.valueAsNumber,
+        };
+      }
+      savingMeasurementRules = submit.disabled = true;
+      cancel.disabled = true;
+      try {
+        const response = await fetch('/measurement-rules', {
+          method: 'POST', headers: {...headers, 'Content-Type': 'application/json'},
+          body: JSON.stringify({...measurementRules, [kind]: rules}),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || '无法保存本地异常规则。');
+        measurementRules = result;
+        updateMeasurements();
+        dialog.close();
+        showToast('异常规则已保存。');
+      } catch (error) {
+        problem.textContent = error.message;
+        problem.hidden = false;
+      } finally {
+        savingMeasurementRules = false;
+        submit.disabled = cancel.disabled = false;
+      }
+    });
+    dialog.replaceChildren(form);
+    dialog.showModal();
+  }
+  function updateMeasurements() {
+    const main = Number(selectedMainIndex);
+    const kind = measurementKind(main);
+    if (!kind) return;
+    const detail = byId('data-main-detail');
+    const summary = detail.querySelector('[data-measurement-count]');
+    if (!summary) return;
+    const layout = cellLayouts.get(clusterAddress);
+    const hasLayout = Boolean(layout?.cellsPerBmu);
+    let valid = 0;
+    let abnormal = 0;
+    for (const item of detail.querySelectorAll('[data-measurement-sub]')) {
+      const sub = Number(item.dataset.measurementSub);
+      const cell = sub + (main === 161 ? ADSC_BANK_SIZE : 0);
+      const local = hasLayout ? cell % layout.cellsPerBmu : null;
+      const first = kind === 'adsc' && local !== null && cell < layout.totalCells && local % CELLS_PER_AFE === 0;
+      const caption = kind === 'cvow' ? `BMU ${Math.floor(sub / CVOW_PER_BMU) + 1} · AFE ${sub % CVOW_PER_BMU + 1}`
+        : first ? `${cell + 1} · 首节` : String(cell + 1);
+      const label = item.querySelector('.measurement-caption');
+      if (label.textContent !== caption) label.textContent = caption;
+      item.dataset.afeFirst = String(first);
+      const reading = liveValues[`${main}:${sub}`];
+      const millivolts = /^-?\d+ mV$/.test(reading?.text) ? Number.parseInt(reading.text, 10) : null;
+      const {operator, threshold} = kind === 'cvow' ? measurementRules.cvow.afe
+        : hasLayout && cell < layout.totalCells ? measurementRules.adsc[first ? 'first' : 'other'] : disabledMeasurementRule;
+      const flagged = millivolts !== null && threshold !== null
+        && (operator === 'lt' ? millivolts < threshold : millivolts > threshold);
+      if (millivolts !== null) valid++;
+      if (flagged) abnormal++;
+      item.dataset.abnormal = String(flagged);
+      item.querySelector('.measurement-mark').hidden = !flagged;
+      item.hidden = onlyAbnormal[kind] && !flagged;
+    }
+    const counts = `异常 ${abnormal} / 已读 ${valid}`;
+    if (summary.textContent !== counts) summary.textContent = counts;
+    const empty = detail.querySelector('[data-measurement-empty]');
+    const message = valid ? '当前没有符合规则的异常。' : '等待有效读数。';
+    if (empty.textContent !== message) empty.textContent = message;
+    empty.hidden = !onlyAbnormal[kind] || abnormal > 0;
+  }
   function clearMainData(mainIndex) {
-    const cleared = [Number(mainIndex)];
-    if ([160, 161].includes(Number(mainIndex))) cleared.push(162);
+    const cleared = [mainIndex];
+    if (measurementKind(mainIndex) === 'adsc') cleared.push(162);
+    const retained = retainedMeasurements.get(clusterAddress) ?? {};
     for (const index of cleared) {
       const prefix = `${index}:`;
       for (const key of Object.keys(liveValues)) {
-        if (key.startsWith(prefix)) delete liveValues[key];
+        if (key.startsWith(prefix)) {
+          delete liveValues[key];
+          delete retained[key];
+        }
       }
+      document.querySelectorAll(`[data-live-main="${index}"]`).forEach(updateLiveValue);
+      document.querySelectorAll(`[data-enum-main="${index}"]`).forEach(updateEnumValue);
     }
-    document.querySelectorAll(`[data-live-main="${mainIndex}"]`).forEach(updateLiveValue);
-    document.querySelectorAll(`[data-enum-main="${mainIndex}"]`).forEach(updateEnumValue);
+    updateMeasurements();
     updateSwitchStates();
     updateOverview();
   }
   async function queryMainData(mainIndex, button) {
-    clearMainData(mainIndex);
-    if (!ACTIVE_QUERY_MAINS.has(mainIndex)) {
+    const queryIndex = mainIndex === 162 ? 160 : mainIndex;
+    const isMeasurement = Boolean(measurementKind(queryIndex));
+    if (isMeasurement && measurementQuery) return;
+    if (isMeasurement) {
+      measurementQuery = true;
+      measurementRefresh++;
+    }
+    clearMainData(queryIndex);
+    if (!ACTIVE_QUERY_MAINS.has(queryIndex)) {
       showToast(`主索引 ${mainIndex} 不需要主动查询，已清空当前数据。`);
       scheduleLive(0);
       return;
     }
     button.disabled = true;
     const label = button.textContent;
+    const address = clusterAddress;
+    const session = generation;
     button.textContent = '查询中…';
     try {
       const response = await fetch('/query', {
         method: 'POST',
         headers: {...headers, 'Content-Type': 'application/json'},
-        body: JSON.stringify({main: mainIndex, length: mainQueryLength(mainIndex), address: clusterAddress}),
+        body: JSON.stringify({main: queryIndex, length: mainQueryLength(queryIndex), address}),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '主动查询失败。');
-      showToast(`主索引 ${mainIndex} 已发起主动查询，正在等待数据更新。`);
+      if (session !== generation) return;
+      if (result.cellsPerBmu && result.totalCells) {
+        cellLayouts.set(address, {cellsPerBmu: result.cellsPerBmu, totalCells: result.totalCells});
+        updateMeasurements();
+      }
+      if (address === clusterAddress) {
+        showToast(isMeasurement ? '已请求 ADSC 和 CVOW，正在等待数据更新。'
+          : `主索引 ${mainIndex} 已发起主动查询，正在等待数据更新。`);
+      }
       scheduleLive(300);
     } catch (error) {
       showToast(error.message, 'error');
     } finally {
       button.disabled = false;
       button.textContent = label;
+      if (isMeasurement) {
+        measurementQuery = false;
+        const currentButton = byId('data-main-detail').querySelector('[data-measurement-query]');
+        if (currentButton) currentButton.disabled = false;
+        scheduleLive(0);
+      }
     }
   }
   function renderMainDetail() {
@@ -3637,6 +4215,7 @@
     }
     const {main, fields} = entry;
     const number = Number(main.index);
+    const kind = measurementKind(number);
     const hex = Number.isFinite(number) ? ` (0x${number.toString(16).toUpperCase().padStart(2, '0')})` : '';
     const head = document.createElement('div');
     head.className = 'main-detail-head';
@@ -3659,11 +4238,27 @@
     queryButton.type = 'button';
     queryButton.className = 'outline';
     queryButton.textContent = '主动查询';
-    queryButton.title = ACTIVE_QUERY_MAINS.has(Number(main.index))
+    if (kind) {
+      queryButton.dataset.measurementQuery = '';
+      queryButton.disabled = measurementQuery;
+    }
+    queryButton.title = number === 162 ? '通过 ADSC 查询刷新 CVOW'
+      : ACTIVE_QUERY_MAINS.has(number)
       ? '先清空当前数据，再向 BCMU 发起主动查询'
       : '该主索引不需要主动查询，点击后清空当前数据';
     queryButton.addEventListener('click', () => queryMainData(Number(main.index), queryButton));
     actions.append(access, queryButton);
+    if (kind) {
+      const rulesButton = document.createElement('button');
+      rulesButton.type = 'button';
+      rulesButton.className = 'outline';
+      rulesButton.textContent = '异常规则';
+      rulesButton.disabled = !measurementRulesReady;
+      rulesButton.setAttribute('aria-haspopup', 'dialog');
+      rulesButton.setAttribute('aria-controls', 'measurement-rules-dialog');
+      rulesButton.addEventListener('click', () => openMeasurementRules(kind));
+      actions.append(rulesButton, renderMeasurementControls(kind));
+    }
     head.append(copy, actions);
     const wrap = document.createElement('div');
     wrap.className = 'field-table-wrap';
@@ -3719,6 +4314,8 @@
         arrayCell.colSpan = 5;
         const grid = document.createElement('div');
         grid.className = 'array-grid';
+        if (kind) grid.classList.add('measurement-grid');
+        if (kind === 'adsc') grid.classList.add('adsc-grid');
         for (let offset = 0; offset < count; offset += 1) {
           const item = document.createElement('div');
           item.className = 'array-item';
@@ -3728,6 +4325,16 @@
           const itemValue = document.createElement('strong');
           bindLiveValue(itemValue, main.index, arrayStart + offset);
           item.append(itemNumber, itemValue);
+          if (kind) {
+            item.dataset.measurementSub = arrayStart + offset;
+            const caption = document.createElement('span');
+            caption.className = 'measurement-caption';
+            const badge = document.createElement('span');
+            badge.className = 'measurement-mark';
+            badge.textContent = '异常';
+            badge.hidden = true;
+            itemNumber.replaceChildren(caption, badge);
+          }
           grid.append(item);
         }
         arrayCell.append(grid);
@@ -3738,12 +4345,20 @@
     table.append(thead, tbody);
     wrap.append(table);
     detail.append(head);
+    if (kind) {
+      const empty = document.createElement('p');
+      empty.className = 'field-empty';
+      empty.dataset.measurementEmpty = '';
+      empty.hidden = true;
+      detail.append(empty);
+    }
     if (main.index === '51') {
       const switchPanel = renderSwitchPanel(main);
       if (switchPanel) detail.append(switchPanel);
       updateSwitchStates();
     }
     detail.append(wrap);
+    updateMeasurements();
   }
   function renderSwitchPanel(main) {
     const field = main.fields.find(item => String(item.sub) === '0');
@@ -3965,10 +4580,17 @@
     const canConfigure = scanningAllowed && devicesAvailable;
     const targetSelected = netOptions.value !== '';
     netOptions.disabled = !scanningAllowed || !discovery.devices.some(device => [0, 1].includes(device.net));
-    for (const id of ['query-devices', 'tree-query-devices', 'data-query-devices']) {
+    for (const id of ['query-devices', 'tree-query-devices']) {
       const button = byId(id);
       if (button) button.disabled = !scanningAllowed;
     }
+    const overviewQuery = byId('data-query-devices');
+    const queryState = overviewQueryActive ? 'running' : 'stopped';
+    if (overviewQuery.dataset.state !== queryState) {
+      overviewQuery.dataset.state = queryState;
+      overviewQuery.textContent = overviewQueryActive ? '停止查询' : '开始查询';
+    }
+    overviewQuery.disabled = overviewStopping || (!overviewQueryActive && !scanningAllowed);
     for (const id of ['install-and-query', 'tree-install-and-query', 'data-install-and-query']) {
       const button = byId(id);
       if (button) {
@@ -4019,11 +4641,13 @@
       environmentCheckedAddress = null;
       if (byId('environment-dialog').open) byId('environment-dialog').close();
       if (storage.recording) stopStorage();
+      if (parameterJobRunning) renderBulkRead('failed', null, 'PLC 连接已断开。');
       parameterConfigEntered = false;
+      parameterConfigFailed = false;
       parameterJobRunning = false;
       clearTimeout(parameterTimer);
-      updateParameterButtons();
     }
+    updateParameterButtons();
     if (!currentDevices.length) renderDeviceTree(currentDevices);
     applyTargetHighlight();
     renderTargetLabel();
@@ -4206,7 +4830,19 @@
   }
   function renderState(state) {
     upgradeState = state.state;
+    const previousDiscovery = discovery.state;
     if (state.discovery && !scanRequest) discovery = state.discovery;
+    if (overviewQueryActive && previousDiscovery === 'running' && discovery.state !== 'running') {
+      if (discovery.state === 'success') {
+        scheduleLive(0);
+      } else {
+        overviewQueryActive = false;
+        overviewQueryRevision++;
+        setLiveStatus(discovery.state === 'install-required' ? '查询此 PLC 前需要安装 CAN 驱动。'
+          : '设备查询失败，请检查 PLC 的 CAN 连接后重试。');
+        updateStorageControls();
+      }
+    }
     activeTargetNet = ['running', 'cancelling', 'unknown'].includes(state.state) ? state.net ?? null : null;
     const label = state.net != null && state.state !== 'idle'
       ? `${networkNames[state.net]} · ${labels[state.state]}` : labels[state.state];
@@ -4359,7 +4995,7 @@
     renderConnection(connection);
   });
   async function queryDevices(install) {
-    if (install && !window.confirm('安装 CAN 驱动？PLC Runtime 将短暂重启。')) return;
+    if (install && !window.confirm('安装 CAN 驱动？PLC Runtime 将短暂重启。')) return false;
     showError('');
     scanRequest = true;
     renderConnection(connection);
@@ -4375,24 +5011,82 @@
       renderedDevices = '';
       byId('log').textContent = '暂无升级活动。';
       renderState({state:'idle'});
+      return true;
     } catch (error) {
       showError(error.message);
       showToast(error.message, 'error');
+      return false;
     } finally {
       scanRequest = false;
       renderConnection(connection);
     }
   }
+  async function startOverviewQuery(install = false) {
+    if (overviewStopping || connection.state !== 'connected') return false;
+    if (overviewQueryActive) return true;
+    overviewQueryActive = true;
+    const revision = ++overviewQueryRevision;
+    setLiveStatus(discovery.state === 'success' ? '等待 CAN 数据。' : '正在准备 CAN 采集…');
+    updateStorageControls();
+    renderConnection(connection);
+    if (install || (!scanRequest && !['running', 'success'].includes(discovery.state))) {
+      if (!await queryDevices(install)) {
+        if (revision === overviewQueryRevision) {
+          overviewQueryActive = false;
+          setLiveStatus('待采集');
+          updateStorageControls();
+          renderConnection(connection);
+        }
+        return false;
+      }
+    }
+    scheduleLive(0);
+    return overviewQueryActive && revision === overviewQueryRevision;
+  }
+  async function stopOverviewQuery() {
+    overviewQueryActive = false;
+    overviewQueryRevision++;
+    overviewStopping = true;
+    clearTimeout(liveTimer);
+    setLiveStatus('查询已停止。');
+    updateStorageControls();
+    renderConnection(connection);
+    try {
+      await livePollRequest?.catch(() => {});
+      const response = await fetch('/can-data/stop', {
+        method: 'POST', headers, signal: AbortSignal.timeout(7000),
+      });
+      if (!response.ok) throw new Error('无法关闭 CAN 数据通道。');
+    } catch (error) {
+      showToast(error.message, 'error');
+    } finally {
+      overviewStopping = false;
+      renderConnection(connection);
+      scheduleLive(0);
+    }
+  }
   byId('query-devices').addEventListener('click', () => queryDevices(false));
-  byId('data-query-devices').addEventListener('click', () => queryDevices(false));
-  byId('data-install-and-query').addEventListener('click', () => queryDevices(true));
+  byId('data-query-devices').addEventListener('click', () => {
+    if (overviewQueryActive) stopOverviewQuery();
+    else startOverviewQuery();
+  });
+  byId('data-install-and-query').addEventListener('click', () => startOverviewQuery(true));
   byId('install-and-query').addEventListener('click', () => queryDevices(true));
   byId('tree-query-devices').addEventListener('click', () => queryDevices(false));
   byId('tree-install-and-query').addEventListener('click', () => queryDevices(true));
+  function updateDebugPassword() {
+    const address = byId('address');
+    const password = byId('password');
+    const saved = address.defaultValue !== '' && address.value.trim() === address.defaultValue;
+    password.placeholder = saved ? '••••••••' : '';
+    password.required = !saved;
+  }
   function openConnection() {
     const dialog = byId('connection-dialog');
+    updateDebugPassword();
     if (!dialog.open) dialog.showModal();
   }
+  byId('address').addEventListener('input', updateDebugPassword);
   byId('close-connection').addEventListener('click', () => byId('connection-dialog').close());
   byId('skip-login').addEventListener('click', () => {
     initialStatus = false;
@@ -4420,6 +5114,13 @@
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '连接请求失败。');
       generation++;
+      overviewQueryActive = false;
+      overviewQueryRevision++;
+      setLiveStatus('待采集');
+      cellLayouts.clear();
+      retainedMeasurements.clear();
+      applyLiveValues({});
+      if (!disconnect && hasParameterResults()) clearParameterReadbacks();
       byId('password').value = '';
       renderConnection(result);
       if (disconnect) {
@@ -4523,16 +5224,27 @@
   for (const tab of document.querySelectorAll('.data-view-tab')) {
     tab.addEventListener('click', () => selectDataView(tab.dataset.view));
   }
-  for (let address = 80; address <= 88; address++) {
-    byId('data-cluster').add(new Option(clusterOptionLabel(address), address));
-  }
-  byId('data-cluster').addEventListener('change', event => {
+  function changeCluster(event) {
     clusterAddress = Number(event.target.value);
+    byId('data-cluster').value = byId('params-cluster').value = String(clusterAddress);
+    selectedParameter = null;
+    parameterConfigFailed = false;
+    clearParameterReadbacks();
     applyLiveValues({});
     setLiveStatus(`等待 ${clusterLabel(clusterAddress)} 的 CAN 数据。`);
     renderCurrentDevice();
     scheduleLive(0);
-  });
+  }
+  for (const id of ['data-cluster', 'params-cluster', 'command-destination']) {
+    const select = byId(id);
+    for (let address = 80; address <= 88; address++) select.add(new Option(clusterOptionLabel(address), address));
+    if (id !== 'command-destination') select.addEventListener('change', changeCluster);
+  }
+  byId('command-destination').add(new Option('广播 · 所有电池簇', 'broadcast'));
+  for (const button of document.querySelectorAll('[data-work-state]')) button.addEventListener('click', sendWorkState);
+  new ResizeObserver(([entry]) => {
+    byId('params-sticky').style.setProperty('--params-sticky-top', `${entry.target.offsetHeight}px`);
+  }).observe(document.querySelector('.app-header'));
   byId('data-refresh').addEventListener('change', () => { updateStatusBar(); scheduleLive(0); });
   byId('data-search').addEventListener('input', event => {
     dataQuery = event.target.value;
@@ -4542,12 +5254,18 @@
     button.addEventListener('click', openConnection);
   }
   byId('params-search').addEventListener('input', renderParameters);
+  byId('params-segment-filter').addEventListener('change', renderParameters);
+  byId('params-export').addEventListener('click', exportParameterResults);
+  wideParameterLayout.addEventListener('change', layoutParameterRows);
   byId('params-enter-config').addEventListener('click', () => startParameterConfig('enter'));
   byId('params-exit-config').addEventListener('click', () => startParameterConfig('exit'));
   byId('params-download-one').addEventListener('click', () => runParameterJob('write', 'one'));
   byId('params-query-one').addEventListener('click', () => runParameterJob('read', 'one'));
-  byId('params-download-all').addEventListener('click', () => runParameterJob('write', 'all'));
   byId('params-query-all').addEventListener('click', () => runParameterJob('read', 'all'));
+  byId('params-read-close').addEventListener('click', () => byId('params-read-dialog').close());
+  byId('measurement-rules-dialog').addEventListener('cancel', event => {
+    if (savingMeasurementRules) event.preventDefault();
+  });
   byId('storage-toggle').addEventListener('click', toggleStorage);
   byId('environment-deploy').addEventListener('click', deployEnvironment);
   byId('environment-retry').addEventListener('click', checkEnvironment);
@@ -4559,6 +5277,7 @@
   renderTemplate();
   renderCurrentDevice();
   poll();
+  loadMeasurementRules();
   renderCapture();
   updateStorageControls();
   const languageSelector = byId('language-select');

@@ -36,7 +36,7 @@ def exclusive(path):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise RuntimeError("An upgrade is already running on the PLC. Wait for it to finish.") from exc
-        yield
+        yield lock
 
 
 def fingerprint(path):
@@ -304,6 +304,8 @@ def main():
     parser.add_argument("--query", help="main,start,length,address")
     parser.add_argument("--release")
     parser.add_argument("--params")
+    parser.add_argument("--work-state")
+    parser.add_argument("--destination", type=int)
     args = parser.parse_args()
     if args.install and not args.discover:
         parser.error("--install requires --discover")
@@ -339,11 +341,16 @@ def main():
             parser.error("--query must be main,start,length,address")
         if not (0 <= main <= 255 and 0 <= start <= 255 and 1 <= length <= 255 and 80 <= address <= 88):
             parser.error("invalid active query range")
-        releases = [path for path in (ROOT / "releases").glob("*")
-                    if (path / "python/canloader/models.py").is_file()]
-        if not releases:
+        if args.release:
+            if not re.fullmatch(r"[0-9a-f]{64}", args.release):
+                parser.error("invalid CAN runtime identifier")
+            release = ROOT / "releases" / args.release
+        else:
+            releases = (path for path in (ROOT / "releases").glob("*")
+                        if (path / "python/canloader/telemetry.py").is_file())
+            release = max(releases, key=lambda path: path.stat().st_mtime, default=None)
+        if release is None or not (release / "python/canloader/telemetry.py").is_file():
             parser.error("CAN runtime is not deployed")
-        release = max(releases, key=lambda path: path.stat().st_mtime)
         dependencies = find_dependencies(job)
         if dependencies is None:
             dependencies = next((path for path in (ROOT / "dependencies").glob("*")
@@ -351,26 +358,58 @@ def main():
         if dependencies is None:
             parser.error("CAN dependencies are not deployed")
         sys.path[:0] = [str(release / "python"), str(dependencies)]
-        from canloader.models import CanFrame
         from canloader.plc_gds import PlcGdsCan
-        can = PlcGdsCan(logging.getLogger("active-query"))
-        try:
-            can.start()
-            request_id = (8 << 25) | (0xFF << 16) | (address << 8) | main
-            can.send(CanFrame(request_id, bytes((0, start & 0xFF, length & 0xFF)), extended=True), timeout=3)
-            time.sleep(0.3)
-        finally:
-            can.close()
-        print("QUERY_SENT", flush=True)
+        from canloader.telemetry import ADSC_INDICES, adsc_query_length, query_frame, read_configured_cell_layout
+        layout = ""
+        with exclusive(ROOT / "web-upgrade.lock"), exclusive(ROOT / "upgrade.lock"):
+            can = PlcGdsCan(logging.getLogger("active-query"))
+            try:
+                can.start()
+                if main in ADSC_INDICES:
+                    per_bmu, total = read_configured_cell_layout(can, address)
+                    length = adsc_query_length(main, start, length, total)
+                    layout = f" {per_bmu} {total}"
+                can.send(query_frame(main, start, length, address), timeout=3)
+                time.sleep(0.3)
+            finally:
+                can.close()
+        print(f"QUERY_SENT {length}{layout}", flush=True)
+    elif args.work_state:
+        if (not args.release or not re.fullmatch(r"[0-9a-f]{64}", args.release)
+                or args.destination is None):
+            parser.error("invalid CAN runtime identifier or destination")
+        release = ROOT / "releases" / args.release / "python"
+        dependencies = find_dependencies(job)
+        if dependencies is None or not (release / "canloader/work_state.py").is_file():
+            parser.error("CAN runtime is not deployed")
+        sys.path[:0] = [str(release), str(dependencies)]
+        from canloader.plc_gds import PlcGdsCan
+        from canloader.work_state import BROADCAST, work_state_frame
+
+        address = None if args.destination == BROADCAST else args.destination
+        frame = work_state_frame(args.work_state, address)
+        with exclusive(ROOT / "web-upgrade.lock"), exclusive(ROOT / "upgrade.lock"):
+            can = PlcGdsCan(logging.getLogger("bcmu-work-state"))
+            try:
+                can.start()
+                can.send(frame, timeout=3.0)
+            finally:
+                can.close()
+        print("WORK_STATE_SENT", flush=True)
     elif args.params:
         job_id = args.params
         if not re.fullmatch(r"[0-9a-f]{16,32}", job_id):
             parser.error("invalid parameter job id")
-        releases = [path for path in (ROOT / "releases").glob("*")
-                    if (path / "python/canloader/params.py").is_file()]
-        if not releases:
+        if args.release:
+            if not re.fullmatch(r"[0-9a-f]{64}", args.release):
+                parser.error("invalid CAN runtime identifier")
+            release = ROOT / "releases" / args.release
+        else:
+            releases = (path for path in (ROOT / "releases").glob("*")
+                        if (path / "python/canloader/params.py").is_file())
+            release = max(releases, key=lambda path: path.stat().st_mtime, default=None)
+        if release is None or not (release / "python/canloader/params.py").is_file():
             parser.error("CAN runtime is not deployed")
-        release = max(releases, key=lambda path: path.stat().st_mtime)
         dependencies = find_dependencies(job)
         if dependencies is None:
             dependencies = next((path for path in (ROOT / "dependencies").glob("*")
@@ -382,7 +421,10 @@ def main():
                    "--job", str(folder / "job.json"), "--result", str(folder / "result.json")]
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (release / "python", dependencies))),
                    PYTHONIOENCODING="utf-8")
-        os.execve(sys.executable, command, env)
+        with exclusive(ROOT / "web-upgrade.lock") as web_lock, exclusive(ROOT / "upgrade.lock") as upgrade_lock:
+            os.set_inheritable(web_lock.fileno(), True)
+            os.set_inheritable(upgrade_lock.fileno(), True)
+            os.execve(sys.executable, command, env)
     elif args.read_can:
         if len(args.read_can) != 64 or any(c not in "0123456789abcdef" for c in args.read_can):
             parser.error("invalid CAN runtime identifier")
