@@ -5367,12 +5367,15 @@
     const label = connectionLabels[value.state];
     if (byId('connection-state').textContent !== label) byId('connection-state').textContent = label;
     byId('connection-state').dataset.state = value.state;
-    if (value.state === 'connected' && !maintenanceJobRunning) maintenanceMode = value.pms_mode !== true;
-    if (value.state !== 'connected' && !maintenanceJobRunning) maintenanceMode = false;
+    const backendMaintenance = value.maintenance;
+    const maintenanceSwitching = maintenanceJobRunning
+      || ['starting', 'running'].includes(backendMaintenance?.state || '');
+    if (value.state === 'connected' && !maintenanceSwitching) maintenanceMode = value.pms_mode !== true;
+    if (value.state !== 'connected' && !maintenanceSwitching) maintenanceMode = false;
     const programBanner = byId('pms-readonly-banner');
     const localize = text => language === 'en' ? translateTextValue(text) : text;
-    const programMode = maintenanceJobRunning ? 'switching' : value.pms_mode ? 'pms' : 'can';
-    programBanner.hidden = !(connected || maintenanceJobRunning);
+    const programMode = maintenanceSwitching ? 'switching' : value.pms_mode ? 'pms' : 'can';
+    programBanner.hidden = !(connected || maintenanceSwitching);
     programBanner.dataset.mode = programMode;
     byId('plc-program-mode').textContent = localize({
       switching: '正在切换 PLC 程序…',

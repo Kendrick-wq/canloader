@@ -879,11 +879,12 @@ class MaintenanceJob:
             self.state = "completed"
             self.phase = "completed"
         except Exception as exc:
-            self.state = "failed"
-            self.phase = "failed"
             self.error = str(exc)
             if self.action == "enter":
+                self.phase = "restoring"
                 self.restore_after_failure()
+            self.state = "failed"
+            self.phase = "failed"
         finally:
             pass
 
@@ -1537,6 +1538,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 result["discovery"] = {"state": "idle", "devices": []}
             result["connection"] = device.snapshot() if device else {"state": "disconnected"}
+            result["maintenance"] = self.server.maintenance_status()
             return self.send_json(200, result)
         if self.path == "/upgrade-logs":
             return self.get_upgrade_logs()
