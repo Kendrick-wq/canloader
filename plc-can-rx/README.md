@@ -2,6 +2,23 @@
 
 用 Windows 上的 PLCnext Engineer 2026.0.5 打开 [CanDuplex-500k.pcweax](CanDuplex-500k.pcweax)，解包工程及内置库 `AsynCom_9.pcwlx` 和 `CANbus_11.pcwlx`。归档包含 AXC F 3152（固件 2026.0.0）、AXL F IF CAN 1H（料号 2702668）的 500 kbps 模块配置和 5 ms 收发任务。解包后可打开 `CanDuplex-500k.pcwex` 编辑，再通过 Engineer 下载至控制器。
 
+## Runtime 24.0.9 LTS（AXC F 3152）
+
+当前现场 Runtime 为 `24.0.9.163`（Firmware 2024.0.9 LTS），使用 [CanDuplex-Slot7-500k-LTS-24.0.9.pcwex](CanDuplex-Slot7-500k-LTS-24.0.9.pcwex)。这是由 `CanDuplex-Slot7-500k.pcwex` 转换并重新编译的工程：控制器的目标固件为 `04/2024.0.0`，编译产物 `PCWE.software-package-manifest.json` 中为 `targetFirmwareRevision: 24.0.0`。
+
+用 PLCnext Engineer 2026.0.5 打开该工程，执行“项目 → 重建”。编译完成后，在 `Binaries/CanDuplex-Slot7-500k-LTS@binary/.../Configuration/Projects/PCWE` 取得 PCWE；本仓库也保存了一份已编译输出：[CanDuplex-Slot7-500k-LTS-24.0.9](CanDuplex-Slot7-500k-LTS-24.0.9)。
+
+重新打包运行包：
+
+```powershell
+python customer-upgrade/build_release.py `
+  --driver plc-can-rx/CanDuplex-Slot7-500k-LTS-24.0.9 `
+  --grpc-assets build/plc-can-rx/grpc `
+  --output build/customer-web-assets/release.tar.gz
+```
+
+运行时 Python 是 3.10，因此重新构建 EXE 时必须同时加入 `build/customer-web-assets/runtimes`（尤其 `runtimes/cp310`）；只打包根的 `dependencies.tar.gz` 会提示 `Offline package cp310 is missing`。
+
 ## Mega Power · AXC F 2152
 
 用 PLCnext Engineer 2026.0.5 打开 [MegaPower-AXCF2152-Slot5-500k.pcweax](MegaPower-AXCF2152-Slot5-500k.pcweax)。归档内有工程和两份依赖库。目标为 AXC F 2152（2404267），工程固件 2022.0.0，调试目标为 192.168.20.21。运行包位于 [mega-2152.tar.gz](../customer-upgrade/mega-2152.tar.gz)，只包含编译后的 PCWE 文件。

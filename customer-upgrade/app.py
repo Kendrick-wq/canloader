@@ -908,7 +908,10 @@ class MaintenanceJob:
             self.device.program_name = active_project_name(self.device.client)
             self.phase = "verifying"
             status = self.server.environment_status()
-            if not status.get("ready"):
+            # Python runtime and gRPC dependencies are deployed separately by
+            # /environment/deploy. They must not roll back a successfully
+            # started CAN driver just because a new release was compiled.
+            if not status.get("driverReady", status.get("ready")):
                 raise RuntimeError("CAN 驱动环境未就绪: " + "、".join(status.get("missing", [])))
         except Exception:
             raise
@@ -1248,7 +1251,9 @@ class LocalServer(ThreadingHTTPServer):
         if station and not station["ready"]:
             missing.append("CAN 接收接口")
         deployable = bool(missing) and (not station or needs_scan or station["reason"] in {"interface", "offline", "ready"})
+        driver_ready = bool(active) and (not station or bool(station.get("ready")))
         return {**station, "driver": driver_name, "platform": station.get("platform", platform_label),
+                "driverReady": driver_ready,
                 "deployable": deployable, "needsScan": needs_scan,
                 "sizes": {"maxUpload": environment_sizes(ASSETS, deps, archive)["maxUpload"]},
                 "ready": not missing, "missing": missing, "release": release_hash, "dependencies": deps_hash}

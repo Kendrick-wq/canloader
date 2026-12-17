@@ -1,0 +1,183 @@
+﻿<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<TIC xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.phoenixcontact.com/IMA/TIC/1.0/tic.xsd">
+  <E n="AXLF:Device">
+    <AL>
+      <A n="UsedAttributes">
+        <V>0007</V>
+      </A>
+      <A n="NodeId">
+        <V>5</V>
+      </A>
+      <A n="ConsecutiveNumber">
+        <V>5</V>
+      </A>
+      <A n="DeviceType">
+        <V>00000814</V>
+      </A>
+      <A n="DeviceId">
+        <V>00001C01</V>
+      </A>
+      <A n="DeviceLength">
+        <V>160</V>
+      </A>
+    </AL>
+    <EL>
+      <E n="PARAS">
+        <EL>
+          <E n="PARA">
+            <AL>
+              <A n="Submodule">
+                <V>0</V>
+              </A>
+              <A n="Index">
+                <V>20</V>
+              </A>
+              <A n="SubIndex">
+                <V>0</V>
+              </A>
+              <A n="Length">
+                <V>2</V>
+              </A>
+              <A n="Value">
+                <V>0000</V>
+              </A>
+            </AL>
+          </E>
+          <E n="PARA">
+            <AL>
+              <A n="Submodule">
+                <V>0</V>
+              </A>
+              <A n="Index">
+                <V>21</V>
+              </A>
+              <A n="SubIndex">
+                <V>0</V>
+              </A>
+              <A n="Length">
+                <V>2</V>
+              </A>
+              <A n="Value">
+                <V>0000</V>
+              </A>
+            </AL>
+          </E>
+          <E n="PARA">
+            <AL>
+              <A n="Submodule">
+                <V>0</V>
+              </A>
+              <A n="Index">
+                <V>41</V>
+              </A>
+              <A n="SubIndex">
+                <V>0</V>
+              </A>
+              <A n="Length">
+                <V>1</V>
+              </A>
+              <A n="Value">
+                <V>01</V>
+              </A>
+            </AL>
+          </E>
+          <E n="PARA">
+            <AL>
+              <A n="Submodule">
+                <V>0</V>
+              </A>
+              <A n="Index">
+                <V>1282</V>
+              </A>
+              <A n="SubIndex">
+                <V>0</V>
+              </A>
+              <A n="Length">
+                <V>4</V>
+              </A>
+              <A n="Value">
+                <V>00002580</V>
+              </A>
+            </AL>
+          </E>
+          <E n="PARA">
+            <AL>
+              <A n="Submodule">
+                <V>0</V>
+              </A>
+              <A n="Index">
+                <V>1283</V>
+              </A>
+              <A n="SubIndex">
+                <V>0</V>
+              </A>
+              <A n="Length">
+                <V>1</V>
+              </A>
+              <A n="Value">
+                <V>08</V>
+              </A>
+            </AL>
+          </E>
+          <E n="PARA">
+            <AL>
+              <A n="Submodule">
+                <V>0</V>
+              </A>
+              <A n="Index">
+                <V>1284</V>
+              </A>
+              <A n="SubIndex">
+                <V>0</V>
+              </A>
+              <A n="Length">
+                <V>1</V>
+              </A>
+              <A n="Value">
+                <V>02</V>
+              </A>
+            </AL>
+          </E>
+          <E n="PARA">
+            <AL>
+              <A n="Submodule">
+                <V>0</V>
+              </A>
+              <A n="Index">
+                <V>1285</V>
+              </A>
+              <A n="SubIndex">
+                <V>0</V>
+              </A>
+              <A n="Length">
+                <V>1</V>
+              </A>
+              <A n="Value">
+                <V>01</V>
+              </A>
+            </AL>
+          </E>
+          <E n="PARA">
+            <AL>
+              <A n="Submodule">
+                <V>0</V>
+              </A>
+              <A n="Index">
+                <V>41</V>
+              </A>
+              <A n="SubIndex">
+                <V>0</V>
+              </A>
+              <A n="Length">
+                <V>1</V>
+              </A>
+              <A n="Value">
+                <V>00</V>
+              </A>
+            </AL>
+          </E>
+        </EL>
+      </E>
+    </EL>
+  </E>
+</TIC>

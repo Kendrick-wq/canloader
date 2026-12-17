@@ -1,0 +1,12 @@
+﻿<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<TIC xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.phoenixcontact.com/IMA/TIC/1.0/tic.xsd">
+  <Arc role="Parent" from="1a19696e-cb2b-48c5-be92-f89688f3f33c.tic" to="1.tic" />
+  <Arc role="Sibling" from="1.tic" to="2.tic" />
+  <Arc role="Sibling" from="2.tic" to="3.tic" />
+  <Arc role="Sibling" from="3.tic" to="4.tic" />
+  <Arc role="Sibling" from="4.tic" to="5.tic" />
+  <Arc role="Sibling" from="5.tic" to="6.tic" />
+  <Arc role="Sibling" from="6.tic" to="7.tic" />
+  <Arc role="Sibling" from="7.tic" to="8.tic" />
+  <Arc role="Sibling" from="8.tic" to="9.tic" />
+</TIC>

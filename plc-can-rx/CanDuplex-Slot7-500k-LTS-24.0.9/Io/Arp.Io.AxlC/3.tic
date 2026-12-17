@@ -1,0 +1,126 @@
+﻿<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<TIC xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.phoenixcontact.com/IMA/TIC/1.0/tic.xsd">
+  <E n="AXLF:Device">
+    <AL>
+      <A n="UsedAttributes">
+        <V>0007</V>
+      </A>
+      <A n="NodeId">
+        <V>3</V>
+      </A>
+      <A n="ConsecutiveNumber">
+        <V>3</V>
+      </A>
+      <A n="DeviceType">
+        <V>00200008</V>
+      </A>
+      <A n="DeviceId">
+        <V>00001A0D</V>
+      </A>
+      <A n="DeviceLength">
+        <V>64</V>
+      </A>
+    </AL>
+    <EL>
+      <E n="PARAS">
+        <EL>
+          <E n="PARA">
+            <AL>
+              <A n="Submodule">
+                <V>0</V>
+              </A>
+              <A n="Index">
+                <V>20</V>
+              </A>
+              <A n="SubIndex">
+                <V>0</V>
+              </A>
+              <A n="Length">
+                <V>2</V>
+              </A>
+              <A n="Value">
+                <V>0000</V>
+              </A>
+            </AL>
+          </E>
+          <E n="PARA">
+            <AL>
+              <A n="Submodule">
+                <V>0</V>
+              </A>
+              <A n="Index">
+                <V>21</V>
+              </A>
+              <A n="SubIndex">
+                <V>0</V>
+              </A>
+              <A n="Length">
+                <V>2</V>
+              </A>
+              <A n="Value">
+                <V>0000</V>
+              </A>
+            </AL>
+          </E>
+          <E n="PARA">
+            <AL>
+              <A n="Submodule">
+                <V>0</V>
+              </A>
+              <A n="Index">
+                <V>41</V>
+              </A>
+              <A n="SubIndex">
+                <V>0</V>
+              </A>
+              <A n="Length">
+                <V>1</V>
+              </A>
+              <A n="Value">
+                <V>01</V>
+              </A>
+            </AL>
+          </E>
+          <E n="PARA">
+            <AL>
+              <A n="Submodule">
+                <V>0</V>
+              </A>
+              <A n="Index">
+                <V>48</V>
+              </A>
+              <A n="SubIndex">
+                <V>0</V>
+              </A>
+              <A n="Length">
+                <V>8</V>
+              </A>
+              <A n="Value">
+                <V>0004000400040004</V>
+              </A>
+            </AL>
+          </E>
+          <E n="PARA">
+            <AL>
+              <A n="Submodule">
+                <V>0</V>
+              </A>
+              <A n="Index">
+                <V>41</V>
+              </A>
+              <A n="SubIndex">
+                <V>0</V>
+              </A>
+              <A n="Length">
+                <V>1</V>
+              </A>
+              <A n="Value">
+                <V>00</V>
+              </A>
+            </AL>
+          </E>
+        </EL>
+      </E>
+    </EL>
+  </E>
+</TIC>

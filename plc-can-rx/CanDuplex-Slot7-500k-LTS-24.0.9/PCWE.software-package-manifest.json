@@ -1,0 +1,23 @@
+{
+  "manifestVersion": "1.0",
+  "identification": {
+    "name": "CanDuplex-Slot7-500k-LTS",
+    "manufacturer": "PHOENIX CONTACT GmbH & Co. KG",
+    "manufacturerUri": "http://phoenixcontact.com",
+    "productCode": "PLCnext Engineer project",
+    "model": "PLCnext Engineer project",
+    "softwareRevision": "1797502179281834200",
+    "releaseDate": "2026-12-17T10:09:39.2818342Z",
+    "description": "",
+    "targetProductCodes": [
+      "1069208"
+    ],
+    "targetFirmwareRevision": "24.0.0"
+  },
+  "updateBehavior": [
+    "KeepsParameters",
+    "WillDisconnect",
+    "NeedsPreparation"
+  ],
+  "tags": {}
+}

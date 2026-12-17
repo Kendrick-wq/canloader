@@ -26,7 +26,7 @@ MEGA = os.uname().machine == "armv7l"
 if MEGA:
     os.environ["CANLOADER_GDS_TRANSPORT"] = "http2"
     os.environ["PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION"] = "python"
-FIRMWARE_VERSION = "Arpversion: 26.0.5.107"
+FIRMWARE_VERSIONS = {"Arpversion: 24.0.9.163", "Arpversion: 26.0.5.107"}
 DRIVER_INSTALL_REQUIRED = 3
 JOB_NAME = re.compile(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{12}(?:-(upgrade|environment))?")
 LEGACY_LOG = re.compile(r"upgrade-(?:\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:_\d+)?|latest|previous)\.log")
@@ -426,10 +426,12 @@ def upgrade(job, password, *, net=None, discover=False, install=False, release_d
     if MEGA:
         if "Arpversion: 22.0." not in version or "Yocto_AXCF2152-" not in version:
             raise RuntimeError("The CAN driver requires AXC F 2152 Runtime 22.0.")
-    elif (FIRMWARE_VERSION not in version.splitlines()
+    elif (not (FIRMWARE_VERSIONS & set(version.splitlines()))
             or os.uname().machine != "x86_64"
             or "Yocto_AXCF3152-" not in version):
-        raise RuntimeError("The CAN driver requires an AXC F 3152 running PLCnext Runtime 26.0.5.107.")
+        raise RuntimeError(
+            "The CAN driver requires an AXC F 3152 running PLCnext Runtime 24.0.9.163 or 26.0.5.107."
+        )
     if not discover:
         packed_image, = (path for path in job.iterdir() if path.name.lower().endswith(".hex.gz"))
         image = packed_image.with_suffix("")
@@ -499,9 +501,11 @@ def start_worker(job, arguments, *, detached=False):
     fifo = job / "credential"
     os.mkfifo(fifo, 0o600)
     unit = "canloader-" + job.name
+    process = None
+    use_systemd = not detached and bool(shutil.which("systemd-run")) and bool(shutil.which("systemctl"))
     try:
         command = [sys.executable, "-B", "-u", str(Path(sys.argv[0]).resolve()), "--worker", *arguments]
-        if detached:
+        if not use_systemd:
             process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                        stderr=subprocess.DEVNULL, start_new_session=True)
         else:
@@ -519,10 +523,10 @@ def start_worker(job, arguments, *, detached=False):
         with os.fdopen(writer, "wb") as output:
             output.write(password)
     except Exception:
-        if detached:
-            if "process" in locals() and process.poll() is None:
+        if process is not None:
+            if process.poll() is None:
                 process.terminate()
-        else:
+        elif use_systemd:
             subprocess.run(["systemctl", "--user", "stop", unit], check=False, timeout=5)
         fifo.unlink(missing_ok=True)
         raise

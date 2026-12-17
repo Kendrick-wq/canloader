@@ -73,8 +73,13 @@ def select_runtime(info, assets, project="hyper"):
     libc = info['libc']
     if libc and (not libc.startswith('glibc ') or tuple(map(int, libc.split()[1].split('.')[:2])) < (2, 17)):
         raise RuntimeError(f"{label}. Requires glibc 2.17 or later.")
-    if info['model'] != 'AXC F 3152' or info['runtime'] != '26.0.5.107':
-        raise RuntimeError(f"{label}. CAN driver requires AXC F 3152 with Runtime 26.0.5.107.")
+    # CanDuplex-Slot7-500k-LTS is built for Runtime 24.0.9 LTS. The older
+    # 26.0.5 build remains accepted while rolling out to controllers that
+    # have not yet been recompiled.
+    if info['model'] != 'AXC F 3152' or info['runtime'] not in ('24.0.9.163', '26.0.5.107'):
+        raise RuntimeError(
+            f"{label}. CAN driver requires AXC F 3152 with Runtime 24.0.9.163 or 26.0.5.107."
+        )
     deps = assets if tag == 'cp312' else assets / 'runtimes' / tag
     if not all((deps / name).is_file() for name in ('dependencies.json','dependencies.tar.gz')):
         raise RuntimeError(f"{label}. Offline package {tag} is missing.")
