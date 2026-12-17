@@ -1423,7 +1423,7 @@
         <label for="address">PLC 地址</label>
         <input id="address" type="text" autocapitalize="none" spellcheck="false" placeholder="IP、主机名或域名，可加 :端口" value="__DEBUG_PLC_ADDRESS__" required autofocus>
       </div>
-      <div id="connection-history" class="connection-history" aria-label="历史 IP">
+      <div id="connection-history" class="connection-history" aria-label="历史 IP" hidden>
         <div class="connection-history-heading"><span>历史 IP</span><span>点击选择，可单独删除</span></div>
         <div id="connection-history-list" class="connection-history-list"></div>
       </div>
@@ -2730,6 +2730,7 @@
         byId('address').value = address;
         updateDebugPassword();
         byId('password').focus();
+        hideConnectionHistory();
       });
       const remove = document.createElement('button');
       remove.type = 'button';
@@ -2745,6 +2746,13 @@
       row.append(select, remove);
       list.append(row);
     }
+  }
+  function showConnectionHistory() {
+    renderConnectionHistory();
+    byId('connection-history').hidden = false;
+  }
+  function hideConnectionHistory() {
+    byId('connection-history').hidden = true;
   }
   let environmentCheckedAddress = null;
   let environmentCheckRequest = 0;
@@ -5793,16 +5801,33 @@
     const dialog = byId('connection-dialog');
     updateDebugPassword();
     renderConnectionHistory();
+    hideConnectionHistory();
     if (!dialog.open) dialog.showModal();
   }
   byId('address').addEventListener('input', updateDebugPassword);
+  byId('address').addEventListener('click', showConnectionHistory);
+  const connectionHistoryElement = byId('connection-history');
+  function hideHistoryAfterFocusLeaves() {
+    setTimeout(() => {
+      const active = document.activeElement;
+      if (active !== byId('address') && !connectionHistoryElement.contains(active)) hideConnectionHistory();
+    }, 0);
+  }
+  byId('address').addEventListener('blur', hideHistoryAfterFocusLeaves);
+  connectionHistoryElement.addEventListener('focusout', hideHistoryAfterFocusLeaves);
+  document.addEventListener('pointerdown', event => {
+    if (event.target !== byId('address') && !connectionHistoryElement.contains(event.target)) hideConnectionHistory();
+  });
   byId('close-connection').addEventListener('click', () => byId('connection-dialog').close());
   byId('skip-login').addEventListener('click', () => {
     initialStatus = false;
     byId('connection-dialog').close();
     showToast('已免登录进入，可加载 Excel 模板查看数据结构。');
   });
-  byId('connection-dialog').addEventListener('close', () => { byId('password').value = ''; });
+  byId('connection-dialog').addEventListener('close', () => {
+    byId('password').value = '';
+    hideConnectionHistory();
+  });
   byId('connection-action').addEventListener('click', () => {
     initialStatus = false;
     if (connection.state === 'connected') changeConnection(true);
