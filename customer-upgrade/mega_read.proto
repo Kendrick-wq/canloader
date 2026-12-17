@@ -1,0 +1,29 @@
+// PLCnext Axioline identification, installation scan and GDS read.
+
+syntax = "proto3";
+package canloader.mega;
+
+message PdiParam { int32 slot = 1; int32 index = 3; }
+message PdiRequest { PdiParam param = 1; }
+message PdiResult { bool done = 1; int32 error = 2; }
+message PdiResponse { PdiResult result = 1; repeated int32 data = 2; }
+
+message ReadRequest { repeated string port_names = 1; }
+message ReadResponse { repeated ReadItem items = 1; }
+message ReadItem { int32 error = 1; Value value = 2; }
+message Elements { repeated Value elements = 1; }
+message Value {
+  oneof field {
+    bool flag = 2;
+    uint32 byte_value = 5;
+    sint32 short_value = 6;
+    sint32 int_value = 8;
+    uint32 count = 9;
+    Elements structure = 15;
+    Elements array = 16;
+  }
+}
+
+message ScanRequest { int32 frame_reference = 1; }
+message ScanDevice { uint32 type = 1; uint32 id = 2; int32 length = 3; }
+message ScanResponse { PdiResult result = 1; repeated ScanDevice devices = 2; }

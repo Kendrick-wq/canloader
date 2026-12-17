@@ -1,5 +1,6 @@
 """BCMU work-state controls carried on object dictionary index 70."""
 
+from __future__ import annotations
 from .models import CanFrame
 
 

@@ -1,0 +1,91 @@
+import io
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import plc_environment as env
+
+
+class EnvironmentTests(unittest.TestCase):
+    def test_mega_package_and_existing_project(self):
+        assets = Path(__file__).resolve().parents[1]
+        archive, name = env.select_driver(assets, "mega")
+        self.assertEqual(name, "MegaPower-AXCF2152-Slot5-500k")
+        project = env.driver_manifest(archive)
+        self.assertIn("Plc/Eclr/eCLR.img", project)
+        self.assertNotIn("Io/Arp.Io.AxlC/7.tic", project)
+        remote = dict(entry="PCWE", model="AXC F 2152", machine="armv7l", runtime="22.0.4.144",
+                      project=project)
+        with patch.object(env, "read_environment", return_value=remote):
+            self.assertTrue(env.mega_driver_status(self.client, assets)["driverMatch"])
+            remote["project"] = {"Plc/Eclr/eCLR.img": "different"}
+            status = env.mega_driver_status(self.client, assets)
+            self.assertFalse(status["driverMatch"])
+            self.assertTrue(status["targetMatch"])
+            remote["model"] = "AXC F 3152"
+            self.assertFalse(env.mega_driver_status(self.client, assets)["targetMatch"])
+        self.client.open_sftp.assert_not_called()
+
+    def test_no_mega_package_as_hyper(self):
+        package = Path(__file__).resolve().parents[1] / "mega-2152.tar.gz"
+        (self.assets / "release.tar.gz").write_bytes(package.read_bytes())
+        with self.assertRaisesRegex(RuntimeError, "Incorrect CAN driver"):
+            env.select_driver(self.assets, "hyper")
+
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.assets = Path(folder.name)
+        self.info = dict(python="3.10.5", impl="cpython", flags="", machine="x86_64", bits=64,
+                         platform="linux", runtime="26.0.5.107", libc="glibc 2.31",
+                         model="AXC F 3152", entry="Default", project={})
+        self.client = Mock()
+
+    def prepare(self, tag):
+        folder = self.assets if tag == "cp312" else self.assets / "runtimes" / tag
+        folder.mkdir(exist_ok=True, parents=True)
+        for name in ("dependencies.tar.gz", "dependencies.json"):
+            (folder / name).touch()
+        return folder
+
+    def probe(self, **overrides):
+        message = "Welcome\nCANLOADER_ENV " + json.dumps(dict(self.info, **overrides))
+        self.client.exec_command.return_value = (None, io.BytesIO(message.encode()), io.BytesIO())
+        return env.detect_environment(self.client, self.assets)
+
+    def test_offline_selection(self):
+        for minor in range(9, 14):
+            folder = self.prepare(f"cp3{minor}")
+            deps, _, active = self.probe(python=f"3.{minor}.1")
+            self.assertEqual(deps, folder)
+            self.assertFalse(active)
+        self.client.open_sftp.assert_not_called()
+
+    def test_no_fallback(self):
+        self.prepare("cp312")
+        with self.assertRaisesRegex(RuntimeError, "cp310"):
+            self.probe()
+        self.prepare("cp310")
+        for change in (dict(flags="t"), dict(python="3.8"), dict(machine="armv7l"),
+                       dict(libc="glibc 2.16"), dict(bits=32), dict(runtime="25.0"), dict(model="?")):
+            with self.subTest(change=change), self.assertRaises(RuntimeError):
+                self.probe(**change)
+
+    def test_project_conflict(self):
+        self.prepare("cp310")
+        with patch.object(env, "driver_manifest", return_value={"a": "1", "b": "2"}):
+            self.assertTrue(self.probe(entry="PCWE", project={"a":"1", "b":"2"})[2])
+            with self.assertRaisesRegex(RuntimeError, "missing 1, extra 1, changed 1"):
+                self.probe(entry="PCWE", project={"a":"2", "c":"3"})
+            with self.assertRaisesRegex(RuntimeError, "conflict"):
+                self.probe(entry="Default", project={"a":"1", "b":"2"})
+        self.client.open_sftp.assert_not_called()
+
+    def test_missing_interpreter(self):
+        self.client.exec_command.return_value = (None, io.BytesIO(), io.BytesIO(b"python3 unavailable"))
+        with self.assertRaisesRegex(RuntimeError, "python3 unavailable"):
+            env.detect_environment(self.client, self.assets)

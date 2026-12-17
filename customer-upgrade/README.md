@@ -1,6 +1,33 @@
 # PLC BMS 数据监控工具
 
+部署文件、传输大小和 PLC 安装路径见 [PLC 环境部署包说明](PLC环境部署包说明.md)。
+
 本机使用时双击 `customer-upgrade/PLC-BMS-Data-Console.exe`，网页会自动打开。后续本机更新覆盖同一路径的 EXE。
+
+## 登录前选择项目
+
+- **Hyper Charger** 使用 3152 本地第 7 槽的 BMS CAN，保留原有的采集、参数配置和升级流程。PLC 地址可修改。
+- **Mega Power** 输入 2152 的 IP 或主机名，可附加 SSH 端口，例如 192.168.20.21:22。电脑通过 SSH 直连对应的 2152。使用所选站的密码，切换站点前先断开连接。无需登录主控 192.168.20.12。一次查看一条总线。
+
+选择 Mega Power 会在电脑上自动加载 [2152 第 5 槽运行包](mega-2152.tar.gz)，检测控制器与运行版本，比较 PLC 当前工程与包内文件的摘要。运行环境检测会显示所选工程及匹配结果。切换回 Hyper Charger 会使用 3152 第 7 槽部署包。连接后打开“运行环境检测”，可用管理员权限启动对应驱动的部署。确认后工具会上传离线文件、备份原工程、重启 PLC Runtime 并检查 CAN 接收接口。接口验证失败会尝试恢复原工程。
+
+两个项目共用数据监控、采集、指令下发、参数配置和固件升级界面。需要管理员权限的功能使用同一套登录规则。Mega Power 连接后自动读取第 5 槽电子铭牌。需要 AXL F IF CAN 1H（2702668）、系统 Python 3、PLCnext 本地 gRPC 接口，以及将该槽报文写入 GDS 的 2152 程序。接收接口沿用 `Arp.Plc.Eclr/main12.` 下的 `CanRxReady`、`CanRxBusOff`、`CanRxCount`、`CanRxLastIndex` 和 `CanRxHistory`。若旧工程导致第 5 槽返回 0x0F11，管理员确认部署后，工具会重新激活本地总线并检查五槽顺序。
+
+检测通过后加载 Excel 模板，在状态概览点击“开始查询”。电脑每约 200 ms 读取接收缓冲区的新增报文，按所选簇地址和模板解析。只能显示设备主动上报的数据。网络延迟或流量过大造成缓冲区覆盖时可能丢帧。
+
+## V315 协议语言
+
+加载中文 Excel 后，右上角可直接切换中英文。工具从内置的 [V315 PX 英文资源](i18n/s3g_bcmu_v315_px.en.json) 读取名称和状态说明。翻译按索引或地址及原名匹配，枚举还需匹配原始说明。未匹配项保留原文。语言切换不改变 CAN 解码、参数值或读写请求。CSV 导出使用导出时的语言，连续存储的表头沿用开始存储时的语言。
+
+## PLC 地址
+
+登录框支持 IPv4 地址、主机名或域名，可在末尾加 `:端口`，例如 `192.168.1.12`、`plc-001` 或 `plc.example.com:2222`。默认 SSH 端口为 22，可指定 1–65535。主机名和域名需要在运行工具的电脑上解析到可访问的 IPv4 地址。只填写地址，不加协议、用户名或路径。工具按主机和端口记录 SSH 主机密钥，重连沿用原端口。
+
+## 操作权限
+
+打开网页后默认为 **1 级查看**。连接 PLC 后，可查看实时数据、在详细状态页主动查询、采集报文和保存数据。PLC 缺少运行库时，需要管理员先部署。
+
+通过右上角「管理员登录」进入 **2 级管理**，可进入软件升级和参数配置，执行指令下发。工具的管理员密码初始为 `admin`，登录后可用「修改密码」更新。工具管理员密码和 PLC SSH 密码分别使用。退出管理员后，页面回到 1 级查看。
 
 ## 功能与页面规划
 
@@ -27,7 +54,7 @@
 
 ### 报文采集
 
-顶部「报文采集」标签在 PLC 上启动原始 CAN 报文采集。采集时长 1–60 秒，完成后下载压缩包，包内只有 `frames.csv`，列为 `timestamp_s,can_id,extended,remote,dlc,data`。采集会暂停实时解析数据流；升级或查询进行中不能开始采集。
+顶部「报文采集」标签在 PLC 上启动原始 CAN 报文采集。采集时长 1–60 秒，压缩包内为 `frames.csv`，列为 `timestamp_s,can_id,extended,remote,dlc,data`。PLC 在 `/opt/canloader/captures/` 循环保留最近两份 ZIP。点击「查看已采集的报文」可以下载任一保留文件，下载后文件仍留在 PLC 上。采集会暂停实时解析数据流；升级或查询进行中不能开始采集。
 
 ### 本地数据存储
 
@@ -80,13 +107,13 @@
 
 ## 使用软件升级
 
-交付时发给客户 `dist/PLC-BMS-Data-Console.zip` 和要升级的 `.hex` 固件。客户在可访问 PLC 的 64 位 Windows 电脑上完整解压 ZIP，保留 `PLC-BMS-Data-Console.exe` 和同目录的 `_internal`，再双击 EXE。网页会弹出连接窗口。输入 PLC IPv4 地址和 `admin` 的 SSH 密码后点击「连接 PLC」。连接成功后点击「查询设备」，确认目标设备在线，在「升级目标」中选择 BCMU（Net 0）或 BMU（Net 1），再选择该类型对应的 `.hex` 文件并点击「开始升级」。任务结束后可以继续使用该连接，也可以在页面顶部点击「断开连接」。
+交付时发给客户 `dist/PLC-BMS-Data-Console.zip` 和要升级的 `.hex` 固件。客户在可访问 PLC 的 64 位 Windows 电脑上完整解压 ZIP，保留 `PLC-BMS-Data-Console.exe` 和同目录的 `_internal`，再双击 EXE。网页会弹出连接窗口。输入 PLC 地址和 `admin` 的 SSH 密码后点击「连接 PLC」。连接成功后点击「查询设备」，确认目标设备在线，在「升级目标」中选择 BCMU（Net 0）或 BMU（Net 1），再选择该类型对应的 `.hex` 文件并点击「开始升级」。任务结束后可以继续使用该连接，也可以在页面顶部点击「断开连接」。
 
 如果 EXE 无法打开，双击解压后的 `Diagnose.cmd`，将自动打开的 `PLC-BMS-Data-Console-Diagnostics-*.txt` 发给技术支持。诊断会尝试检查本机启动、收集对应的 Windows 事件，并记录文件和权限信息。它不会连接 PLC 或更改 Windows 安全设置。程序本身的启动日志位于 `%LOCALAPPDATA%\PLC-BMS-Data-Console\startup.log`。
 
 已有获准使用的 Windows x64 Python 3.12 时，可发放不含 EXE 的 `dist/PLC-BMS-Data-Console-Python.zip`。完整解压后双击 `Start-PLC-Upgrader.cmd`。启动脚本会离线安装包内缺少的 SSH 依赖，随后自动打开网页。此分发包包含可读的应用源文件。
 
-软件升级标签页的「下载升级日志」会弹出 PLC 上最近两次升级的记录。点击对应记录旁的「下载」即可保存原始日志文件。刚完成升级时可点击「刷新」获取最新列表。
+软件升级标签页的「下载任务日志」列出最近五次固件升级日志，以及最近两次环境部署或设备查询日志。点击记录旁的「下载」即可保存原始日志文件，点击「刷新」可以获取最新列表。
 
 「清除日志和状态」确认后会删除当前 PLC 保存的升级日志，并将网页上的进度、设备表和终端输出恢复到初始状态。升级期间无法清除。
 
@@ -98,11 +125,11 @@
 
 工具在 `/opt/canloader` 下建立独立任务目录，使用运行环境检测已部署的 CAN 运行文件和 Python 依赖；查询仅发送设备发现报文，升级开始时只上传 HEX。如果 PLC 缺少驱动，运行环境检测会提示先在软件升级页安装驱动、重启 PLC Runtime，然后重新检测。检测到不同的 PCWE 工程会停止，需要工程人员先确认客户 PMS 与升级接口的集成方式。
 
-升级任务由 PLC 的 systemd 用户服务执行。短暂断连时网页会尝试重新读取原任务。升级期间请保持 Windows 工具运行。PLC 上的任务输出在 `/opt/canloader/jobs/<任务目录>/output.log`。历史升级日志仍按 Canloader 的规则保留最近两次。
+升级任务由 PLC 的 systemd 用户服务执行。短暂断连时网页会尝试重新读取原任务。升级期间请保持 Windows 工具运行。PLC 上的任务输出在 `/opt/canloader/jobs/<任务目录>/output.log`，固件升级记录保留最近五次。
 
 ## 从源码构建
 
-准备与目标设备匹配、已验证的编译后 `PCWE` 运行目录和现有 PLCnext gRPC 依赖目录。gRPC 依赖目录包含生成的 `stubs`、x86_64 Linux Python 3.12 的 `grpcio` wheel 和 `protobuf` wheel。在仓库根目录执行以下命令，将路径换成实际目录。
+准备与目标设备匹配、已验证的编译后 `PCWE` 运行目录和现有 PLCnext gRPC 依赖目录。gRPC 依赖目录包含生成的 `stubs`、x86_64 Linux CPython 3.9 至 3.13 各自的 `grpcio==1.71.2` manylinux wheel 和通用 `protobuf==5.29.5` wheel。在仓库根目录执行以下命令，将路径换成实际目录。
 
 完成下面的 PLC 运行文件和 `$data` 准备步骤后，本机更新使用 `python -m PyInstaller --noconfirm --onefile --name PLC-BMS-Data-Console --paths python --hidden-import xlrd --hidden-import openpyxl --hidden-import et_xmlfile @data --distpath customer-upgrade --workpath build/customer-web-bundle --specpath build/customer-web-bundle customer-upgrade/launcher.py`。
 
@@ -110,11 +137,17 @@
 
 ```powershell
 python -m pip install -r customer-upgrade/requirements.txt pyinstaller==6.22.3
+# 2152 工程改动后，先在 Engineer 离线重建，再用以下两行重新生成运行包
+$mega = (Get-Item "$env:USERPROFILE\Documents\PLCnext Engineer\Binaries\MegaPower-AXCF2152-Slot5-500k@binary\RES_*\Configuration\Projects\PCWE").FullName
+python -m pip install --only-binary=:all: --target build/mega-py38 h2==4.1.0 hpack==4.0.0 hyperframe==6.0.1 protobuf==5.29.5
+python customer-upgrade/build_mega_driver.py "$mega" --py38-deps build/mega-py38 --grpc-stubs build/plc-can-rx/grpc/stubs --runtime-output build/customer-web-assets/runtimes/armv7l
 python customer-upgrade/build_release.py --driver build/customer-web-assets/PCWE --grpc-assets build/plc-can-rx/grpc --output build/customer-web-assets/release.tar.gz
-$data = @(foreach ($file in @('customer-upgrade/index.html', 'customer-upgrade/device_job.py', 'build/customer-web-assets/release.tar.gz', 'build/customer-web-assets/dependencies.tar.gz', 'build/customer-web-assets/dependencies.json')) {
+$data = @(foreach ($file in @('customer-upgrade/index.html', 'customer-upgrade/mega-2152.tar.gz', 'customer-upgrade/device_job.py', 'build/customer-web-assets/release.tar.gz', 'build/customer-web-assets/dependencies.tar.gz', 'build/customer-web-assets/dependencies.json')) {
     '--add-data'
     "$((Resolve-Path $file).Path):."
 })
+$data += @('--add-data', "$((Resolve-Path customer-upgrade/i18n).Path):i18n")
+$data += @('--add-data', "$((Resolve-Path build/customer-web-assets/runtimes).Path):runtimes")
 python -m PyInstaller --noconfirm --onedir --name PLC-BMS-Data-Console --paths python --hidden-import xlrd --hidden-import openpyxl --hidden-import et_xmlfile @data --distpath build/customer-web-portable --workpath build/customer-web-bundle --specpath build/customer-web-bundle customer-upgrade/launcher.py
 if ($LASTEXITCODE -ne 0) { throw 'Could not build PLC BMS Data Console.' }
 Copy-Item -LiteralPath customer-upgrade/Diagnose.cmd -Destination build/customer-web-portable/PLC-BMS-Data-Console

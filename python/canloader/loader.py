@@ -37,7 +37,7 @@ class LoaderError(RuntimeError):
     """The one-click loader could not complete safely."""
 
 
-@dataclass(slots=True)
+@dataclass
 class LoaderTiming:
     response_timeout: float = 3.0
     section_timeout: float = 120.0

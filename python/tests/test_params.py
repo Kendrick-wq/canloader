@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from canloader.models import CanFrame
-from canloader.params import ParamChannel, run
+from canloader.params import ParamChannel, build_write_frames, run
 
 
 def reply(can_id, data):
@@ -61,6 +61,39 @@ class ParameterModeTests(unittest.TestCase):
         channel = self.channel([self.ack, reply(0x1251C80C, "C1 00 01")], queued=[self.ready])
         with self.assertRaisesRegex(TimeoutError, "configuration idle"):
             channel.enter_config()
+
+    def test_exit_requires_device_state(self):
+        ack = reply(0x0650C80B, "C1 00 00 FF")
+        with self.assertRaises(TimeoutError):
+            self.channel([ack]).exit_config()
+        self.channel([ack, reply(0x1250C80C, "C1 00 00")]).exit_config()
+
+    def test_write_fragment_headers_and_data(self):
+        for size in [*range(2, 25, 2), 28]:
+            packet = bytes(range(size + 2))
+            frames = build_write_frames(1220, size, packet)
+            self.assertEqual(b"".join(f[2:] for f in frames), bytes((196, 4, size)) + packet)
+            for i, frame in enumerate(frames):
+                self.assertEqual(frame[1], i * 6)
+                self.assertEqual(frame[0] & 63, len(frame) - 2)
+                self.assertEqual(frame[0] >> 6, 1 if i == 0 else 2 if i == len(frames)-1 else 0)
+        self.assertEqual(build_write_frames(1220, 18, bytes(20))[-1][:2], bytes.fromhex("85 12"))
+
+    def test_write_requires_ready_complete_idle_in_sequence(self):
+        ack = reply(0x0650C80B, "C3 01 02 00 C4 04 12 00")
+        ready = reply(0x1250C80C, "C1 00 04")
+        done = reply(0x1250C80C, "C1 00 06")
+        busy = reply(0x1250C80C, "C1 01 02")
+        channel = self.channel([ack, busy])
+        with self.assertRaisesRegex(RuntimeError, "busy"):
+            channel.write_segment(1220, bytes(18))
+        self.assertEqual(len(channel.can.sent), 1)
+        for statuses in [[], [done], [self.ready]]:
+            with self.assertRaises(TimeoutError):
+                self.channel([ack, ready, *statuses]).write_segment(1220, bytes(18))
+        channel = self.channel([ack, ready, done, self.ready])
+        channel.write_segment(1220, bytes(18))
+        self.assertEqual(len(channel.can.sent), 5)
 
 
 class SegmentReadTests(unittest.TestCase):

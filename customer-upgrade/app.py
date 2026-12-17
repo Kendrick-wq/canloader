@@ -3,15 +3,15 @@
 import argparse
 import base64
 import binascii
-from contextlib import closing, nullcontext
+from contextlib import closing, nullcontext, suppress
 import csv
 from datetime import datetime
 import errno
+from functools import lru_cache
 import gzip
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
-import ipaddress
 import json
 import logging
 import math
@@ -20,6 +20,9 @@ from pathlib import Path
 import re
 import secrets
 from shlex import quote
+from plc_environment import detect_environment, mega_driver_status, project_signature, read_environment, select_driver
+from mega_power import STATIONS, inspect_station, verify_install_slots
+import socket
 import stat
 import sys
 from tempfile import TemporaryDirectory
@@ -29,12 +32,16 @@ import webbrowser
 import zipfile
 
 import paramiko
+from plc_address import open_socket, parse_endpoint
+from canloader.capture import CAPTURE_ARCHIVE, CAPTURE_LIMIT
 from canloader.firmware import parse_firmware
+from canloader.log import UPGRADE_LOG_LIMIT
 from canloader.params import type_size
 from canloader.telemetry import ADSC_INDICES
 from canloader.work_state import work_state_frame
 from debug_login import load_debug_login
 from live_data import CanFeed, index_fields
+from operator_access import OperatorAccess, valid_password
 from template_parser import TemplateError, parse_template
 
 
@@ -49,9 +56,28 @@ DEVICE_STATUS = re.compile(r"\b(Discovered|Before upgrade|Before reset|After res
 DRIVER_INSTALL_REQUIRED = 3
 REMOTE = "/opt/canloader"
 UPGRADE_LOG = re.compile(r"upgrade-(?:[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}(?:_[0-9]+)?|latest|previous)\.log")
+TASK_ID = re.compile(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{12}(?:-(upgrade|environment))?")
+TASK_LOG = re.compile(rf"task-{TASK_ID.pattern}\.log")
+CAPTURE_DOWNLOAD = re.compile(rf"/capture/download/({CAPTURE_ARCHIVE.pattern})")
 MAX_LOG = 16 * 1024 * 1024
 STATE_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PLC-BMS-Data-Console"
 MEASUREMENT_GROUPS = {"adsc": ("first", "other"), "cvow": ("afe",)}
+DEFAULT_MEASUREMENT_RULES = {
+    "adsc": {"first": {"operator": "lt", "threshold": 1500},
+             "other": {"operator": "lt", "threshold": 20}},
+    "cvow": {"afe": {"operator": "gt", "threshold": 1400}},
+}
+ENVIRONMENT_TRANSFERS = (
+    ("job_script", "device_job.py"), ("manifest", "dependencies.json"),
+    ("release", "release.tar.gz"), ("dependencies", "dependencies.tar.gz"),
+)
+ENVIRONMENT_PHASES = {"dependencies", "runtime", "driver", "discovery"}
+
+
+@lru_cache(maxsize=4)
+def environment_sizes(assets, deps=None, archive=None):
+    totals = {kind: (archive if archive and kind == "release" else ((deps if deps and name.startswith("dependencies.") else assets) / name)).stat().st_size for kind, name in ENVIRONMENT_TRANSFERS}
+    return {"maxUpload": sum(totals.values()), "transfers": totals}
 
 
 def measurement_rules(data, *, legacy=False):
@@ -64,7 +90,7 @@ def measurement_rules(data, *, legacy=False):
             raise ValueError("无效的异常规则。")
         rules[name] = {}
         for group in groups:
-            rule = source.get(group, {"operator": "lt", "threshold": None})
+            rule = source.get(group, DEFAULT_MEASUREMENT_RULES[name][group])
             if legacy and isinstance(rule, list) and len(rule) == 2:
                 lower, upper = rule
                 # A legacy range with both sides set requires a new choice of direction.
@@ -89,35 +115,12 @@ def load_measurement_rules():
     except (OSError, ValueError, OverflowError):
         return measurement_rules({})
 
-CLEAR_UPGRADE_LOGS = """
-from contextlib import ExitStack
-import fcntl
-from pathlib import Path
-import re
-import sys
-
-root = Path(sys.argv[1])
-pattern = re.compile(sys.argv[2])
-if not root.exists():
-    sys.exit(0)
-with ExitStack() as stack:
-    for name in ("web-upgrade.lock", "upgrade.lock"):
-        lock = stack.enter_context((root / name).open("a+b"))
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            sys.exit(75)
-    for path in root.iterdir():
-        if pattern.fullmatch(path.name) and not path.is_symlink() and path.is_file():
-            path.unlink(missing_ok=True)
-"""
-
-
 class Job:
-    def __init__(self, *, net=None, discover=False, install=False):
+    def __init__(self, *, net=None, discover=False, install=False, expected_project=None):
         self.net = net
         self.discover = discover
         self.install = install
+        self.expected_project = expected_project
         self.reader_command = None
         self.folder = None
         self.lock = Lock()
@@ -126,10 +129,15 @@ class Job:
         self.devices = {}
         self.transfers = {}
         self.values = dict(state="running", progress=None, retries=0, elapsed=0)
+        self.deployment_id = secrets.token_hex(8) if discover else None
 
     def record(self, line, **values):
         with self.lock:
             self.lines.append(line)
+            if self.discover and line.startswith("ENV_STAGE "):
+                phase = line.removeprefix("ENV_STAGE ").strip()
+                if phase in ENVIRONMENT_PHASES:
+                    self.values["environmentPhase"] = phase
             if progress := PROGRESS.search(line):
                 percent, retries, elapsed = progress.groups()
                 self.values.update(progress=int(percent), retries=int(retries), elapsed=float(elapsed))
@@ -167,30 +175,45 @@ class RememberHostKey(paramiko.MissingHostKeyPolicy):
 
 
 def connect(address, password):
+    host, port = parse_endpoint(address)
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     known = STATE_DIR / "known_hosts"
     client = paramiko.SSHClient()
     if known.exists():
         client.load_host_keys(str(known))
     client.set_missing_host_key_policy(RememberHostKey())
+    sock = open_socket(host, port)
     try:
-        client.connect(address, username="admin", password=password, timeout=8, banner_timeout=8,
+        client.connect(host, port=port, sock=sock, username="admin", password=password, timeout=8, banner_timeout=8,
                        auth_timeout=8, allow_agent=False, look_for_keys=False)
         client.save_host_keys(str(known))
         client.get_transport().set_keepalive(15)
         return client
     except Exception:
         client.close()
+        sock.close()
         raise
 
 
 class DeviceConnection:
-    def __init__(self, address, password):
+    def __init__(self, address, password, project="hyper", bus=None):
+        self.project = project
+        self.bus = bus
         self.address = address
         self.password = password
         self.client = None
+        self.profile = None
+        self.profile_lock = Lock()
         self.state = "connecting"
         self.error = ""
+
+    def environment(self, refresh=False):
+        with self.profile_lock:
+            client = self.client
+            if refresh or not self.profile or self.profile[0] is not client:
+                self.profile = None
+                self.profile = (client, detect_environment(client, ASSETS, project=self.project))
+            return self.profile[1]
 
     def connected(self):
         transport = self.client.get_transport() if self.client else None
@@ -204,6 +227,8 @@ class DeviceConnection:
             self.error = "PLC login failed. Check the SSH password for the admin account."
         except paramiko.BadHostKeyException:
             self.error = "The PLC SSH host key has changed. Verify the device identity."
+        except socket.gaierror:
+            self.error = "无法解析到可用的 PLC IPv4 地址，请检查主机名和 DNS 设置。"
         except Exception as exc:
             self.error = f"SSH connection failed: {exc}"
         if self.error:
@@ -220,7 +245,7 @@ class DeviceConnection:
 
     def snapshot(self):
         state = "dropped" if self.state == "connected" and not self.connected() else self.state
-        return dict(state=state, address=self.address, error=self.error)
+        return dict(state=state, address=self.address, error=self.error, project=self.project, bus=self.bus)
 
     def close(self):
         if self.client:
@@ -232,20 +257,61 @@ class TransferCancelled(Exception):
     pass
 
 
-def recent_upgrade_logs(files):
+def directory_entries(files, folder):
     try:
-        entries = files.listdir_attr(REMOTE)
+        return files.listdir_attr(folder)
     except OSError as exc:
         if exc.errno == errno.ENOENT:
             return []
         raise
-    logs = [entry for entry in entries
-            if UPGRADE_LOG.fullmatch(entry.filename) and stat.S_ISREG(entry.st_mode or 0)]
-    return sorted(logs, key=lambda entry: (entry.st_mtime or 0, entry.filename), reverse=True)[:2]
 
 
-def upload_and_start(client, folder, firmware, password, job, release_hash=None):
-    def upload(local, kind):
+def recent_upgrade_logs(files):
+    logs = []
+    jobs = f"{REMOTE}/jobs"
+    for entry in directory_entries(files, jobs):
+        match = TASK_ID.fullmatch(entry.filename)
+        if not match or not stat.S_ISDIR(entry.st_mode or 0):
+            continue
+        path = f"{jobs}/{entry.filename}/output.log"
+        try:
+            completed = files.lstat(f"{jobs}/{entry.filename}/exit")
+            output = files.lstat(path)
+            if not stat.S_ISREG(completed.st_mode or 0) or not stat.S_ISREG(output.st_mode or 0):
+                continue
+            kind = match[1]
+            if kind is None:
+                with files.open(path, "rb") as source:
+                    start = source.read(4096)
+                kind = "environment" if b"ENV_STAGE " in start or b"Discovered: net=" in start else "upgrade"
+        except FileNotFoundError:
+            continue
+        logs.append((completed.st_mtime or 0, f"task-{entry.filename}.log", path, output.st_size, kind))
+    logs.extend(
+        (entry.st_mtime or 0, entry.filename, f"{REMOTE}/{entry.filename}", entry.st_size, "upgrade")
+        for entry in directory_entries(files, REMOTE)
+        if UPGRADE_LOG.fullmatch(entry.filename) and stat.S_ISREG(entry.st_mode or 0)
+    )
+    limits = {"upgrade": UPGRADE_LOG_LIMIT, "environment": 2}
+    retained = {}
+    for _, name, path, size, kind in sorted(logs, reverse=True):
+        if limits[kind]:
+            retained[name] = (path, size, kind)
+            limits[kind] -= 1
+    return retained
+
+
+def recent_captures(files):
+    entries = [
+        entry for entry in directory_entries(files, f"{REMOTE}/captures")
+        if CAPTURE_ARCHIVE.fullmatch(entry.filename) and stat.S_ISREG(entry.st_mode or 0)
+    ]
+    return sorted(entries, key=lambda entry: (entry.st_mtime or 0, entry.filename), reverse=True)[:CAPTURE_LIMIT]
+
+
+def upload_and_start(client, folder, firmware, password, job, release_hash=None, deps=None, archive=None):
+    deps = deps or ASSETS
+    def upload(local, kind, remote_name=None):
         started = time.monotonic()
 
         def tick(sent, total):
@@ -253,9 +319,10 @@ def upload_and_start(client, folder, firmware, password, job, release_hash=None)
             if job.cancel_requested.is_set():
                 raise TransferCancelled()
 
-        uploaded.append(local.name)
-        files.put(str(local), f"{folder}/{local.name}", callback=tick)
-        job.transfer(kind, state="uploaded")
+        filename = remote_name or local.name
+        uploaded.append(filename)
+        files.put(str(local), f"{folder}/{filename}", callback=tick)
+        job.transfer(kind, sent=local.stat().st_size, state="uploaded")
 
     with client.open_sftp() as files:
         files.get_channel().settimeout(30)
@@ -267,10 +334,12 @@ def upload_and_start(client, folder, firmware, password, job, release_hash=None)
         files.mkdir(folder, 0o700)
         uploaded = []
         try:
-            for path in (ASSETS / "device_job.py", ASSETS / "dependencies.json"):
-                name = path.name
-                files.put(str(path), f"{folder}/{name}")
-                uploaded.append(name)
+            for kind, name in ENVIRONMENT_TRANSFERS[:2]:
+                if job.discover:
+                    upload((deps if name == "dependencies.json" else ASSETS) / name, kind)
+                else:
+                    uploaded.append(name)
+                    files.put(str((deps if name == "dependencies.json" else ASSETS) / name), f"{folder}/{name}")
             if release_hash is None:
                 probe = f"python3 -B {quote(folder + '/device_job.py')} --probe-deps"
                 _, stdout, stderr = client.exec_command(probe, timeout=20)
@@ -279,21 +348,28 @@ def upload_and_start(client, folder, firmware, password, job, release_hash=None)
                     job.transfer("dependencies", state="reused")
                     job.record("Verified and reused Python dependencies on the PLC.")
                 elif result == b"CANLOADER_DEPS_NEEDED":
-                    upload(ASSETS / "dependencies.tar.gz", "dependencies")
+                    job.transfer("dependencies", state="pending")
+                    upload(deps / "dependencies.tar.gz", "dependencies")
                 else:
                     raise RuntimeError("Could not verify the upgrade dependencies on the PLC. " + stderr.read().decode(errors="replace"))
-                upload(ASSETS / "release.tar.gz", "release")
+                upload(archive or ASSETS / "release.tar.gz", "release", "release.tar.gz")
             if firmware is not None:
                 upload(firmware, "firmware")
             if job.cancel_requested.is_set():
                 raise TransferCancelled()
-        except TransferCancelled:
+        except (TransferCancelled, OSError, EOFError, paramiko.SSHException, RuntimeError) as exc:
             for name in uploaded:
-                files.remove(f"{folder}/{name}")
-            files.rmdir(folder)
-            return None
+                with suppress(OSError, EOFError, paramiko.SSHException):
+                    files.remove(f"{folder}/{name}")
+            with suppress(OSError, EOFError, paramiko.SSHException):
+                files.rmdir(folder)
+            if isinstance(exc, TransferCancelled):
+                return None
+            raise
 
     command = f"nohup python3 -B -u {quote(folder + '/device_job.py')}"
+    if job.expected_project is not None:
+        command += " --expected-project " + quote(job.expected_project)
     if job.discover:
         command += " --discover --install" if job.install else " --discover"
     elif job.net is not None:
@@ -329,8 +405,11 @@ def monitor(job, address, password, folder, device=None):
                 files.get_channel().settimeout(10)
                 while True:
                     if job.cancel_requested.is_set() and not cancel_sent:
-                        with files.open(folder + "/cancel", "w"):
-                            pass
+                        command = f"python3 -B {quote(folder + '/device_job.py')} --request-cancel"
+                        _, response, errors = client.exec_command(command, timeout=10)
+                        with response, errors:
+                            if response.channel.recv_exit_status():
+                                raise OSError(errors.read().decode(errors="replace"))
                         cancel_sent = True
                     try:
                         with files.open(folder + "/output.log") as output:
@@ -389,7 +468,8 @@ def monitor(job, address, password, folder, device=None):
 
 
 def run_upgrade(job, device, name=None, source=None):
-    folder = f"{REMOTE}/jobs/{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(6)}"
+    kind = "environment" if job.discover else "upgrade"
+    folder = f"{REMOTE}/jobs/{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(6)}-{kind}"
     try:
         with TemporaryDirectory() as temporary:
             packed = None
@@ -405,16 +485,18 @@ def run_upgrade(job, device, name=None, source=None):
                 return
             if not all((ASSETS / name).is_file() for name in RELEASE_FILES):
                 raise RuntimeError("The package is missing the compiled CAN driver or Canloader dependencies.")
+            if job.expected_project is not None:
+                deps, platform_label, _ = detect_environment(device.client, ASSETS, allow_mismatch=True, project=device.project)
+            else:
+                deps, platform_label, _ = device.environment(refresh=True)
+            job.record(platform_label)
+            archive, _ = select_driver(ASSETS, device.project)
+            release = hashlib.sha256(archive.read_bytes()).hexdigest()
             if job.discover:
                 job.folder = folder
-                with (ASSETS / "release.tar.gz").open("rb") as archive:
-                    release = hashlib.file_digest(archive, "sha256").hexdigest()
-                job.reader_command = f"python3 -B {quote(folder + '/device_job.py')} --read-can {release}"
-                job.transfer("release", total=(ASSETS / "release.tar.gz").stat().st_size, state="pending")
-                job.transfer("dependencies", total=(ASSETS / "dependencies.tar.gz").stat().st_size, state="pending")
-            else:
-                with (ASSETS / "release.tar.gz").open("rb") as archive:
-                    release = hashlib.file_digest(archive, "sha256").hexdigest()
+                job.reader_command = f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} --read-can {release}"
+                for kind, total in environment_sizes(ASSETS, deps, archive)["transfers"].items():
+                    job.transfer(kind, total=total, state="checking" if kind == "dependencies" else "pending")
             if packed is not None:
                 job.transfer("firmware", total=packed.stat().st_size, original=firmware.stat().st_size, state="pending")
             if not device.connected():
@@ -422,11 +504,12 @@ def run_upgrade(job, device, name=None, source=None):
             job.record("Preparing the CAN device query over SSH." if job.discover
                        else f"Uploading the HEX firmware for Net {job.net or 0} over SSH.")
             started = upload_and_start(device.client, folder, packed, device.password, job,
-                                       None if job.discover else release)
+                                       None if job.discover else release, deps, archive)
             if started is None:
                 job.record("Cancelled before the PLC started the upgrade.", state="cancelled")
                 return
-            job.record("The PLC accepted the job. Monitoring progress." if started else "SSH disconnected during startup. Checking the upgrade status on the PLC.")
+            job.record("The PLC accepted the job. Monitoring progress." if started else "SSH disconnected during startup. Checking the upgrade status on the PLC.",
+                       **({"environmentPhase": "starting"} if job.discover else {}))
             monitor(job, device.address, device.password, folder, device=device)
     except paramiko.AuthenticationException:
         job.record("PLC login failed. Check the SSH password for the admin account.", state="failed")
@@ -459,11 +542,12 @@ def split_value_unit(value):
 
 
 class StorageSession:
-    def __init__(self, template_data, cluster):
+    def __init__(self, template_data, cluster, language="zh"):
+        self.english = language == "en"
         self.root = project_data_root()
         self.root.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        base = f"{stamp}_第{cluster - 79}簇"
+        base = f"{stamp}_Cluster-{cluster - 79}" if self.english else f"{stamp}_第{cluster - 79}簇"
         folder = self.root / base
         index = 2
         while folder.exists():
@@ -477,14 +561,18 @@ class StorageSession:
         self.files = []
         self.pages = []
         used = set()
+        def page_label(main):
+            return (self.english and main.get("pageEn")) or main.get("page") or "未分类"
+
         for main in template_data.get("mainIndices", []):
-            page = main.get("page") or "未分类"
+            page = page_label(main)
             if page not in [item[0] for item in self.pages]:
                 columns = []
                 for candidate in template_data.get("mainIndices", []):
-                    if (candidate.get("page") or "未分类") != page:
+                    if page_label(candidate) != page:
                         continue
                     for field in candidate.get("fields", []):
+                        label = (self.english and field.get("nameEn")) or field.get("name", "")
                         sub = str(field.get("sub", ""))
                         count = 0
                         match = re.fullmatch(r"(\d+)\s*[-–~～]\s*(\d+)", sub)
@@ -494,9 +582,9 @@ class StorageSession:
                             start = int(match.group(1))
                             for offset in range(count):
                                 columns.append((f"{candidate['index']}:{start + offset}",
-                                                f"{field.get('name', '')} [{start + offset}]"))
+                                                f"{label} [{start + offset}]"))
                         elif re.fullmatch(r"\d+", sub):
-                            columns.append((f"{candidate['index']}:{sub}", field.get("name", "")))
+                            columns.append((f"{candidate['index']}:{sub}", label))
                 self.pages.append((page, columns))
         for page, columns in self.pages:
             filename = f"{storage_page_name(page, used)}.csv"
@@ -514,7 +602,7 @@ class StorageSession:
                 for key, label in columns:
                     _, unit = split_value_unit(values.get(key, ""))
                     labels.append(f"{label} ({unit})" if unit else label)
-                writer.writerow(["时间", *labels])
+                writer.writerow(["Time" if self.english else "时间", *labels])
             self.started = True
         for writer, columns in self.writers:
             writer.writerow([timestamp, *[split_value_unit(values.get(key, ""))[0] for key, _ in columns]])
@@ -672,6 +760,8 @@ class LocalServer(ThreadingHTTPServer):
         self.host = f"127.0.0.1:{self.server_port}"
         self.token = secrets.token_urlsafe(32)
         self.debug_login = load_debug_login(STATE_DIR / "debug-login.json")
+        self.operator = OperatorAccess(STATE_DIR / "operator-password.json")
+        self.viewer_reader = None
         self.job = None
         self.discovery = None
         self.device = None
@@ -756,13 +846,13 @@ class LocalServer(ThreadingHTTPServer):
                 return {"state": "idle"}
             return self.param_job.snapshot()
 
-    def start_storage(self, cluster):
+    def start_storage(self, cluster, language="zh"):
         with self.lock:
             if not self.template_data:
                 raise RuntimeError("请先加载 Excel 模板。")
             if self.storage_session is not None:
                 self.storage_session.close()
-            self.storage_session = StorageSession(self.template_data, int(cluster))
+            self.storage_session = StorageSession(self.template_data, int(cluster), language)
             return self.storage_session.status()
 
     def storage_row(self, timestamp, values):
@@ -847,29 +937,71 @@ class LocalServer(ThreadingHTTPServer):
             self.capture.cancel()
             self.capture = None
 
-    def environment_status(self):
+    def environment_status(self, *, prepare_runtime=True):
         if not self.device or not self.device.connected():
             raise RuntimeError("请先连接 PLC。")
-        release_hash = hashlib.sha256((ASSETS / "release.tar.gz").read_bytes()).hexdigest()
-        deps_hash = hashlib.sha256((ASSETS / "dependencies.json").read_bytes()).hexdigest()
-        missing = []
-        with self.device.client.open_sftp() as files:
-            for path in (REMOTE, f"{REMOTE}/runtime"):
-                try:
-                    files.mkdir(path, 0o750)
-                except OSError:
-                    pass
+        device = self.device
+        station = {}
+        needs_scan = False
+        if device.project == "mega":
+            driver = mega_driver_status(device.client, ASSETS)
+            if not driver["targetMatch"]:
+                return dict(**driver, ready=False, reason="controller",
+                            platform=f"{driver['controller']} · Runtime {driver['runtime']}")
+            station = inspect_station(device.client, device.bus or device.address)
+            needs_scan = station["reason"] == "slot" and "0x0F11" in station["platform"]
+            station["driverMatch"] = driver["driverMatch"]
+        archive, driver_name = select_driver(ASSETS, device.project)
+        release_hash = hashlib.sha256(archive.read_bytes()).hexdigest()
+        if prepare_runtime:
+            deps, platform_label, active = device.environment()
+        else:
+            deps, platform_label, active = detect_environment(device.client, ASSETS, allow_mismatch=True, project=device.project)
+        deps_hash = hashlib.sha256((deps / "dependencies.json").read_bytes()).hexdigest()
+        missing = [] if active else ["CAN driver"]
+        with device.client.open_sftp() as files:
+            if prepare_runtime:
+                for path in (REMOTE, f"{REMOTE}/runtime"):
+                    try:
+                        files.mkdir(path, 0o750)
+                    except OSError:
+                        pass
             try:
                 files.stat(f"{REMOTE}/releases/{release_hash}/python/canloader/capture.py")
             except OSError:
                 missing.append("CAN 运行库")
             try:
-                files.stat(f"{REMOTE}/dependencies/{deps_hash}/grpc")
+                native = ("mega_power.py" if device.project == "mega" else
+                          next(k for k in json.loads((deps / "dependencies.json").read_bytes()) if k.endswith(".so")))
+                files.stat(f"{REMOTE}/dependencies/{deps_hash}/{native}")
             except OSError:
                 missing.append("Python 依赖")
-            files.put(str(ASSETS / "device_job.py"), f"{REMOTE}/runtime/device_job.py")
-            files.put(str(ASSETS / "dependencies.json"), f"{REMOTE}/runtime/dependencies.json")
-        return {"ready": not missing, "missing": missing, "release": release_hash, "dependencies": deps_hash}
+            if prepare_runtime:
+                files.put(str(ASSETS / "device_job.py"), f"{REMOTE}/runtime/device_job.py")
+                files.put(str(deps / "dependencies.json"), f"{REMOTE}/runtime/dependencies.json")
+        if station and not station["ready"]:
+            missing.append("CAN 接收接口")
+        deployable = bool(missing) and (not station or needs_scan or station["reason"] in {"interface", "offline", "ready"})
+        return {**station, "driver": driver_name, "platform": station.get("platform", platform_label),
+                "deployable": deployable, "needsScan": needs_scan,
+                "sizes": {"maxUpload": environment_sizes(ASSETS, deps, archive)["maxUpload"]},
+                "ready": not missing, "missing": missing, "release": release_hash, "dependencies": deps_hash}
+
+    def start_viewer_reader(self):
+        device = self.device
+        status = self.environment_status(prepare_runtime=False)
+        if not status["ready"]:
+            if device and device.project == "mega":
+                raise RuntimeError(status["platform"] + " · CAN RX unavailable")
+            raise RuntimeError("PLC 缺少采集运行环境，请由管理员部署后再查看。")
+        paths = (f"{REMOTE}/releases/{status['release']}/python", f"{REMOTE}/dependencies/{status['dependencies']}")
+        transport = ("CANLOADER_GDS_TRANSPORT=http2 PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION=python "
+                     if device.project == "mega" else "")
+        command = f"{transport}PYTHONPATH={quote(':'.join(paths))} python3 -B -u -m canloader.telemetry"
+        with self.lock:
+            if self.device is not device or not device or not device.connected():
+                raise RuntimeError("PLC 连接已变化，请重试。")
+            self.viewer_reader = (device, command)
 
     def deploy_environment(self):
         with self.lock:
@@ -878,15 +1010,25 @@ class LocalServer(ThreadingHTTPServer):
             device = self.device
             if not device or not device.connected():
                 raise RuntimeError("请先连接 PLC。")
-            job = self.discovery = Job(discover=True, install=False)
+            info = read_environment(device.client)
+            if info["entry"] not in {"", "Default", "PCWE"} or (info["project"] and info["entry"] != "PCWE"):
+                raise RuntimeError("Unsupported active PLC project layout.")
+            status = self.environment_status(prepare_runtime=False)
+            if not status.get("deployable"):
+                raise RuntimeError("No compatible CAN driver deployment is available for this PLC.")
+            if device.project == "mega" and status.get("needsScan"):
+                verify_install_slots(device.client)
+            signature = project_signature(info["entry"], info["project"])
+            job = self.discovery = Job(discover=True, install=True, expected_project=signature)
             self.stop_capture()
             self.stop_can_feed()
+            self.viewer_reader = None
             self.job = None
             Thread(target=run_upgrade, args=(job, device), daemon=True).start()
-            return {"state": "deploying"}
+            return {"state": "deploying", "id": job.deployment_id}
 
-    def start_capture(self, seconds):
-        status = self.environment_status()
+    def start_capture(self, seconds, *, prepare_runtime=True):
+        status = self.environment_status() if prepare_runtime else self.environment_status(prepare_runtime=False)
         if not status["ready"]:
             raise RuntimeError("运行环境缺少" + "、".join(status["missing"]) + "，请先下载依赖。")
         with self.lock:
@@ -910,23 +1052,41 @@ class LocalServer(ThreadingHTTPServer):
             self.stop_capture()
             return {"state": "cancelled"}
 
-    def download_capture(self):
+    def capture_archives(self):
         with self.lock:
-            capture = self.capture
-            if capture is None or capture.state != "completed" or not capture.path:
-                raise RuntimeError("采集文件尚未生成。")
-            path = capture.path
-        with self.device.client.open_sftp() as files:
-            with files.open(path, "rb") as source:
-                content = source.read(MAX_CAPTURE)
-        return content, Path(path).name
+            device = self.device
+            if not device or not device.connected():
+                raise RuntimeError("请先连接 PLC。")
+        with device.client.open_sftp() as files:
+            files.get_channel().settimeout(15)
+            return [{"name": entry.filename, "size": entry.st_size} for entry in recent_captures(files)]
+
+    def download_capture(self, name=None):
+        with self.lock:
+            device = self.device
+            if not device or not device.connected():
+                raise RuntimeError("请先连接 PLC。")
+            if name is None:
+                capture = self.capture
+                if capture is None or capture.state != "completed" or not capture.path:
+                    raise RuntimeError("采集文件尚未生成。")
+                name = Path(capture.path).name
+        with device.client.open_sftp() as files:
+            files.get_channel().settimeout(15)
+            if name not in {entry.filename for entry in recent_captures(files)}:
+                raise FileNotFoundError()
+            with files.open(f"{REMOTE}/captures/{name}", "rb") as source:
+                content = source.read(MAX_CAPTURE + 1)
+        if len(content) > MAX_CAPTURE:
+            raise RuntimeError("采集文件超过下载大小限制。")
+        return content, name
 
     def stop_can_feed(self):
         if self.can_feed is not None:
             self.can_feed.close()
             self.can_feed = None
 
-    def can_data(self, address, token):
+    def can_data(self, address, token, *, administrator=True):
         with self.lock:
             if self.template_token != token:
                 return {"state": "template-required"}
@@ -936,17 +1096,29 @@ class LocalServer(ThreadingHTTPServer):
             if self.busy():
                 return {"state": "paused"}
             scan = self.discovery
-            if not scan or scan.snapshot()["state"] != "success" or not scan.reader_command:
+            command = scan.reader_command if administrator and scan and scan.snapshot()["state"] == "success" else None
+            if not command and self.viewer_reader and self.viewer_reader[0] is self.device:
+                command = self.viewer_reader[1]
+            if not command:
                 return {"state": "query-required"}
             feed = self.can_feed
             if feed is None or feed.stopped.is_set() or (
                     feed.retry_after is not None and feed.retry_after <= time.monotonic()):
                 self.stop_can_feed()
-                feed = self.can_feed = CanFeed(self.device.client, scan.reader_command, self.template_index)
+                feed = self.can_feed = CanFeed(self.device.client, command, self.template_index)
             return feed.snapshot(address)
 
 
 class Handler(BaseHTTPRequestHandler):
+    VIEWER_GET = {"/measurement-rules", "/capture/status", "/capture/archives", "/capture/download", "/environment",
+                  "/storage/status", "/deployment-package"}
+    VIEWER_POST = {
+        "/operator/login", "/operator/logout", "/operator/password", "/viewer/start",
+        "/measurement-rules", "/import-template", "/capture/start", "/capture/cancel",
+        "/storage/start", "/storage/row", "/storage/stop", "/can-data/stop",
+        "/export-csv", "/connect", "/disconnect", "/query",
+    }
+
     def log_message(self, *args):
         pass
 
@@ -971,6 +1143,38 @@ class Handler(BaseHTTPRequestHandler):
                 self.headers.get("X-Upgrade-Token") == self.server.token and
                 self.headers.get("Origin", f"http://{self.server.host}") == f"http://{self.server.host}")
 
+    def operator_request(self):
+        token = self.headers.get("X-Operator-Token", "")
+        if self.path == "/operator/logout":
+            self.server.operator.logout(token)
+            return self.send_json(200, {"level": 1})
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 4096:
+                raise ValueError()
+            data = json.loads(self.rfile.read(size))
+            password = data["password"]
+            if not valid_password(password):
+                raise ValueError()
+            if self.path == "/operator/password":
+                current = data["current"]
+                if not valid_password(current):
+                    raise ValueError()
+        except (KeyError, TypeError, ValueError):
+            return self.send_json(400, {"error": "请输入有效的密码。"})
+        try:
+            if self.path == "/operator/login":
+                status, token = self.server.operator.login(password)
+            else:
+                status, token = self.server.operator.change_password(token, current, password)
+        except (OSError, ValueError, KeyError, TypeError):
+            return self.send_json(500, {"error": "无法读取或保存管理员密码。"})
+        if status != 200:
+            return self.send_json(status, {"error": {
+                401: "管理员密码错误。", 403: "请先登录为管理员。", 429: "密码尝试次数过多，请稍后重试。",
+            }[status]})
+        return self.send_json(200, {"level": 2, "token": token})
+
     def do_GET(self):
         if self.headers.get("Host") != self.server.host:
             return self.send_error(403)
@@ -981,31 +1185,55 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_data(200, page.encode(), "text/html; charset=utf-8")
         if not self.permitted():
             return self.send_error(403)
+        admin = self.server.operator.authorized(self.headers.get("X-Operator-Token", ""))
+        data_poll = re.fullmatch(r"/can-data\?(8[0-8])&([0-9a-f]{32})", self.path)
+        status_poll = re.fullmatch(r"/status\?(\d{1,8})", self.path)
+        capture_download = CAPTURE_DOWNLOAD.fullmatch(self.path)
+        if not admin and self.path not in self.VIEWER_GET and not data_poll and not status_poll and not capture_download:
+            return self.send_json(403, {"error": "请先登录为管理员。"})
         if self.path == "/measurement-rules":
             return self.send_json(200, load_measurement_rules())
-        if match := re.fullmatch(r"/can-data\?(8[0-8])&([0-9a-f]{32})", self.path):
-            return self.send_json(200, self.server.can_data(int(match[1]), match[2]))
+        if data_poll:
+            return self.send_json(200, self.server.can_data(int(data_poll[1]), data_poll[2], administrator=admin))
         if self.path == "/capture/status":
             return self.send_json(200, self.server.capture_status())
+        if self.path == "/deployment-package":
+            device = self.server.device
+            profile = device.profile if device else None
+            project = device.project if device else "hyper"
+            archive, _ = select_driver(ASSETS, project)
+            deps = (ASSETS / "runtimes" / "armv7l" if project == "mega" else profile[1][0] if profile else None)
+            return self.send_json(200, environment_sizes(ASSETS, deps, archive))
         if self.path == "/environment":
             try:
-                return self.send_json(200, self.server.environment_status())
+                status = self.server.environment_status(prepare_runtime=False)
+                return self.send_json(200, status)
             except Exception as exc:
                 return self.send_json(409, {"error": str(exc)})
         if self.path == "/storage/status":
             return self.send_json(200, self.server.storage_status())
         if self.path == "/params/status":
             return self.send_json(200, self.server.params_status())
-        if self.path == "/capture/download":
+        if self.path == "/capture/archives":
             try:
-                content, name = self.server.download_capture()
-            except Exception as exc:
+                return self.send_json(200, {"archives": self.server.capture_archives()})
+            except (RuntimeError, OSError, EOFError, paramiko.SSHException) as exc:
+                return self.send_json(409, {"error": str(exc)})
+        if self.path == "/capture/download" or capture_download:
+            try:
+                content, name = self.server.download_capture(capture_download[1] if capture_download else None)
+            except FileNotFoundError:
+                return self.send_json(404, {"error": "采集文件已轮换，请刷新列表。"})
+            except (RuntimeError, OSError, EOFError, paramiko.SSHException) as exc:
                 return self.send_json(409, {"error": str(exc)})
             return self.send_data(200, content, "application/zip", attachment=name)
-        if match := re.fullmatch(r"/status\?(\d{1,8})", self.path):
+        if status_poll:
             job = self.server.job
             device = self.server.device
-            result = job.snapshot(int(match[1])) if job else {"state": "idle"}
+            result = job.snapshot(int(status_poll[1])) if job else {"state": "idle"}
+            if not admin:
+                result = {"state": result["state"]}
+            result["accessLevel"] = 2 if admin else 1
             inquiry = self.server.discovery
             if inquiry:
                 scan = inquiry.snapshot()
@@ -1013,6 +1241,12 @@ class Handler(BaseHTTPRequestHandler):
                                        "message": next((line for line in reversed(scan["lines"])
                                                         if line.startswith("ERROR ") or ",ERROR," in line
                                                         or line.startswith("Could not finish")), "")}
+                if admin:
+                    result["discovery"]["deployment"] = {
+                        "id": inquiry.deployment_id,
+                        "phase": scan.get("environmentPhase", "upload"),
+                        "transfers": scan["transfers"],
+                    }
             else:
                 result["discovery"] = {"state": "idle", "devices": []}
             result["connection"] = device.snapshot() if device else {"state": "disconnected"}
@@ -1021,7 +1255,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.get_upgrade_logs()
         if self.path.startswith("/upgrade-logs/"):
             name = self.path.removeprefix("/upgrade-logs/")
-            if UPGRADE_LOG.fullmatch(name):
+            if UPGRADE_LOG.fullmatch(name) or TASK_LOG.fullmatch(name):
                 return self.get_upgrade_logs(name)
         self.send_error(404)
 
@@ -1033,8 +1267,8 @@ class Handler(BaseHTTPRequestHandler):
             with device.client.open_sftp() as files:
                 files.get_channel().settimeout(15)
                 logs = recent_upgrade_logs(files)
-                if name is not None and any(entry.filename == name for entry in logs):
-                    with files.open(f"{REMOTE}/{name}", "rb") as source:
+                if name in logs:
+                    with files.open(logs[name][0], "rb") as source:
                         content = source.read(MAX_LOG + 1)
                 else:
                     content = None
@@ -1044,10 +1278,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(502, {"error": "Could not read PLC logs. Check the connection and try again."})
         if name is None:
             return self.send_json(200, {"logs": [
-                {"name": entry.filename, "size": entry.st_size} for entry in logs
+                {"name": filename, "size": size, "kind": kind} for filename, (_, size, kind) in logs.items()
             ]})
         if content is None:
-            return self.send_json(404, {"error": "This log is no longer among the two most recent entries. Refresh the list."})
+            return self.send_json(404, {"error": "The log has been rotated. Refresh the list."})
         if len(content) > MAX_LOG:
             return self.send_json(413, {"error": "This log exceeds 16 MiB. Download it over SSH."})
         return self.send_data(200, content, "application/octet-stream", attachment=name)
@@ -1109,7 +1343,8 @@ class Handler(BaseHTTPRequestHandler):
             if not device or not device.connected():
                 return self.send_json(409, {"error": "Connect to a PLC first."})
             try:
-                command = f"python3 -B -c {quote(CLEAR_UPGRADE_LOGS)} {quote(REMOTE)} {quote(UPGRADE_LOG.pattern)}"
+                self.server.environment_status()
+                command = f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} --clear-history"
                 _, output, error = device.client.exec_command(command, timeout=15)
                 with output, error:
                     output.read()
@@ -1127,6 +1362,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.permitted():
             return self.send_error(403)
+        admin = self.server.operator.authorized(self.headers.get("X-Operator-Token", ""))
+        if not admin and self.path not in self.VIEWER_POST:
+            return self.send_json(403, {"error": "请先登录为管理员。"})
+        if self.path in {"/operator/login", "/operator/logout", "/operator/password"}:
+            return self.operator_request()
+        if self.path == "/viewer/start":
+            try:
+                self.server.start_viewer_reader()
+                return self.send_json(200, {"state": "ready"})
+            except Exception as exc:
+                return self.send_json(409, {"error": str(exc)})
         if self.path == "/measurement-rules":
             try:
                 size = int(self.headers.get("Content-Length", 0))
@@ -1153,7 +1399,7 @@ class Handler(BaseHTTPRequestHandler):
                 seconds = int(data.get("seconds", 10))
                 if not 1 <= seconds <= 60:
                     return self.send_json(400, {"error": "采集时长必须为 1–60 秒。"})
-                return self.send_json(202, self.server.start_capture(seconds))
+                return self.send_json(202, self.server.start_capture(seconds, prepare_runtime=admin))
             except Exception as exc:
                 return self.send_json(409, {"error": str(exc)})
         if self.path == "/capture/cancel":
@@ -1167,7 +1413,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 size = int(self.headers["Content-Length"])
                 data = json.loads(self.rfile.read(size))
-                return self.send_json(200, self.server.start_storage(int(data.get("cluster", 80))))
+                return self.send_json(200, self.server.start_storage(int(data.get("cluster", 80)), data.get("language")))
             except Exception as exc:
                 return self.send_json(409, {"error": str(exc)})
         if self.path == "/storage/row":
@@ -1221,10 +1467,19 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/query":
             try:
                 size = int(self.headers["Content-Length"])
+                if not 0 < size <= 1024:
+                    raise ValueError
                 data = json.loads(self.rfile.read(size))
-                return self.send_json(200, self.server.active_query(
-                    int(data.get("main")), max(1, min(255, int(data.get("length", 1)))),
-                    int(data.get("address", 80))))
+                main, length, address = data["main"], data.get("length", 1), data.get("address", 80)
+                if (any(type(value) is not int for value in (main, length, address))
+                        or not 80 <= address <= 88 or not 1 <= length <= 255):
+                    raise ValueError
+            except (KeyError, TypeError, ValueError):
+                return self.send_json(400, {"error": "Invalid query parameters."})
+            if main not in (72, 75, 96, 97, *ADSC_INDICES):
+                return self.send_json(403, {"error": "This index does not support active queries."})
+            try:
+                return self.send_json(200, self.server.active_query(main, length, address))
             except Exception as exc:
                 return self.send_json(409, {"error": str(exc)})
         if self.path == "/export-csv":
@@ -1268,6 +1523,7 @@ class Handler(BaseHTTPRequestHandler):
                     device.close()
                 self.server.device = None
                 self.server.discovery = None
+                self.server.viewer_reader = None
             return self.send_json(200, {"state": "disconnected"})
         if self.path not in {"/connect", "/start", "/discover"}:
             return self.send_error(404)
@@ -1324,21 +1580,26 @@ class Handler(BaseHTTPRequestHandler):
             self.server.stop_can_feed()
             self.server.job = None
             Thread(target=run_upgrade, args=(job, device), daemon=True).start()
-        return self.send_json(202, {"state": "running"})
+        return self.send_json(202, {"state": "running", "id": job.deployment_id})
 
     def connect_device(self, data):
         try:
-            address = ipaddress.IPv4Address(data["address"].strip())
-            if address.is_loopback or address.is_multicast or address.is_unspecified or address.is_link_local:
+            host, port = parse_endpoint(data["address"])
+            address = host if port == 22 else f"{host}:{port}"
+            project = data.get("project", "hyper")
+            bus = None
+            if project == "mega":
+                bus = data.get("bus") or next((i for i, ip in STATIONS.items() if ip == host), None)
+            if project not in ("mega", "hyper") or (bus is not None and STATIONS.get(bus) != host):
                 raise ValueError()
             password = data["password"]
-            saved = self.server.debug_login
-            if password == "" and saved and str(address) == saved[0]:
+            saved = self.server.debug_login if project == "hyper" else None
+            if password == "" and saved and address == saved[0]:
                 password = saved[1]
             if not password or len(password) > 256 or not password.isprintable():
                 raise ValueError()
         except (AttributeError, KeyError, ValueError, TypeError):
-            return self.send_json(400, {"error": "Enter a valid PLC IPv4 address and password."})
+            return self.send_json(400, {"error": "请输入有效的 PLC 地址和密码。可选 SSH 端口范围为 1–65535。"})
         with self.server.lock:
             previous = self.server.device
             if self.server.busy() or (previous and previous.state == "connecting"):
@@ -1348,11 +1609,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.stop_param_job()
                 self.server.stop_can_feed()
                 previous.close()
-            self.server.device = device = DeviceConnection(str(address), password)
+            self.server.device = device = DeviceConnection(address, password, project, bus)
             self.server.discovery = None
+            self.server.viewer_reader = None
             self.server.job = None
             Thread(target=device.open, daemon=True).start()
-        self.send_json(202, {"state": "connecting", "address": str(address)})
+        self.send_json(202, {"state": "connecting", "address": address, "project": project, "bus": bus})
 
 
 def main():
@@ -1362,12 +1624,16 @@ def main():
     args = parser.parse_args()
     if getattr(sys, "frozen", False) or args.startup_check:
         logging.info("Checking application and PLC release files.")
-        for name in ("index.html", "device_job.py", *RELEASE_FILES):
+        for name in ("index.html", "device_job.py", "mega-2152.tar.gz", *RELEASE_FILES):
             path = ASSETS / name
             with path.open("rb") as source:
                 if not source.read(1):
                     raise RuntimeError(f"Application file is empty: {path}")
         logging.info("Application and PLC release files are readable.")
+        for project in ("hyper", "mega"):
+            select_driver(ASSETS, project)
+        for name in ("dependencies.tar.gz", "dependencies.json"):
+            (ASSETS / "runtimes" / "armv7l" / name).stat()
     with LocalServer() as server:
         url = f"http://{server.host}"
         logging.info("Local web server listening at %s.", url)

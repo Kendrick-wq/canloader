@@ -31,7 +31,7 @@ if defined PYTHONPATH (
 ) else (
     set "PYTHONPATH=%PLC_DEPENDENCIES%"
 )
-"%PLC_PYTHON%" %PLC_PYTHON_ARGS% -c "import openpyxl, paramiko, sys, xlrd; sys.exit((paramiko.__version__, openpyxl.__version__, xlrd.__version__) != ('5.1.0', '3.1.5', '2.0.2'))" >nul 2>nul
+"%PLC_PYTHON%" %PLC_PYTHON_ARGS% -c "import openpyxl, paramiko, sys, xlrd, h2, mega_read_pb2; sys.exit((paramiko.__version__, openpyxl.__version__, xlrd.__version__) != ('5.1.0', '3.1.5', '2.0.2'))" >nul 2>nul
 if not errorlevel 1 goto run_upgrader
 
 echo Preparing application dependencies. This step runs once.

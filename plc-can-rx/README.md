@@ -2,6 +2,22 @@
 
 用 Windows 上的 PLCnext Engineer 2026.0.5 打开 [CanDuplex-500k.pcweax](CanDuplex-500k.pcweax)，解包工程及内置库 `AsynCom_9.pcwlx` 和 `CANbus_11.pcwlx`。归档包含 AXC F 3152（固件 2026.0.0）、AXL F IF CAN 1H（料号 2702668）的 500 kbps 模块配置和 5 ms 收发任务。解包后可打开 `CanDuplex-500k.pcwex` 编辑，再通过 Engineer 下载至控制器。
 
+## Mega Power · AXC F 2152
+
+用 PLCnext Engineer 2026.0.5 打开 [MegaPower-AXCF2152-Slot5-500k.pcweax](MegaPower-AXCF2152-Slot5-500k.pcweax)。归档内有工程和两份依赖库。目标为 AXC F 2152（2404267），工程固件 2022.0.0，调试目标为 192.168.20.21。运行包位于 [mega-2152.tar.gz](../customer-upgrade/mega-2152.tar.gz)，只包含编译后的 PCWE 文件。
+
+| 物理槽位 | 模块 | 订货号 |
+| --- | --- | --- |
+| 1 | AXL SE DO16/1 | 1088129 |
+| 2 | AXL SE DI16/1 | 1088127 |
+| 3 | AXL SE RS485 | 1088128 |
+| 4 | AXL SE SC-A | 1088134 |
+| 5 | AXL F IF CAN 1H | 2702668 |
+
+物理第 5 槽对应从 0 编号的 GDS 节点 4。程序仅连接该节点的 IN64byte 和 OUT64byte，沿用下文的 main12 接收、单帧发送和批量发送接口。周期 5 ms，波特率 500 kbit/s。没有主动发送任务，未集成 Aux3 的 Modbus 或客户的 PROFINET 逻辑。替换原工程会中断这些业务，并可能改变其他 I/O 的输出状态。
+
+在 22 或 23 上使用前，先核对控制器、固件和全部槽位顺序。在 Engineer 中分别设置实际站点的网络参数，避免将 21 的地址或名称写到其他站。下载前需备份原工程、确认停机条件，并单独授权。离线编译不能代替实机收发验证。
+
 ## CAN 模块与任务
 
 `CanReceive.st` 和 `CanReceive.var` 包含 IEC 61131-3 收发代码和变量。收发共用 `AXL_CAN_COMM_4` 实例，按 `CAN_11_EXA_AXL.pcwex` 的 E_1000 例程接入。接收模式 2 为每帧使用独立槽位，保留重复 ID 的报文。`IN64byte` 映射至 `main12.CanInputPD`，`main12.CanOutputPD` 映射至 `OUT64byte`，用于模块收发握手。启动时没有待发送帧。

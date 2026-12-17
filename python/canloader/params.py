@@ -198,26 +198,17 @@ class ParamChannel:
         return (frame.extended and not frame.remote and source == self.cluster
                 and destination in {SADDR, 0xFF})
 
-    def receive(self, mindex: int, predicate: Callable[[bytes], bool] | None,
-                timeout: float | None = None, expected: int | None = None) -> list[bytes]:
-        if self.dry_run:
-            return []
-        deadline = time.monotonic() + (timeout if timeout is not None else self.timeout)
-        result: list[bytes] = []
-        while time.monotonic() < deadline:
-            for frame in self.can.drain_frames():
-                if not self.is_reply(frame) or (frame.can_id & 0xFF) != mindex:
-                    continue
-                if predicate is None or predicate(frame.data):
-                    result.append(frame.data)
-            if result and (expected is None or sum(max(0, len(data) - 2) for data in result) >= expected):
-                return result
-            time.sleep(0.02)
-        return result
-
-    def request(self, data: bytes) -> None:
-        self.send(RUP_FUN, M_INDEX_REQUEST, data)
-        time.sleep(0.01)
+    @staticmethod
+    def check_status(data: bytes) -> None:
+        if len(data) >= 3 and data[:2] == b"\xC1\x01":
+            detail = {
+                0: "not in configuration mode", 1: "cannot exit while busy",
+                2: "busy with a previous operation", 3: "write CRC mismatch",
+                4: "configuration mode expired", 5: "EEPROM read failed",
+                6: "read timed out", 7: "write timed out", 8: "EEPROM write failed",
+                9: "invalid request length", 10: "unexpected command", 11: "configuration busy",
+            }.get(data[2], "unknown parameter error")
+            raise RuntimeError(f"BCMU C1 01 {data[2]:02X}: {detail}")
 
     def request_ready(self, request: bytes, status: bytes) -> tuple[bool, bool]:
         self.can.drain_frames()
@@ -233,6 +224,8 @@ class ParamChannel:
                 continue
             function = (frame.can_id >> 25) & 0xF
             mindex = frame.can_id & 0xFF
+            if function in {UPD_FUN, ARQ_FUN} and mindex == M_INDEX_STATUS:
+                self.check_status(frame.data)
             if (not acknowledged and function == AUP_FUN and mindex == M_INDEX_REQUEST
                     and frame.data.startswith(request)):
                 acknowledged = True
@@ -255,8 +248,13 @@ class ParamChannel:
             raise TimeoutError("BCMU did not report parameter configuration idle")
 
     def exit_config(self) -> None:
-        self.send(RUP_FUN, M_INDEX_REQUEST, bytes((0xC1, 0x00, 0x00, 0xFF)))
-        self.receive(M_INDEX_REQUEST, lambda data: data[:4] == b"\xC1\x00\x00\xFF", timeout=3.0)
+        request = b"\xC1\x00\x00\xFF"
+        if self.dry_run:
+            self.send(RUP_FUN, M_INDEX_REQUEST, request)
+            return
+        acknowledged, exited = self.request_ready(request, b"\xC1\x00\x00")
+        if not acknowledged or not exited:
+            raise TimeoutError("BCMU did not confirm exit from configuration mode")
 
     def read_segment(self, base: int, size: int) -> bytes:
         total = size + READ_OVERHEAD
@@ -318,77 +316,48 @@ class ParamChannel:
         nbytes = len(raw)
         crc = modbus_crc(bytes((base & 0xFF, (base >> 8) & 0xFF, nbytes)) + raw)
         packet = raw + bytes((crc & 0xFF, crc >> 8))
-        self.request(bytes((0xC3, 0x01, 0x02, 0x00, base & 0xFF, (base >> 8) & 0xFF, nbytes, 0x00)))
         frames = build_write_frames(base, nbytes, packet)
+        request = bytes((0xC3, 1, 2, 0, base & 0xFF, base >> 8, nbytes, 0))
+        if self.dry_run:
+            self.send(RUP_FUN, M_INDEX_REQUEST, request)
+        else:
+            acknowledged, ready = self.request_ready(request, b"\xC1\x00\x04")
+            if not acknowledged or not ready:
+                raise TimeoutError(f"BCMU did not confirm write readiness at address {base}")
         for data in frames:
             self.send(RUP_FUN, M_INDEX_DATA, data)
             time.sleep(0.004)
-        self.receive(M_INDEX_STATUS, lambda data: data[:3] == b"\xC1\x00\x06", timeout=1.0)
+        if self.dry_run:
+            return
+        completed = False
+        deadline = time.monotonic() + CONFIG_TIMEOUT
+        while (remaining := deadline - time.monotonic()) > 0:
+            frame = self.can.wait_for_frame(remaining)
+            if frame is None:
+                break
+            if (not self.is_reply(frame) or frame.can_id & 0xFF != M_INDEX_STATUS
+                    or (frame.can_id >> 25) & 0xF not in {UPD_FUN, ARQ_FUN}):
+                continue
+            self.check_status(frame.data)
+            if frame.data.startswith(b"\xC1\x00\x06"):
+                completed = True
+            elif completed and frame.data.startswith(CONFIG_IDLE):
+                return
+        missing = "idle after write" if completed else "write completion"
+        raise TimeoutError(f"BCMU did not confirm {missing} at address {base}. Check readback before retrying.")
 
 
 def build_write_frames(base: int, nbytes: int, packet: bytes) -> list[bytes]:
-    """Port the write-frame layout from BCParmSender::InterdivterRead."""
-    data = packet
-    low, high = base & 0xFF, (base >> 8) & 0xFF
-    first = bytes((0x46, 0x00, low, high, nbytes, data[0] if len(data) > 0 else 0,
-                   data[1] if len(data) > 1 else 0, data[2] if len(data) > 2 else 0))
-    if nbytes in (2, 4, 6):
-        frames = [first]
-        if nbytes == 4:
-            frames.append(bytes((0x83, 0x06, data[3], data[4], data[5])))
-        elif nbytes == 6:
-            frames.append(bytes((0x85, 0x06, data[3], data[4], data[5], data[6], data[7])))
-        else:
-            frames.append(bytes((0x81, 0x06, data[nbytes], data[nbytes + 1])))
-        return frames
-    if nbytes in (8, 10, 12):
-        frames = [first, bytes((0x06, 0x06, *data[3:9]))]
-        if nbytes == 8:
-            frames.append(bytes((0x81, 0x0C, data[9])))
-        elif nbytes == 10:
-            frames.append(bytes((0x83, 0x0C, data[9], data[10], data[11])))
-        else:
-            frames.append(bytes((0x85, 0x0C, *data[9:12], data[12], data[13])))
-        return frames
-    if nbytes in (14, 16, 18):
-        frames = [first, bytes((0x06, 0x06, *data[3:9]))]
-        if nbytes == 14:
-            frames.append(bytes((0x06, 0x0C, *data[9:14], data[14])))
-            frames.append(bytes((0x81, 0x12, data[15])))
-        elif nbytes == 16:
-            frames.append(bytes((0x06, 0x0C, *data[9:15])))
-            frames.append(bytes((0x83, 0x12, data[15], data[16], data[17])))
-        else:
-            frames.append(bytes((0x06, 0x0C, *data[9:15])))
-            frames.append(bytes((0x06, 0x12, *data[15:18], data[18], data[19])))
-        return frames
-    if nbytes in (20, 22):
-        frames = [first, bytes((0x06, 0x06, *data[3:9])), bytes((0x06, 0x0C, *data[9:15]))]
-        if nbytes == 20:
-            frames.append(bytes((0x06, 0x12, *data[15:20], data[20])))
-            frames.append(bytes((0x81, 0x18, data[21])))
-        else:
-            frames.append(bytes((0x06, 0x12, *data[15:21])))
-            frames.append(bytes((0x83, 0x18, data[21], data[22], data[23])))
-        return frames
-    if nbytes == 24:
-        return [
-            first,
-            bytes((0x06, 0x06, *data[3:9])),
-            bytes((0x06, 0x0C, *data[9:15])),
-            bytes((0x06, 0x12, *data[15:21])),
-            bytes((0x83, 0x18, data[21], data[22], data[23], data[24], data[25])),
-        ]
-    if nbytes == 28:
-        return [
-            first,
-            bytes((0x06, 0x06, *data[3:9])),
-            bytes((0x06, 0x0C, *data[9:15])),
-            bytes((0x06, 0x12, *data[15:21])),
-            bytes((0x06, 0x18, *data[21:27])),
-            bytes((0x83, 0x1E, data[27], data[28], data[29])),
-        ]
-    raise ValueError(f"unsupported parameter segment length: {nbytes} bytes")
+    """Split address, size, values and CRC into six-byte OD fragments."""
+    if nbytes not in (*range(2, 25, 2), 28) or len(packet) != nbytes + 2:
+        raise ValueError(f"unsupported parameter segment length: {nbytes} bytes")
+    payload = base.to_bytes(2, "little") + bytes((nbytes,)) + packet
+    frames = []
+    for offset in range(0, len(payload), 6):
+        chunk = payload[offset:offset + 6]
+        flags = (0x40 if offset == 0 else 0) | (0x80 if offset + len(chunk) == len(payload) else 0)
+        frames.append(bytes((flags | len(chunk), offset)) + chunk)
+    return frames
 
 
 def run(job_path: Path, result_path: Path, prefix: str, timeout: float, dry_run: bool,

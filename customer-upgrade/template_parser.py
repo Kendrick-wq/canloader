@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -191,6 +193,49 @@ def parse_alarms(path: Path) -> list[dict[str, Any]]:
 
 
 
+def attach_english(data: dict[str, Any]) -> None:
+    """Keep the original protocol fields intact for decoding and writes."""
+    path = Path(__file__).resolve().parent / 'i18n' / 's3g_bcmu_v315_px.en.json'
+    try:
+        catalog = json.loads(path.read_text(encoding='utf-8-sig'))
+    except (OSError, ValueError):
+        logging.warning("Unable to load %s, keeping original template labels", path)
+        return
+
+    def annotate(row, section, key):
+        entry = catalog[section].get(key)
+        if not entry or entry['zh'] != row['name']:
+            return False
+        row['nameEn'] = entry['en']
+        description = row.get('description', '')
+        if description != entry.get('descriptionKey', ''):
+            return False
+        if description:
+            row['descriptionEn'] = catalog['descriptions'][description]
+        return True
+
+    for page in data['pages']:
+        page['nameEn'] = catalog['pages'].get(page['name'], page['name'])
+    for main in data['mainIndices']:
+        index = main['index']
+        group = catalog['groups'].get(index)
+        main['pageEn'] = catalog['pages'].get(main['page'], main['page'])
+        if group and group['zh'] == main['category']:
+            main['categoryEn'] = group['en']
+        for field in main['fields']:
+            key = f"{index}.{field['sub']}"
+            if annotate(field, 'telemetry', key):
+                if key in catalog['enums']:
+                    field['enumEn'] = {str(int(code, 16) if code.startswith('0x') else int(code)): text
+                                       for code, text in catalog['enums'][key].items()}
+                if key in catalog['bitfields']:
+                    field['bitsEn'] = catalog['bitfields'][key]
+    for alarm in data['alarms']:
+        annotate(alarm, 'alarms', f"{alarm['address']}.{alarm['word']}.{alarm['bit']}")
+    for param in data['parameters']:
+        annotate(param, 'parameters', f"{param['segment']}.{param['address']}")
+
+
 def parse_template(path: Path) -> dict[str, Any]:
     rows = _read_sheet(path, '当前状态')
 
@@ -301,7 +346,7 @@ def parse_template(path: Path) -> dict[str, Any]:
     ro_main = sum(1 for item in main_indices if item['readOnly'])
     alarms = parse_alarms(path)
     parameters = parse_parameters(path)
-    return {
+    data = {
         'sheet': '当前状态',
         'summary': {
             'mainIndexCount': len(main_indices),
@@ -316,3 +361,5 @@ def parse_template(path: Path) -> dict[str, Any]:
         'alarms': alarms,
         'parameters': parameters,
     }
+    attach_english(data)
+    return data

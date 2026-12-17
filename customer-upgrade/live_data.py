@@ -124,23 +124,29 @@ class CanFeed:
                 if key.partition(":")[0] in cutoffs:
                     del values[key]
 
+    def read_batches(self, stdout, stderr):
+        while not self.stopped.is_set():
+            line = stdout.readline(MAX_BATCH_LINE)
+            if not line or len(line) >= MAX_BATCH_LINE:
+                if not line:
+                    detail = stderr.read(2048).decode(errors="replace").strip()
+                    if detail:
+                        logging.warning("PLC CAN reader: %s", detail)
+                raise RuntimeError("PLC 采集进程已退出或返回了无效数据。")
+            yield json.loads(line)
+
     def run(self, command):
         channel = None
         try:
             _, stdout, stderr = self.client.exec_command(command, timeout=12)
             channel = stdout.channel
+            channel.shutdown_write()
+            batches = self.read_batches(stdout, stderr)
             with self.lock:
                 self.channel = channel
-            channel.shutdown_write()
-            while not self.stopped.is_set():
-                line = stdout.readline(MAX_BATCH_LINE)
-                if not line or len(line) >= MAX_BATCH_LINE:
-                    if not line:
-                        detail = stderr.read(2048).decode(errors="replace").strip()
-                        if detail:
-                            logging.warning("PLC CAN reader: %s", detail)
-                    raise RuntimeError("PLC 采集进程已退出或返回了无效数据。")
-                batch = json.loads(line)
+            for batch in batches:
+                if self.stopped.is_set():
+                    break
                 if batch.get("error"):
                     raise RuntimeError(batch["error"])
                 updated = []

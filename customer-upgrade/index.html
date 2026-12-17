@@ -351,9 +351,37 @@
     overscroll-behavior: contain;
     color: inherit;
   }
+  .connection-field select { width: 100%; min-height: 38px; }
+  .login-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  #login-language { width: auto; min-height: 32px; font-size: 13px; }
+  #project-badge { font-size: 12px; color: #245675; overflow-wrap: anywhere; }
+
   .connect-dialog h2 { margin: 0; font-size: 19px; }
   .environment-dialog { width: min(460px, calc(100% - 24px)); }
   .environment-dialog p { margin: 10px 0; }
+  .package-dialog { width: min(880px, calc(100% - 24px)); }
+  .package-dialog .panel-heading { align-items: center; flex-wrap: wrap; }
+  .package-actions { display: flex; align-items: center; gap: 10px; }
+  .package-dialog h3 { margin: 18px 0 8px; font-size: 15px; }
+  .package-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 8px; margin: 0; }
+  .package-metrics div { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #f4f8fc; }
+  .package-metrics dt { color: var(--muted); font-size: 12px; }
+  .package-metrics dd { margin: 3px 0 0; color: #244864; font-size: 17px; font-weight: 700; }
+  .package-components { margin: 0; padding-inline-start: 20px; }
+  .package-components li, .package-note { margin: 6px 0; font-size: 13px; line-height: 1.55; }
+  .package-dialog code { overflow-wrap: anywhere; }
+  .package-table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+  .package-table th, .package-table td { padding: 8px; border-block-end: 1px solid var(--line); vertical-align: top; text-align: start; overflow-wrap: anywhere; }
+  .package-table thead { background: #edf5fa; color: #244864; }
+  .package-table tr > :first-child { width: 20%; }
+  @media (max-width: 540px) {
+    .package-table th, .package-table td { padding: 6px 4px; }
+    .package-table tr > :first-child { width: 18%; }
+  }
+  .environment-sizes { margin: 12px 0; }
+  .environment-deployment { margin: 12px 0; }
+  .environment-deployment .transfer-meta { margin-bottom: 7px; }
+  #environment-step { flex: none; font-variant-numeric: tabular-nums; }
   .connect-dialog form { display: grid; gap: 12px; margin-top: 15px; }
   .connection-field { display: grid; gap: 5px; min-width: 0; }
   .connection-field label { font-size: 13px; font-weight: 650; }
@@ -368,6 +396,8 @@
     .connect-dialog form { gap: 8px; margin-top: 10px; }
   }
   #saved-logs { width: min(680px, calc(100% - 28px)); }
+  #saved-captures { width: min(610px, calc(100% - 28px)); }
+  #saved-captures .panel-heading { flex-wrap: wrap; }
   .log-actions { display: flex; gap: 8px; }
   .log-list { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
   .log-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 7px; }
@@ -508,6 +538,10 @@
     text-transform: uppercase;
     white-space: nowrap;
   }
+  .operator-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; grid-column: 1 / -1; }
+  .operator-controls button { padding: 5px 9px; min-height: 30px; font-size: 12px; }
+  .operator-level { color: #31495c; font-size: 12px; font-weight: 650; white-space: nowrap; }
+  #operator-new-passwords { display: grid; gap: 12px; }
   .context-value {
     max-width: 230px;
     overflow: hidden;
@@ -1158,6 +1192,12 @@
   .param-result[data-state="same"] { background: #10b981; }
   .param-result[data-state="different"], .param-result[data-state="failed"] { background: #ef4444; }
   #params-read-dialog, #params-confirm-dialog { width: min(460px, calc(100% - 24px)); }
+  #params-result-dialog { width: min(420px, calc(100% - 24px)); }
+  #params-result-dialog::backdrop { background: #0f172a55; }
+  #params-result-title { color: #047857; }
+  #params-result-dialog[data-state="failed"] h2 { color: #b91c1c; }
+  #params-result-detail { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.6; }
+  #params-result-dialog .actions { justify-content: flex-end; }
   #params-read-dialog .progress-block { margin-block: 12px; }
   #params-read-dialog .progress-number { font-variant-numeric: tabular-nums; }
   #params-read-dialog[data-state="failed"] .progress-number { color: #b91c1c; }
@@ -1279,6 +1319,15 @@
       </div>
     </div>
     <div class="context-bar">
+      <div class="operator-controls">
+        <strong id="project-badge" hidden></strong>
+        <span id="operator-level" class="operator-level" role="status">1 级 · 查看</span>
+        <button id="operator-login" class="outline" type="button" aria-haspopup="dialog">管理员登录</button>
+        <button id="operator-password" class="outline" type="button" aria-haspopup="dialog" hidden>修改密码</button>
+        <button id="operator-logout" class="outline" type="button" hidden>退出管理员</button>
+        <button id="open-required-environment" class="outline" type="button" aria-haspopup="dialog" aria-controls="environment-dialog" hidden>部署运行环境</button>
+        <button id="open-package-help" class="outline" type="button" aria-haspopup="dialog" aria-controls="package-help">帮助</button>
+      </div>
       <div class="context-item" hidden>
         <span class="context-label">当前设备</span>
         <span id="current-device" class="context-value">未选择设备</span>
@@ -1301,7 +1350,7 @@
       </svg>
       <span>报文采集</span>
     </button>
-    <button class="module-tab" id="tab-parameters" type="button" role="tab" aria-selected="false" aria-controls="module-parameters" data-module="parameters" tabindex="-1">
+    <button class="module-tab" id="tab-parameters" type="button" role="tab" aria-selected="false" aria-controls="module-parameters" data-module="parameters" tabindex="-1" data-level-two hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M4 6h16M4 12h16M4 18h16"></path>
         <circle cx="9" cy="6" r="2"></circle>
@@ -1311,7 +1360,7 @@
       <span>参数配置</span>
       <span class="tab-badge" id="params-tab-badge">Excel</span>
     </button>
-    <button class="module-tab" id="tab-upgrade" type="button" role="tab" aria-selected="true" aria-controls="module-upgrade" data-module="upgrade">
+    <button class="module-tab" id="tab-upgrade" type="button" role="tab" aria-selected="false" aria-controls="module-upgrade" data-module="upgrade" tabindex="-1" data-level-two hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M12 16V4m0 0 4 4m-4-4L8 8M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path>
       </svg>
@@ -1320,12 +1369,50 @@
     </button>
   </nav>
 </header>
+<dialog id="operator-dialog" class="panel connect-dialog" aria-labelledby="operator-title">
+  <h2 id="operator-title">管理员登录</h2>
+  <p id="operator-deploy-hint" class="hint" hidden>验证密码后将进入管理员模式并开始部署。</p>
+  <form id="operator-form">
+    <div class="connection-field">
+      <label id="operator-secret-label" for="operator-secret">管理员密码</label>
+      <input id="operator-secret" type="password" autocomplete="current-password" maxlength="128" required>
+    </div>
+    <div id="operator-new-passwords" hidden>
+      <div class="connection-field">
+        <label for="operator-new">新密码</label>
+        <input id="operator-new" type="password" autocomplete="new-password" maxlength="128" required disabled>
+      </div>
+      <div class="connection-field">
+        <label for="operator-confirm">确认新密码</label>
+        <input id="operator-confirm" type="password" autocomplete="new-password" maxlength="128" required disabled>
+      </div>
+    </div>
+    <p id="operator-error" class="error" role="alert" hidden></p>
+    <div class="connection-actions">
+      <button id="operator-submit" type="submit">登录</button>
+      <button id="operator-cancel" type="button">取消</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="connection-dialog" class="panel connect-dialog" aria-labelledby="connection-title">
-    <h2 id="connection-title">连接 PLC</h2>
+    <div class="login-heading">
+      <h2 id="connection-title">连接 PLC</h2>
+      <select id="login-language" data-no-i18n aria-label="Language">
+        <option value="zh">中文</option>
+        <option value="en">English</option>
+      </select>
+    </div>
     <form id="connection-form" autocomplete="off" novalidate>
       <div class="connection-field">
-        <label for="address">PLC IP 地址</label>
-        <input id="address" type="text" inputmode="decimal" value="__DEBUG_PLC_ADDRESS__" required autofocus>
+        <label for="project-select">项目</label>
+        <select id="project-select">
+          <option value="hyper">Hyper Charger</option>
+          <option value="mega">Mega Power</option>
+        </select>
+      </div>
+      <div class="connection-field">
+        <label for="address">PLC 地址</label>
+        <input id="address" type="text" autocapitalize="none" spellcheck="false" placeholder="IP、主机名或域名，可加 :端口" value="__DEBUG_PLC_ADDRESS__" required autofocus>
       </div>
       <div class="connection-field">
         <label for="password">PLC 密码</label>
@@ -1343,9 +1430,22 @@
     <h2 id="environment-title">运行环境检测</h2>
     <p id="environment-status" role="status">正在检查 PLC 上的升级和报文采集依赖…</p>
     <p id="environment-missing" class="hint" hidden></p>
+    <p id="environment-platform" hidden></p>
+    <p id="can-driver-info" class="hint" hidden><span>本机已选工程</span> · <strong id="can-driver-name"></strong><br><span id="can-driver-match"></span></p>
+    <div id="environment-sizes" class="environment-sizes" hidden>
+      <div class="metric"><span>本次上传</span><strong id="environment-upload-size">—</strong></div>
+    </div>
+    <div id="environment-deployment" class="environment-deployment" hidden>
+      <div class="transfer-meta">
+        <span id="environment-phase" role="status">上传部署文件</span>
+        <span id="environment-step"></span>
+      </div>
+      <progress id="environment-progress" max="5" value="0" aria-label="部署进度"></progress>
+    </div>
     <div class="connection-actions">
       <button id="environment-deploy" type="button" hidden>下载依赖并部署</button>
       <button id="environment-retry" class="outline" type="button">重新检测</button>
+      <button id="environment-close" class="outline" type="button">关闭</button>
     </div>
     <p id="environment-error" class="error" role="alert" hidden></p>
   </dialog>
@@ -1375,14 +1475,14 @@
         <h2>加载 Excel 模板</h2>
         <p>数据查看和参数配置共用一份 Excel 工作簿。模板定义协议点、显示页面和参数定义。</p>
         <button class="outline" type="button" data-load-template>选择 Excel 文件</button>
-        <p class="hint">软件升级无需模板。 <button class="link-button" type="button" data-go-upgrade>进入软件升级</button></p>
+        <p class="hint" data-level-two hidden>软件升级无需模板。 <button class="link-button" type="button" data-go-upgrade>进入软件升级</button></p>
       </div>
       <div id="data-shell" hidden>
         <div class="data-view-top">
           <div class="data-view-tabs" role="tablist" aria-label="数据查看页面">
             <button id="data-view-overview" class="data-view-tab" type="button" role="tab" aria-selected="true" aria-controls="data-overview-panel" data-view="overview">状态概览</button>
             <button id="data-view-detail" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-detail-panel" data-view="detail">详细状态</button>
-            <button id="data-view-command" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-command-panel" data-view="command">指令下发</button>
+            <button id="data-view-command" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-command-panel" data-view="command" data-level-two hidden>指令下发</button>
           </div>
           <label class="cluster-switch"><span>电池簇</span><select id="data-cluster"></select></label>
         </div>
@@ -1487,12 +1587,6 @@
     </section>
 
     <section id="module-capture" class="module" role="tabpanel" aria-labelledby="tab-capture" hidden>
-      <header class="module-header">
-        <div>
-          <h2>报文采集</h2>
-          <p>在 PLC 上采集原始 CAN 报文，完成后下载压缩包。</p>
-        </div>
-      </header>
       <div class="panel capture-panel">
         <div class="capture-controls">
           <label class="compact-field"><span>采集时长（秒）</span>
@@ -1507,8 +1601,11 @@
           <span>大小 <strong id="capture-size">0 B</strong></span>
           <span>已用 <strong id="capture-elapsed">0 s</strong></span>
         </div>
-        <button id="capture-download" class="outline" type="button" disabled>下载压缩包</button>
-        <p class="hint">采集时长最多 60 秒。原始报文压缩包包含 frames.csv 和 metadata.json。</p>
+        <div class="capture-controls">
+          <button id="capture-download" class="outline" type="button" disabled>下载压缩包</button>
+          <button id="open-capture-archives" class="outline" type="button" aria-haspopup="dialog" aria-controls="saved-captures" disabled>查看已采集的报文</button>
+        </div>
+        <p class="hint">采集时长最多 60 秒。原始报文保存在 ZIP 内的 frames.csv。</p>
       </div>
     </section>
 
@@ -1528,6 +1625,13 @@
               <button id="params-download-one" class="outline" type="button" aria-haspopup="dialog" aria-controls="params-confirm-dialog" disabled>单段下载</button>
               <button id="params-query-one" class="outline" type="button" aria-haspopup="dialog" aria-controls="params-confirm-dialog" disabled>单段查询</button>
               <button id="params-query-all" class="outline" type="button" aria-haspopup="dialog" aria-controls="params-confirm-dialog" disabled>全部查询</button>
+              <label class="compact-field"><span>显示</span>
+                <select id="params-segment-filter">
+                  <option value="all">全部段</option>
+                  <option value="failed">仅失败段</option>
+                  <option value="different">仅回读不一致段</option>
+                </select>
+              </label>
             </div>
             <div class="params-config-row">
               <span id="params-config-status" class="config-status" data-state="out" role="status">未进入参数配置</span>
@@ -1541,13 +1645,6 @@
         <p id="params-connect-note" class="notice" hidden>连接 PLC 后读取参数值。下方表格将根据模板和设备数据填充。</p>
         <div class="params-toolbar">
           <input id="params-search" type="search" placeholder="搜索参数">
-          <label class="compact-field"><span>显示</span>
-            <select id="params-segment-filter">
-              <option value="all">全部段</option>
-              <option value="failed">仅失败段</option>
-              <option value="different">仅回读不一致段</option>
-            </select>
-          </label>
           <span class="context-chip" id="params-count">0 个参数</span>
           <button id="params-export" class="outline" type="button" disabled>导出查询结果</button>
           <button id="params-reload-template" class="outline" type="button" data-load-template>重新加载模板</button>
@@ -1648,8 +1745,9 @@
                 </div>
               </div>
               <div class="tool-actions">
+                <button id="open-environment" class="outline" type="button" aria-haspopup="dialog" aria-controls="environment-dialog">运行环境检测</button>
                 <button id="open-terminal" class="outline" type="button" aria-haspopup="dialog" aria-controls="terminal-drawer" aria-expanded="false">打开终端日志</button>
-                <button id="open-logs" class="outline" type="button" aria-haspopup="dialog" aria-controls="saved-logs">下载升级日志</button>
+                <button id="open-logs" class="outline" type="button" aria-haspopup="dialog" aria-controls="saved-logs">下载任务日志</button>
                 <button id="open-clear-history" class="secondary" type="button" aria-haspopup="dialog" aria-controls="clear-history">清除日志和状态</button>
               </div>
               <p id="history-notice" class="hint" role="status" hidden></p>
@@ -1721,6 +1819,45 @@
   </div>
 </footer>
 <div id="toast" class="toast" role="status" hidden></div>
+<dialog id="package-help" class="panel connect-dialog package-dialog" aria-labelledby="package-title">
+  <div class="panel-heading">
+    <div><h2 id="package-title">部署包说明</h2><p>AXC F 3152 · PLCnext Runtime 26.0.5.107 · AXL F IF CAN 1H · 500 kbps</p></div>
+    <div class="package-actions">
+      <label class="language-control"><span>语言</span>
+        <select id="package-language" data-no-i18n>
+          <option value="zh">中文</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+      <button id="close-package-help" class="outline" type="button" autofocus>关闭</button>
+    </div>
+  </div>
+  <dl class="package-metrics">
+    <div><dt>首次部署上传上限</dt><dd id="package-upload">—</dd></div>
+    <div><dt>复用依赖时上传</dt><dd id="package-reused">—</dd></div>
+  </dl>
+  <p id="package-size-error" class="hint" role="status" hidden>无法读取当前部署包的大小。</p>
+  <h3>组件和安装位置</h3>
+  <ul class="package-components">
+    <li><strong>CAN 运行库包</strong> <span id="package-release-size"></span><br><span>包含编译后的 PLC CAN 工程和 Canloader Python 运行库。</span></li>
+    <li><strong>Python 依赖</strong> <span id="package-dependencies-size"></span><br><span>包含 gRPC、Protobuf 和 PLCnext GDS 接口文件。校验通过的现有依赖可复用。</span></li>
+    <li><strong>部署脚本与校验清单</strong> <span id="package-scripts-size"></span><br><code>device_job.py</code> · <code>dependencies.json</code></li>
+    <li><span>PLC 运行文件及任务记录</span> <code>/opt/canloader/</code><br><span>启用后的 PLC 工程</span> <code>/opt/plcnext/projects/PCWE/</code></li>
+  </ul>
+  <h3>操作在哪里执行</h3>
+  <table class="package-table">
+    <thead><tr><th scope="col">功能</th><th scope="col">电脑端</th><th scope="col">PLC 端</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">环境部署</th><td>经 SSH 上传部署包，显示上传大小和部署进度。</td><td>校验并解压依赖，安装并运行 CAN 工程。</td></tr>
+      <tr><th scope="row">固件升级</th><td>选择并上传 HEX，发起或取消任务，查看进度和日志。</td><td>通过 CAN 执行 BCMU 或 BMU 固件升级，记录结果。</td></tr>
+      <tr><th scope="row">实时数据</th><td>按 Excel 模板解析报文、显示数据并检查异常规则。</td><td>读取 CAN 报文，通过 SSH 把报文传给电脑。</td></tr>
+      <tr><th scope="row">数据存储</th><td>将解析后的数据写入电脑上的 <code>data/</code> <span>目录，位于 EXE 所在文件夹的上一级。</span></td><td>提供实时 CAN 数据。</td></tr>
+      <tr><th scope="row">参数配置</th><td>加载 Excel 模板，选择操作，并查看、比对或导出读取结果。</td><td>通过 CAN 查询或写入 BCMU 参数。</td></tr>
+      <tr><th scope="row">报文采集</th><td>发起采集，下载 PLC 生成的 ZIP。</td><td>采集原始 CAN 报文并打包成 ZIP。</td></tr>
+    </tbody>
+  </table>
+  <p class="package-note">固件升级保留最近五份日志，环境部署与设备查询共保留最近两份日志。每份任务日志上限为 2 MiB。PLC 只保留最近两份采集 ZIP。</p>
+</dialog>
 <dialog id="params-confirm-dialog" class="panel" aria-labelledby="params-confirm-title" aria-describedby="params-confirm-detail">
   <div class="panel-heading"><div><h2 id="params-confirm-title">确认操作</h2></div></div>
   <p id="params-confirm-detail"></p>
@@ -1728,6 +1865,11 @@
     <button class="outline" value="cancel" autofocus>取消</button>
     <button id="params-confirm-apply" value="confirm">确认</button>
   </form>
+</dialog>
+<dialog id="params-result-dialog" class="panel" aria-labelledby="params-result-title" aria-describedby="params-result-detail">
+  <div class="panel-heading"><h2 id="params-result-title"></h2></div>
+  <p id="params-result-detail"></p>
+  <form method="dialog" class="actions"><button class="outline" autofocus>关闭</button></form>
 </dialog>
 <dialog id="measurement-rules-dialog" class="panel" aria-labelledby="measurement-rules-title"></dialog>
 <dialog id="params-read-dialog" class="panel" aria-labelledby="params-read-title">
@@ -1762,7 +1904,7 @@
 <dialog id="saved-logs" class="panel" aria-labelledby="saved-logs-title">
   <div class="panel-heading">
     <div>
-      <h2 id="saved-logs-title" tabindex="-1" autofocus>最近升级日志</h2>
+      <h2 id="saved-logs-title" tabindex="-1" autofocus>最近任务日志</h2>
       <p>保存在 PLC 的 /opt/canloader。</p>
     </div>
     <div class="log-actions">
@@ -1773,9 +1915,23 @@
   <p id="saved-logs-status" class="hint" role="status"></p>
   <ul class="log-list" id="saved-logs-list"></ul>
 </dialog>
+<dialog id="saved-captures" class="panel connect-dialog" aria-labelledby="saved-captures-title">
+  <div class="panel-heading">
+    <div>
+      <h2 id="saved-captures-title">已采集的报文</h2>
+      <p>PLC 保留最近两份压缩包，下载后仍可重复下载。</p>
+    </div>
+    <div class="log-actions">
+      <button id="refresh-capture-archives" class="outline" type="button">刷新</button>
+      <button id="close-capture-archives" class="outline" type="button" autofocus>关闭</button>
+    </div>
+  </div>
+  <p id="capture-archives-status" class="hint" role="status"></p>
+  <ul id="capture-archives-list" class="log-list"></ul>
+</dialog>
 <dialog id="clear-history" class="panel" aria-labelledby="clear-history-title" aria-describedby="clear-history-description">
   <h2 id="clear-history-title">清除日志和状态？</h2>
-  <p id="clear-history-description" class="hint">此操作将永久删除已连接 PLC 上保存的升级日志，并重置本页面的升级状态。</p>
+  <p id="clear-history-description" class="hint">此操作将永久删除已连接 PLC 上保存的任务记录，并重置本页面的升级状态。</p>
   <form id="clear-history-form" class="connection-actions">
     <button id="confirm-clear-history" class="secondary" type="submit">清除日志和状态</button>
     <button id="close-clear-history" class="outline" type="button" autofocus>取消</button>
@@ -1785,6 +1941,9 @@
 <script>
   const byId = id => document.getElementById(id);
   const headers = {'X-Upgrade-Token': '__UPGRADE_TOKEN__'};
+  let operatorLevel = 1;
+  let changingOperatorPassword = false;
+  let afterOperatorSignIn = null;
   const labels = {idle:'就绪', running:'升级中', cancelling:'正在取消', cancelled:'已取消', success:'升级完成', failed:'升级失败', unknown:'结果未确认'};
   const connectionLabels = {disconnected:'未连接', connecting:'正在连接', connected:'SSH 已连接', failed:'连接失败', reconnecting:'正在重连 SSH', dropped:'SSH 已断开'};
   const phases = {'Discovered':'已发现', 'Before upgrade':'升级前', 'Before reset':'复位前', 'After reset':'复位后', 'Upgrading':'升级中', 'Cancelling':'取消中', 'Upgrade complete':'升级完成'};
@@ -1801,6 +1960,39 @@
   const transferLabels = {release:'CAN 驱动和脚本', dependencies:'Python 依赖', firmware:'HEX 固件'};
   const I18N_EN = Object.freeze({
     'PLC BMS 数据监控工具': 'PLC BMS Data Console',
+    '帮助': 'Help',
+    '部署包说明': 'Deployment Package',
+    '首次部署上传上限': 'Maximum first upload',
+    '复用依赖时上传': 'Upload with cached dependencies',
+    '无法读取当前部署包的大小。': 'Could not read the deployment package sizes.',
+    '组件和安装位置': 'Components and Installation Paths',
+    'CAN 运行库包': 'CAN runtime package',
+    '包含编译后的 PLC CAN 工程和 Canloader Python 运行库。': 'Includes the compiled PLC CAN project and the Canloader Python runtime.',
+    '包含 gRPC、Protobuf 和 PLCnext GDS 接口文件。校验通过的现有依赖可复用。': 'Includes gRPC, Protobuf, and the PLCnext GDS interface files. The tool reuses installed dependencies after verifying them.',
+    '部署脚本与校验清单': 'Deployment script and checksum manifest',
+    'PLC 运行文件及任务记录': 'PLC runtime files and task records',
+    '启用后的 PLC 工程': 'Active PLC project',
+    '操作在哪里执行': 'Where Each Operation Runs',
+    '功能': 'Operation',
+    '电脑端': 'PC',
+    'PLC 端': 'PLC',
+    '环境部署': 'Environment setup',
+    '经 SSH 上传部署包，显示上传大小和部署进度。': 'Uploads the package over SSH and displays the transfer size and deployment progress.',
+    '校验并解压依赖，安装并运行 CAN 工程。': 'Verifies and extracts the dependencies, then installs and runs the CAN project.',
+    '固件升级': 'Firmware upgrade',
+    '选择并上传 HEX，发起或取消任务，查看进度和日志。': 'Selects and uploads the HEX file, starts or cancels the task, and displays progress and logs.',
+    '通过 CAN 执行 BCMU 或 BMU 固件升级，记录结果。': 'Flashes the BCMU or BMU over CAN and records the result.',
+    '实时数据': 'Live data',
+    '按 Excel 模板解析报文、显示数据并检查异常规则。': 'Decodes frames with the Excel template, displays measurements, and applies anomaly rules.',
+    '读取 CAN 报文，通过 SSH 把报文传给电脑。': 'Reads CAN frames and streams them to the PC over SSH.',
+    '将解析后的数据写入电脑上的': 'Writes decoded data to the local',
+    '目录，位于 EXE 所在文件夹的上一级。': 'folder, one level above the folder containing the EXE.',
+    '提供实时 CAN 数据。': 'Supplies the live CAN data.',
+    '加载 Excel 模板，选择操作，并查看、比对或导出读取结果。': 'Loads the Excel template, selects operations, and displays, compares, or exports read results.',
+    '通过 CAN 查询或写入 BCMU 参数。': 'Reads or writes BCMU parameters over CAN.',
+    '发起采集，下载 PLC 生成的 ZIP。': 'Starts the capture and downloads the ZIP created by the PLC.',
+    '采集原始 CAN 报文并打包成 ZIP。': 'Captures raw CAN frames and saves them to a ZIP.',
+    '固件升级保留最近五份日志，环境部署与设备查询共保留最近两份日志。每份任务日志上限为 2 MiB。PLC 只保留最近两份采集 ZIP。': 'The PLC keeps five firmware-upgrade logs, two logs shared by setup and discovery, and two capture ZIPs. Each task log is limited to 2 MiB.',
     '数据监控 · 参数配置 · 软件升级': 'BMS Data · Parameters · Upgrade',
     '当前设备': 'Current device',
     '未选择设备': 'No device selected',
@@ -1818,13 +2010,61 @@
     '已进入参数配置': 'Parameter mode entered',
     '正在进入…': 'Entering…',
     '正在退出…': 'Exiting…',
-    '参数配置状态切换失败': 'Parameter mode change failed',
+    '显示': 'Show',
+    '全部段': 'All segments',
+    '仅失败段': 'Failed only',
+    '仅回读不一致段': 'Mismatches only',
+    '参数配置状态待确认，请重新进入': 'Mode unconfirmed. Re-enter parameter mode',
     '软件升级': 'Software Upgrade',
     '升级中': 'Upgrading',
     '工作区模块': 'Workspace modules',
+    '项目': 'Project',
+    '检测 CAN': 'Check CAN',
+    '需要部署运行环境。': 'The runtime environment needs deployment.',
+    '当前工程未启用第 5 槽。确认部署后将重新激活本地总线并核对模块顺序。': 'The current project has not enabled slot 5. Confirming deployment will reactivate the local bus and verify module order.',
+    '本机已选工程': 'Selected local project',
+    '已找到对应的 CAN 驱动和离线依赖，可以部署。': 'The matching CAN driver and offline dependencies are ready to deploy.',
+    '部署 CAN 驱动会重启 PLC Runtime，并可能改变现场 I/O 状态。请确认当前处于维护窗口。是否继续？': 'Deploying the CAN driver restarts PLC Runtime and can change field I/O states. Continue in the maintenance window?',
+    '下载 CAN 驱动并部署': 'Deploy CAN driver',
+    '正在部署 CAN 驱动并验证接收接口…': 'Deploying the CAN driver and checking the receive interface…',
+    'PLC 工程与所选工程一致。': 'PLC project matches the selection.',
+    'PLC 未运行此版本，已保留原工程。': 'This version is not active. The existing PLC project has been preserved.',
+    '当前站点与 AXC F 2152（固件 2022.0）不匹配。': 'This station does not match AXC F 2152 (firmware 2022.0).',
+    '未能读取第 5 槽，请检查本地总线配置。': 'Cannot read slot 5. Check the local bus configuration.',
+    '正在检查第 5 槽模块和 CAN 接收接口…': 'Checking slot 5 and the CAN receive interface…',
+    '第 5 槽需要 AXL F IF CAN 1H（2702668），当前模块无法接收 CAN 报文。': 'Slot 5 requires an AXL F IF CAN 1H (2702668). The detected module cannot receive CAN frames.',
+    '未能读取 2152 的 main12.CanRxHistory 接收接口。': 'Could not read main12.CanRxHistory on the 2152.',
+    'CAN 接收未就绪，请检查驱动状态和总线连接。': 'CAN reception is offline. Check the driver and bus connection.',
+    'CAN 接收接口已就绪。': 'CAN receive interface ready.',
     '连接 PLC': 'Connect PLC',
-    'PLC IP 地址': 'PLC IP address',
+    'PLC 地址': 'PLC address',
+    'IP、主机名或域名，可加 :端口': 'IP or hostname, optional :port',
+    '请输入有效的 PLC 地址和密码。可选 SSH 端口范围为 1–65535。': 'Enter a valid PLC address and password. Optional SSH port: 1–65535.',
+    '无法解析到可用的 PLC IPv4 地址，请检查主机名和 DNS 设置。': 'No usable PLC IPv4 address found. Check the hostname and DNS settings.',
     'PLC 密码': 'PLC password',
+    '1 级 · 查看': 'Level 1 · View',
+    '2 级 · 管理': 'Level 2 · Admin',
+    '管理员登录': 'Administrator sign-in',
+    '部署运行环境': 'Deploy Runtime Environment',
+    '验证并部署': 'Verify and Deploy',
+    '验证密码后将进入管理员模式并开始部署。': 'Verifying the password signs you in as administrator and starts deployment.',
+    '退出管理员': 'Sign out as administrator',
+    '管理员密码': 'Administrator password',
+    '修改密码': 'Change password',
+    '当前管理员密码': 'Current administrator password',
+    '新密码': 'New password',
+    '确认新密码': 'Confirm new password',
+    '登录': 'Sign in',
+    '保存密码': 'Save password',
+    '两次输入的新密码不一致。': 'The new passwords do not match.',
+    '管理员密码已修改。': 'Administrator password changed.',
+    '管理员密码错误。': 'Incorrect administrator password.',
+    '请先登录为管理员。': 'Sign in as an administrator first.',
+    '密码尝试次数过多，请稍后重试。': 'Too many attempts. Try again shortly.',
+    '请输入有效的密码。': 'Enter a valid password.',
+    '无法读取或保存管理员密码。': 'Could not read or save the administrator password.',
+    '无法完成管理员操作。': 'Could not complete the administrator operation.',
+    'PLC 缺少采集运行环境，请由管理员部署后再查看。': 'An administrator must deploy the collection runtime before you can view this PLC.',
     '取消': 'Cancel',
     '免登录进入': 'Enter Without Login',
     '设备': 'Device',
@@ -2020,7 +2260,7 @@
     'PLC 工具': 'PLC Tools',
     '日志保存在已连接的 PLC 上。': 'Logs are stored on the connected PLC.',
     '打开终端日志': 'Open Terminal Log',
-    '下载升级日志': 'Download Upgrade Logs',
+    '下载任务日志': 'Download Task Logs',
     '清除日志和状态': 'Clear Logs and State',
     '升级状态': 'Upgrade Status',
     'PLC 上报的烧录进度。': 'Flashing progress reported by the PLC.',
@@ -2081,7 +2321,7 @@
     '未知': 'Unknown',
     '正在连接…': 'Connecting…',
     '正在读取 PLC 日志…': 'Reading PLC logs…',
-    '此 PLC 上没有升级日志。': 'No upgrade logs on this PLC.',
+    '此 PLC 上没有任务日志。': 'No task logs on this PLC.',
     '下载': 'Download',
     '下载失败，请重试。': 'Download failed. Try again.',
     '无法读取日志，请刷新重试。': 'Could not read logs. Refresh and retry.',
@@ -2104,6 +2344,16 @@
     '跳到最新': 'Jump to Latest',
     '关闭': 'Close',
     '运行环境检测': 'Runtime Environment Check',
+    '本次上传': 'Upload for this run',
+    '部署进度': 'Deployment progress',
+    '上传部署文件': 'Uploading deployment files',
+    '正在启动 PLC 部署任务…': 'Starting the PLC deployment job…',
+    '正在解压和校验 Python 依赖…': 'Extracting and verifying Python dependencies…',
+    '正在部署 CAN 运行库…': 'Deploying the CAN runtime…',
+    '正在检查或安装 CAN 驱动…': 'Checking or installing the CAN driver…',
+    '正在查询 CAN 设备…': 'Querying CAN devices…',
+    '环境部署完成。': 'Environment deployment complete.',
+    '等待安装 CAN 驱动': 'Waiting for CAN driver installation',
     '正在检查 PLC 上的升级和报文采集依赖…': 'Checking upgrade and capture dependencies on the PLC…',
     '下载依赖并部署': 'Download Dependencies and Deploy',
     '重新检测': 'Check Again',
@@ -2134,6 +2384,33 @@
     '模板已变化，请重新加载模板后再下载。': 'The template has changed. Reload it before writing parameters.',
     '请等待当前参数任务结束后再加载模板。': 'Wait for the parameter operation to finish before loading a template.',
     '导出查询结果': 'Export query results',
+    '单段下载': 'Write segment',
+    '单段查询': 'Read segment',
+    '全部查询': 'Read all',
+    '段号': 'Segment',
+    '地址': 'Address',
+    '参数名': 'Parameter',
+    '回读参数值': 'Readback',
+    '结果': 'Result',
+    '未回读': 'Not read',
+    '还没有回读值': 'No readback yet',
+    '失败': 'Failed',
+    '一致': 'Match',
+    '不一致': 'Mismatch',
+    '回读值不一致': 'Readback mismatch',
+    '没有匹配的参数。': 'No matching parameters.',
+    '没有失败的段。': 'No failed segments.',
+    '没有回读值不一致的段。': 'No segments with mismatches.',
+    '正在发送进入参数配置命令…': 'Requesting parameter mode…',
+    '正在发送退出参数配置命令…': 'Requesting exit from parameter mode…',
+    '正在进入参数配置模式，等待 BCMU 确认…': 'Waiting for BCMU confirmation…',
+    '正在退出参数配置模式…': 'Exiting parameter mode…',
+    '已进入参数配置模式，可以开始参数下载或查询。': 'Parameter mode active. You can read or write parameters.',
+    '已退出参数配置模式。': 'Exited parameter mode.',
+    '参数任务完成，已更新回读值和结果。': 'Readback values and results updated.',
+    '参数任务已取消。': 'Parameter operation cancelled.',
+    '参数任务失败': 'Parameter operation failed',
+    'PLC 正在执行参数任务，请等待回读结果…': 'Waiting for readback from the PLC…',
     '异常规则': 'Anomaly rules',
     '选择小于或大于，再填写阈值。留空则关闭该规则。': 'Choose less than or greater than, then enter a threshold. Leave it blank to disable the rule.',
     'AFE 首节': 'First cell of each AFE',
@@ -2187,7 +2464,6 @@
     '闭合': 'Closed',
     '断开': 'Open',
     '协议未定义隔离开关状态位；主索引 71 子索引 5 是 MCCB 隔离开关脱扣控制命令，不是状态反馈。': 'The protocol does not define an isolation switch status bit; main 71 sub 5 is the MCCB isolation trip control command, not a status feedback.',
-    '在 PLC 上采集原始 CAN 报文，完成后下载压缩包。': 'Capture raw CAN frames on the PLC and download a compressed archive.',
     '采集时长（秒）': 'Duration (seconds)',
     '开始采集': 'Start Capture',
     '取消采集': 'Cancel Capture',
@@ -2195,7 +2471,16 @@
     '大小': 'Size',
     '已用': 'Elapsed',
     '下载压缩包': 'Download Archive',
-    '采集时长最多 60 秒。原始报文压缩包包含 frames.csv 和 metadata.json。': 'Capture duration is limited to 60 seconds. The archive contains frames.csv and metadata.json.',
+    '采集时长最多 60 秒。原始报文保存在 ZIP 内的 frames.csv。': 'Capture duration is limited to 60 seconds. The ZIP contains the raw frames in frames.csv.',
+    '查看已采集的报文': 'View Saved Captures',
+    '已采集的报文': 'Saved Captures',
+    'PLC 保留最近两份压缩包，下载后仍可重复下载。': 'The PLC keeps the two latest archives. You can download either archive again.',
+    '正在读取 PLC 上的采集记录…': 'Loading saved captures from the PLC…',
+    '此 PLC 上没有采集记录。': 'No saved captures on this PLC.',
+    '无法读取采集记录，请刷新重试。': 'Could not load saved captures. Refresh to try again.',
+    '采集文件已轮换，请刷新列表。': 'This capture has been rotated out. Refresh the list.',
+    '采集文件超过下载大小限制。': 'This capture exceeds the download size limit.',
+    '环境部署或设备查询': 'Environment Setup or Device Discovery',
     '连接 PLC 并完成运行环境检测后，可以开始采集原始 CAN 报文。': 'Complete the environment check after connecting to capture raw CAN frames.',
     '运行环境已就绪，点击开始采集原始 CAN 报文。': 'Environment ready. Click Start Capture to record raw CAN frames.',
     '正在启动 PLC 采集进程…': 'Starting the PLC capture process…',
@@ -2206,10 +2491,10 @@
     '无法读取采集状态。': 'Could not read capture status.',
     '下载失败。': 'Download failed.',
     '清除日志和状态': 'Clear Logs and State',
-    '最近升级日志': 'Recent Upgrade Logs',
+    '最近任务日志': 'Recent Task Logs',
     '保存在 PLC 的 /opt/canloader。': 'Stored on the PLC under /opt/canloader.',
     '清除日志和状态？': 'Clear logs and state?',
-    '此操作将永久删除已连接 PLC 上保存的升级日志，并重置本页面的升级状态。': 'This permanently deletes upgrade logs stored on the connected PLC and resets the upgrade state on this page.',
+    '此操作将永久删除已连接 PLC 上保存的任务记录，并重置本页面的升级状态。': 'This permanently deletes saved tasks on the connected PLC and resets the upgrade state on this page.',
     '实时升级日志': 'Live upgrade log',
     '等待 PLC 连接…': 'Waiting for PLC connection…',
     '已免登录进入，可加载 Excel 模板查看数据结构。': 'Entered without login. Load an Excel template to view the data structure.',
@@ -2229,6 +2514,12 @@
     if (!text) return source;
     if (I18N_EN[text]) return I18N_EN[text];
     const rules = [
+      [/^(\d+) \/ (\d+) 个参数$/, '$1 / $2 parameters'],
+      [/^模板值 (.+)，回读值 (.+)$/, 'Template: $1, readback: $2'],
+      [/^已查询 (\d+) \/ (\d+) 段 · 最近完成第 (\d+) 段$/, 'Read $1 / $2 segments · Last segment: $3'],
+      [/^正在下载 (\d+) 段参数…$/, 'Writing $1 segment…'],
+      [/^正在查询 (\d+) 段参数…$/, 'Reading segments: $1…'],
+      [/^参数任务失败：(.+)$/, 'Parameter operation failed: $1'],
       [/^异常 (\d+) \/ 已读 (\d+)$/, 'Flagged $1 / Read $2'],
       [/^(\d+) · 首节$/, '$1 · First'],
       [/^第 (\d+) 簇 · (\d+) \(0x([0-9A-F]+)\)$/, 'Cluster $1 · $2 (0x$3)'],
@@ -2255,6 +2546,8 @@
       [/^电池 #(.*)$/, 'Cell #$1'],
       [/^连接器 #(.*)$/, 'Connector #$1'],
       [/^下载 (.+)$/, 'Download $1'],
+      [/^最多 (.+)$/, 'Up to $1'],
+      [/^(.+) \/ 最多 (.+)$/, '$1 / up to $2'],
       [/^正在采集，已进行 (\d+) \/ (\d+) 秒。$/, 'Capturing $1 / $2 seconds.'],
       [/^采集完成，共 (\d+) 帧。$/, 'Capture complete: $1 frames.'],
       [/^采集失败：(.+)$/, 'Capture failed: $1'],
@@ -2336,6 +2629,9 @@
       attributeFilter: ['placeholder', 'title', 'aria-label'],
     });
   }
+  function localized(item, key = 'name') {
+    return (language === 'en' && item[key + 'En']) || item[key] || '';
+  }
   function applyLanguage(next) {
     language = next === 'en' ? 'en' : 'zh';
     try {
@@ -2344,9 +2640,15 @@
       // Keep the selection for this page when storage is unavailable.
     }
     document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN';
-    const selector = byId('language-select');
-    if (selector) selector.value = language;
+    for (const id of ['language-select', 'package-language', 'login-language']) byId(id).value = language;
     if (languageObserver) languageObserver.disconnect();
+    if (template.state === 'ready') {
+      renderDataOverview(template.data);
+      renderDataCategories();
+      renderDataMainList();
+      renderParameters();
+      updateSwitchStates();
+    }
     translatePage();
     startLanguageObserver();
   }
@@ -2357,11 +2659,14 @@
   let connectionRequest = false;
   let connection = {state:'disconnected'};
   let environmentCheckedAddress = null;
+  let environmentCheckRequest = 0;
+  let environmentDeploymentId = null;
   let upgradeState = 'idle';
   let activeTargetNet = null;
   let renderedDevices = '';
   let renderedTransfers = '';
   let logRequest = 0;
+  let archiveRequest = 0;
   let initialStatus = true;
   let clearingHistory = false;
   let discovery = {state:'idle', devices:[]};
@@ -2387,8 +2692,8 @@
   const MEASUREMENT_GROUPS = {adsc: {first: 'AFE 首节', other: '其他节'}, cvow: {afe: 'AFE 读数'}};
   const disabledMeasurementRule = {operator: 'lt', threshold: null};
   let measurementRules = {
-    adsc: {first: disabledMeasurementRule, other: disabledMeasurementRule},
-    cvow: {afe: disabledMeasurementRule},
+    adsc: {first: {operator: 'lt', threshold: 1500}, other: {operator: 'lt', threshold: 20}},
+    cvow: {afe: {operator: 'gt', threshold: 1400}},
   };
   const retainedMeasurements = new Map();
   let measurementQuery = false;
@@ -2416,6 +2721,9 @@
   let parameterRows = [];
   let visibleParameterRows = [];
   const parameterFailedSegments = new Map();
+  // Keep the downloaded segment visible while its previous readback is cleared.
+  const downloadHolds = new Map();
+  let pendingDownload = null;
   const wideParameterLayout = window.matchMedia('(min-width: 1360px)');
   let selectedParameter = null;
   let parameterJobRunning = false;
@@ -2549,6 +2857,7 @@
   }
   function selectModule(name, focus = false) {
     if (!['data', 'capture', 'parameters', 'upgrade'].includes(name)) name = 'upgrade';
+    if (operatorLevel !== 2 && ['parameters', 'upgrade'].includes(name)) return;
     activeModule = name;
     byId('workspace').classList.toggle('upgrade-mode', name === 'upgrade');
     byId('device-tree').hidden = ['data', 'capture'].includes(name);
@@ -2715,6 +3024,7 @@
   }
   function selectDataView(name, rerender = true) {
     if (!['overview', 'detail', 'command'].includes(name)) name = 'overview';
+    if (operatorLevel !== 2 && name === 'command') return;
     dataView = name;
     for (const tab of document.querySelectorAll('.data-view-tab')) {
       tab.setAttribute('aria-selected', String(tab.dataset.view === name));
@@ -2879,7 +3189,7 @@
       const copy = document.createElement('span');
       copy.className = 'alarm-copy';
       const name = document.createElement('strong');
-      name.textContent = alarm.name;
+      name.textContent = localized(alarm);
       copy.append(name);
       const state = document.createElement('span');
       state.className = 'alarm-state';
@@ -3029,7 +3339,7 @@
       button.className = 'category-tab';
       button.setAttribute('role', 'tab');
       button.setAttribute('aria-selected', String(dataPage === page.name));
-      button.textContent = `${page.name} (${count})`;
+      button.textContent = `${localized(page)} (${count})`;
       button.addEventListener('click', () => selectDataPage(page.name));
       container.append(button);
     }
@@ -3047,6 +3357,7 @@
     element.dataset.array = String(Boolean(arrayLength(sub)));
     updateLiveValue(element);
   }
+  const detailEnums = new WeakMap();
   function updateLiveValue(element) {
     const {liveMain: main, liveSub: sub} = element.dataset;
     const prefix = element.dataset.livePrefix || '';
@@ -3065,6 +3376,12 @@
           + (entries.length > 3 ? ` … 已收 ${entries.length}/${count} 项` : `（${entries.length}/${count} 项）`)
         : entries.map(value => value.stale ? `${value.text}（过期）` : value.text).join('、')
       : count ? `等待数据（${count} 项）` : '—';
+    if (language === 'en' && !count && entries.length) {
+      const entry = entries[0];
+      const label = detailEnums.get(element)?.[Number(entry.text)];
+      const value = entry.text.replace(/ 次$/, ' cycles');
+      text = (label ? `${value} · ${label}` : value) + (entry.stale ? ' (stale)' : '');
+    }
     if (prefix && !count && text !== '—') text = `${prefix}${text}`;
     if (element.textContent !== text) element.textContent = text;
     element.dataset.liveStale = String(entries.length > 0 && entries.every(value => value.stale));
@@ -3087,10 +3404,11 @@
       while ((match = pattern.exec(description || ''))) {
         values[Number(match[1])] = match[2].trim();
       }
-      label = values[raw] ?? text;
+      const en = language === 'en' && fieldFor(template.data, main, sub)?.enumEn;
+      label = (en && en[raw]) || values[raw] || text;
     }
     if (element.textContent !== label) element.textContent = label;
-    if (main === '50' && sub === '1') element.dataset.fault = String(/^(?:故障|fault)$/i.test(label));
+    if (main === '50' && sub === '1') element.dataset.fault = String(raw === 5);
   }
   function applyLiveValues(values) {
     const retained = retainedMeasurements.get(clusterAddress) ?? {};
@@ -3176,20 +3494,61 @@
       showToast(error.message, 'error');
     }
   }
-  async function downloadCapture() {
+  async function downloadCapture(name = '', status = null) {
     try {
-      const response = await fetch('/capture/download', {headers});
+      const path = name ? `/capture/download/${encodeURIComponent(name)}` : '/capture/download';
+      const response = await fetch(path, {headers});
       if (!response.ok) throw new Error((await response.json()).error || '下载失败。');
       const blob = await response.blob();
       const disposition = response.headers.get('Content-Disposition') || '';
       const match = disposition.match(/filename="([^"]+)"/);
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
-      link.download = match?.[1] || 'capture.zip';
+      link.download = match?.[1] || name || 'capture.zip';
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 5000);
     } catch (error) {
-      showToast(error.message, 'error');
+      if (status) status.textContent = error.message;
+      else showToast(error.message, 'error');
+    }
+  }
+  async function refreshCaptureArchives() {
+    const request = ++archiveRequest;
+    const status = byId('capture-archives-status');
+    const list = byId('capture-archives-list');
+    list.replaceChildren();
+    status.textContent = '正在读取 PLC 上的采集记录…';
+    try {
+      const response = await fetch('/capture/archives', {headers});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      if (request !== archiveRequest) return;
+      status.textContent = result.archives.length ? '' : '此 PLC 上没有采集记录。';
+      for (const archive of result.archives) {
+        const row = document.createElement('li');
+        row.className = 'log-row';
+        const summary = document.createElement('div');
+        const name = document.createElement('strong');
+        name.textContent = archive.name;
+        const size = document.createElement('small');
+        size.textContent = sizeText(archive.size);
+        summary.append(name, size);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'outline';
+        button.textContent = '下载';
+        button.setAttribute('aria-label', `下载 ${archive.name}`);
+        button.addEventListener('click', async () => {
+          button.disabled = true;
+          status.textContent = '';
+          await downloadCapture(archive.name, status);
+          button.disabled = false;
+        });
+        row.append(summary, button);
+        list.append(row);
+      }
+    } catch (error) {
+      if (request === archiveRequest) status.textContent = error.message || '无法读取采集记录，请刷新重试。';
     }
   }
   function csvCell(value) {
@@ -3224,17 +3583,20 @@
         for (const sub of subs) {
           const point = liveValues[`${main.index}:${sub}`];
           if (!point) continue;
-          const page = main.page || '未分类';
+          const page = localized(main, 'page') || '未分类';
           if (!pages.has(page)) pages.set(page, []);
           pages.get(page).push([
-            clusterAddress, page, main.category || '', main.index, sub, field.name,
-            point.text, field.type || '', field.description || '', exportedAt, point.stale ? '是' : '否',
+            clusterAddress, page, localized(main, 'category'), main.index, sub, localized(field),
+            language === 'en' ? point.text.replace(/ 次$/, ' cycles') : point.text, field.type || '', localized(field, 'description'), exportedAt,
+            language === 'en' ? (point.stale ? 'Yes' : 'No') : (point.stale ? '是' : '否'),
           ]);
         }
       }
     }
     return [...pages.entries()].map(([page, rows]) => {
-      const header = ['簇地址', '导出sheet名', '信息名称', '主索引', '子索引', '变量名称', '数值', '类型', '说明', '导出时间', '是否过期'];
+      const header = language === 'en'
+        ? ['Cluster address', 'Page', 'Group', 'Main index', 'Subindex', 'Variable', 'Value', 'Type', 'Description', 'Exported at', 'Stale']
+        : ['簇地址', '导出sheet名', '信息名称', '主索引', '子索引', '变量名称', '数值', '类型', '说明', '导出时间', '是否过期'];
       const lines = [header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
       return {page, content: `\uFEFF${lines}\r\n`};
     });
@@ -3320,7 +3682,7 @@
       const response = await fetch('/storage/start', {
         method: 'POST',
         headers: {...headers, 'Content-Type': 'application/json'},
-        body: JSON.stringify({cluster: clusterAddress}),
+        body: JSON.stringify({cluster: clusterAddress, language}),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '无法开始存储。');
@@ -3373,7 +3735,6 @@
       setLiveStatus('连接 PLC 并查询设备后开始读取 CAN 报文。');
       return scheduleLive(1000);
     }
-    if (dataView === 'overview' && discovery.state !== 'success') return scheduleLive(300);
     if (measurementQuery) return scheduleLive(300);
     livePolling = true;
     const address = clusterAddress;
@@ -3428,7 +3789,7 @@
     return !main.readOnly || main.fields.some(field => /W/.test(field.access || ''));
   }
   function workStateAvailable() {
-    return connection.state === 'connected' && !workStatePending && !parameterJobRunning
+    return operatorLevel === 2 && connection.state === 'connected' && !workStatePending && !parameterJobRunning
       && !scanRequest && discovery.state !== 'running' && !submitting
       && !['running', 'cancelling', 'unknown'].includes(upgradeState)
       && !['starting', 'running'].includes(captureState.state);
@@ -3468,8 +3829,9 @@
     const labels = language === 'en'
       ? {same: 'Match', different: 'Mismatch', unknown: 'Pending', failed: 'Failed'} : PARAMETER_RESULT_LABELS;
     const rows = parameterRows.map(parameter => [
-      clusterAddress, parameter.segment, parameter.address, parameter.name, parameter.initial,
-      parameter.readback, labels[parameterResultState(parameter)], parameterFailedSegments.get(Number(parameter.segment)),
+      clusterAddress, parameter.segment, parameter.address, localized(parameter), parameter.initial,
+      parameter.readback, labels[parameterResultState(parameter)],
+      language === 'en' ? translateTextValue(parameterFailedSegments.get(Number(parameter.segment)) || '') : parameterFailedSegments.get(Number(parameter.segment)),
     ]);
     const content = [columns, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([`\uFEFF${content}\r\n`], {type: 'text/csv;charset=utf-8'}));
@@ -3490,7 +3852,7 @@
     byId('params-export').disabled = parameterJobRunning || !hasParameterResults();
     byId('params-reload-template').disabled = parameterJobRunning;
     byId('params-enter-config').disabled = !available || parameterConfigEntered;
-    byId('params-exit-config').hidden = !parameterConfigEntered;
+    byId('params-exit-config').hidden = !parameterConfigEntered && !parameterConfigFailed;
     byId('params-exit-config').disabled = !available;
     byId('data-cluster').disabled = parameterJobRunning || parameterConfigEntered;
     byId('params-cluster').disabled = byId('data-cluster').disabled;
@@ -3498,12 +3860,16 @@
     const changing = parameterJobRunning && parameterJobMode !== 'job';
     const state = changing ? 'working' : parameterConfigFailed ? 'failed' : parameterConfigEntered ? 'in' : 'out';
     const labels = {working: parameterJobMode === 'enter' ? '正在进入…' : '正在退出…',
-                    failed: '参数配置状态切换失败', in: '已进入参数配置', out: '未进入参数配置'};
+                    failed: '参数配置状态待确认，请重新进入', in: '已进入参数配置', out: '未进入参数配置'};
     status.dataset.state = state;
     if (status.textContent !== labels[state]) status.textContent = labels[state];
     updateWorkStateButtons();
   }
   function resetParameterReview() {
+    byId('params-result-dialog').close();
+    for (const timer of downloadHolds.values()) clearTimeout(timer);
+    downloadHolds.clear();
+    pendingDownload = null;
     parameterFailedSegments.clear();
     byId('params-segment-filter').value = 'all';
     byId('params-status').textContent = '参数值来自 Excel 模板。修改后请重新加载模板。';
@@ -3566,9 +3932,9 @@
       : null;
     const visible = parameterRows.filter(parameter => {
       const segment = Number(parameter.segment);
-      if (filter.value === 'failed' && !parameterFailedSegments.has(segment)) return false;
-      if (differentSegments && !differentSegments.has(segment)) return false;
-      return !query || `${parameter.address} ${parameter.name} ${parameter.description}`.toLowerCase().includes(query);
+      if (filter.value === 'failed' && !parameterFailedSegments.has(segment) && pendingDownload !== segment) return false;
+      if (differentSegments && !differentSegments.has(segment) && !downloadHolds.has(segment)) return false;
+      return !query || `${parameter.address} ${parameter.name} ${parameter.description} ${parameter.nameEn || ''} ${parameter.descriptionEn || ''}`.toLowerCase().includes(query);
     });
     if (selectedParameter && !visible.includes(selectedParameter)) selectedParameter = null;
     visibleParameterRows = visible.map(parameter => {
@@ -3594,7 +3960,7 @@
       address.textContent = String(parameter.address);
       const name = document.createElement('td');
       name.className = 'param-name';
-      name.textContent = parameter.name;
+      name.textContent = localized(parameter);
       if (parameter.type || parameter.range) {
         const detail = document.createElement('small');
         detail.textContent = [parameter.type, parameter.range].filter(Boolean).join(' · ');
@@ -3669,9 +4035,75 @@
       };
     });
   }
+  function beginDownload(segment) {
+    pendingDownload = segment;
+    clearTimeout(downloadHolds.get(segment));
+    downloadHolds.set(segment, null);
+    parameterFailedSegments.delete(segment);
+    for (const row of parameterRows) {
+      if (Number(row.segment) !== segment) continue;
+      row.readback = '';
+      row.match = '';
+    }
+    renderParameters();
+  }
+  function showDownloadResult(segment, reason, hideSegment) {
+    const dialog = byId('params-result-dialog');
+    const en = language === 'en';
+    const title = reason ? (en ? 'Configuration failed' : '配置失败') : (en ? 'Configuration successful' : '配置成功');
+    const target = en ? `Segment ${segment}` : `第 ${segment} 段`;
+    const message = reason || (hideSegment
+      ? (en ? 'Readback matches. This segment will be hidden in 3 seconds.' : '回读一致，3 秒后自动隐藏该段。')
+      : (en ? 'Readback matches. This dialog will close in 2 seconds.' : '回读一致，弹窗将在 2 秒后自动关闭。'));
+    dialog.dataset.state = reason ? 'failed' : 'success';
+    byId('params-result-title').textContent = title;
+    const cluster = en ? `Cluster ${clusterAddress - 79} · ${clusterAddress}` : clusterLabel(clusterAddress);
+    byId('params-result-detail').textContent = `${cluster} · ${target}\n${message}`;
+    byId('params-status').textContent = `${target} · ${title}${reason ? ' · ' + reason : ''}`;
+    dialog.showModal();
+    if (!reason) {
+      const timer = setTimeout(() => dialog.close(), hideSegment ? 3000 : 2000);
+      dialog.addEventListener('close', () => clearTimeout(timer), {once: true});
+    }
+  }
+  function finishDownload(error) {
+    if (pendingDownload === null) return;
+    const segment = pendingDownload;
+    pendingDownload = null;
+    const rows = parameterRows.filter(row => Number(row.segment) === segment);
+    const en = language === 'en';
+    const mismatch = rows.some(row => parameterResult(row) === 'different');
+    const incomplete = !rows.length || rows.some(row => parameterResult(row) === 'unknown');
+    const reason = error || (mismatch ? (en ? 'Readback differs from the template.' : '回读值与模板不一致。')
+      : incomplete ? (en ? 'Incomplete readback. Query this segment again.' : '回读数据不完整，请重新查询该段。') : '');
+    const hideSegment = byId('params-segment-filter').value === 'different';
+    if (reason) {
+      parameterFailedSegments.set(segment, reason);
+    } else if (hideSegment) {
+      downloadHolds.set(segment, setTimeout(() => {
+        downloadHolds.delete(segment);
+        if (byId('params-segment-filter').value === 'different') renderParameters();
+      }, 3000));
+    } else {
+      downloadHolds.delete(segment);
+    }
+    renderParameters();
+    showDownloadResult(segment, reason, hideSegment);
+  }
   function applyParameterResult(result) {
-    parameterFailedSegments.clear();
     for (const segment of result?.segments ?? []) {
+      const id = Number(segment.segment);
+      if (id !== pendingDownload) {
+        clearTimeout(downloadHolds.get(id));
+        downloadHolds.delete(id);
+      }
+      parameterFailedSegments.delete(Number(segment.segment));
+      for (const row of parameterRows) {
+        if (Number(row.segment) === Number(segment.segment)) {
+          row.readback = '';
+          row.match = '';
+        }
+      }
       if (segment.state === 'failed') {
         parameterFailedSegments.set(Number(segment.segment), segment.error || '参数任务失败');
       } else if (result.action === 'write' && segment.items?.some(item => item.match === false)) {
@@ -3687,7 +4119,7 @@
         else parameter.match = '';
       }
     }
-    renderParameters();
+    if (pendingDownload === null) renderParameters();
   }
   function stopParameterPolling() {
     clearTimeout(parameterTimer);
@@ -3743,6 +4175,10 @@
           (result.result?.config !== 'entered' || result.result?.cluster !== clusterAddress)) {
         throw new Error('PLC 未确认所选簇进入参数配置模式。');
       }
+      if (result.state !== 'completed') {
+        parameterConfigEntered = false;
+        parameterConfigFailed = true;
+      }
       stopParameterPolling();
       if (result.state === 'completed') {
         if (mode === 'enter') {
@@ -3759,15 +4195,18 @@
         byId('params-status').textContent = '参数任务已取消。';
       } else {
         if (mode === 'job') applyParameterResult(result.result);
-        else parameterConfigFailed = true;
+
         byId('params-status').textContent = `参数任务失败：${result.error || result.result?.error || '未知错误'}`;
       }
+      finishDownload(result.state === 'completed' ? null : result.error || result.result?.error || byId('params-status').textContent);
       renderBulkRead(result.state === 'idle' ? 'failed' : result.state, result.progress,
         result.error || result.result?.error);
       updateParameterButtons();
     } catch (error) {
-      if (parameterJobMode !== 'job') parameterConfigFailed = true;
+      parameterConfigEntered = false;
+      parameterConfigFailed = true;
       stopParameterPolling();
+      finishDownload(error.message);
       renderBulkRead('failed', null, error.message);
       byId('params-status').textContent = `参数任务失败：${error.message}`;
     }
@@ -3884,17 +4323,9 @@
       showToast('模板已变化，请重新加载模板后再下载。', 'error');
       return;
     }
-    parameterFailedSegments.clear();
-    byId('params-segment-filter').value = 'all';
-    for (const segment of segments) {
-      for (const parameter of parameterRows.filter(row => row.segment === segment.segment)) {
-        parameter.readback = '';
-        parameter.match = '';
-      }
-    }
-    renderParameters();
     parameterJobMode = 'job';
     parameterJobRunning = true;
+    if (action === 'write') beginDownload(segments[0].segment);
     bulkReadProgress = action === 'read' && scope === 'all' ? {total: segments.length, completed: 0} : null;
     if (bulkReadProgress) {
       renderBulkRead('running');
@@ -3918,6 +4349,7 @@
       parameterTimer = setTimeout(pollParameterJob, 500);
     } catch (error) {
       stopParameterPolling();
+      finishDownload(error.message);
       renderBulkRead('failed', null, error.message);
       byId('params-status').textContent = `参数任务失败：${error.message}`;
     }
@@ -3935,8 +4367,8 @@
       const fields = main.fields.filter(field => !/W/.test(field.access || ''));
       if (!fields.length) continue;
       if (query) {
-        const haystack = [main.index, main.category, main.page, main.device,
-          ...fields.map(field => `${field.sub} ${field.name} ${field.description}`)]
+        const haystack = [main.index, main.category, main.categoryEn, main.page, main.pageEn, main.device,
+          ...fields.map(field => `${field.sub} ${field.name} ${field.description} ${field.nameEn || ''} ${field.descriptionEn || ''}`)]
           .join(' ').toLowerCase();
         if (!haystack.includes(query)) continue;
       }
@@ -3966,9 +4398,9 @@
       number.textContent = main.index;
       const copy = document.createElement('span');
       const title = document.createElement('strong');
-      title.textContent = main.category;
+      title.textContent = localized(main, 'category');
       const subtitle = document.createElement('small');
-      subtitle.textContent = `${fields.length} 项 · ${main.page}`;
+      subtitle.textContent = `${fields.length} 项 · ${localized(main, 'page')}`;
       copy.append(title, subtitle);
       button.append(number, copy);
       button.addEventListener('click', () => selectMainIndex(main.index));
@@ -4002,7 +4434,7 @@
       const response = await fetch('/measurement-rules', {headers});
       if (response.ok) measurementRules = await response.json();
     } catch {
-      // The rule editor still works with empty ranges if loading fails.
+      // Keep the built-in defaults if the saved rules cannot be loaded.
     } finally {
       measurementRulesReady = true;
       if (measurementKind(Number(selectedMainIndex))) renderMainDetail();
@@ -4224,9 +4656,11 @@
     index.className = 'main-index-index';
     index.textContent = `主索引 ${main.index}${hex}`;
     const title = document.createElement('h3');
-    title.textContent = main.category;
+    title.textContent = localized(main, 'category');
     const subtitle = document.createElement('p');
-    subtitle.textContent = `${main.page} · ${main.device || '设备'} · ${fields.length} 项`;
+    subtitle.textContent = language === 'en'
+      ? `${localized(main, 'page')} · ${main.device || 'Device'} · ${fields.length} items`
+      : `${main.page} · ${main.device || '设备'} · ${fields.length} 项`;
     copy.append(index, title, subtitle);
     const access = document.createElement('span');
     access.className = 'access-badge';
@@ -4236,7 +4670,7 @@
     actions.className = 'main-detail-actions';
     const queryButton = document.createElement('button');
     queryButton.type = 'button';
-    queryButton.className = 'outline';
+    queryButton.className = 'outline active-query';
     queryButton.textContent = '主动查询';
     if (kind) {
       queryButton.dataset.measurementQuery = '';
@@ -4281,7 +4715,7 @@
       sub.textContent = field.sub || '—';
       const name = document.createElement('td');
       name.className = 'field-name';
-      name.textContent = field.name;
+      name.textContent = localized(field);
       const value = document.createElement('td');
       value.className = 'field-value';
       const count = arrayLength(field.sub);
@@ -4289,20 +4723,21 @@
       if (count > 1 && Number.isInteger(arrayStart)) {
         value.textContent = `${count} 项`;
       } else {
+        if (field.enumEn) detailEnums.set(value, field.enumEn);
         bindLiveValue(value, main.index, field.sub);
       }
       const type = document.createElement('td');
       const badge = document.createElement('span');
       badge.className = 'field-type';
       const parts = [field.type];
-      if (field.format === 2) parts.push('位域');
+      if (field.format === 2) parts.push(language === 'en' ? 'Bitfield' : '位域');
       if (field.scale != null && field.scale !== '') parts.push(`×${field.scale}`);
       if (field.offset != null && field.offset !== '') parts.push(`+${field.offset}`);
       badge.textContent = parts.filter(Boolean).join(' · ') || '—';
       type.append(badge);
       const description = document.createElement('td');
       description.className = 'field-desc';
-      description.textContent = field.description || '';
+      description.textContent = localized(field, 'description');
       row.append(sub, name, value, type, description);
       tbody.append(row);
       if (count > 1 && Number.isInteger(arrayStart)) {
@@ -4323,6 +4758,7 @@
           itemNumber.className = 'array-number';
           itemNumber.textContent = labelStart + offset;
           const itemValue = document.createElement('strong');
+          if (field.enumEn) detailEnums.set(itemValue, field.enumEn);
           bindLiveValue(itemValue, main.index, arrayStart + offset);
           item.append(itemNumber, itemValue);
           if (kind) {
@@ -4384,7 +4820,7 @@
       item.dataset.switchSub = '0';
       item.dataset.switchBit = String(spec.bit);
       const label = document.createElement('span');
-      label.textContent = spec.label;
+      label.textContent = language === 'en' ? field.bitsEn?.bits?.[spec.bit] || spec.label : spec.label;
       const state = document.createElement('strong');
       state.className = 'switch-state';
       state.textContent = '—';
@@ -4471,91 +4907,214 @@
       if (flag) flag.hidden = !selected;
     }
   }
-  async function checkEnvironment() {
+  function renderEnvironmentSizes(sizes) {
+    if (!sizes) return;
+    byId('environment-sizes').hidden = false;
+    byId('environment-upload-size').textContent = `最多 ${sizeText(sizes.maxUpload)}`;
+  }
+  async function checkEnvironment(interactive = false) {
+    if (connection.state !== 'connected') return;
+    const request = ++environmentCheckRequest;
+    const current = () => request === environmentCheckRequest && connection.state === 'connected';
     const dialog = byId('environment-dialog');
     const status = byId('environment-status');
     const missing = byId('environment-missing');
     const deploy = byId('environment-deploy');
     const problem = byId('environment-error');
-    if (!dialog.open) dialog.showModal();
-    status.textContent = '正在检查 PLC 上的升级和报文采集依赖…';
+    if (interactive && !dialog.open) dialog.showModal();
+    if (environmentDeploymentId) return;
+    byId('environment-deployment').hidden = true;
+    byId('environment-platform').hidden = true;
+    byId('can-driver-info').hidden = true;
+    byId('environment-sizes').hidden = true;
+    status.textContent = connection.project === 'mega'
+      ? '正在检查第 5 槽模块和 CAN 接收接口…' : '正在检查 PLC 上的升级和报文采集依赖…';
     missing.hidden = true;
     deploy.hidden = true;
     deploy.disabled = false;
+    deploy.textContent = '下载 CAN 驱动并部署';
     problem.hidden = true;
     try {
       const response = await fetch('/environment', {headers});
       const result = await response.json();
+      if (!current()) return;
       if (!response.ok) throw new Error(result.error || '环境检测失败。');
-      if (result.ready) {
-        environmentCheckedAddress = connection.address;
-        status.textContent = '运行环境已就绪。';
-        setTimeout(() => {
-          if (dialog.open) dialog.close();
-        }, 350);
-        return true;
+      byId('environment-platform').textContent = result.platform || '';
+      byId('environment-platform').hidden = !result.platform;
+      byId('can-driver-info').hidden = !result.driver;
+      byId('can-driver-name').textContent = result.driver || '';
+      byId('can-driver-match').textContent = result.driverMatch == null ? '' :
+        result.driverMatch ? 'PLC 工程与所选工程一致。' :
+          result.deployable ? '已找到对应的 CAN 驱动和离线依赖，可以部署。' : 'PLC 未运行此版本，已保留原工程。';
+      if (connection.project === 'mega') {
+        status.textContent = {
+          controller: '当前站点与 AXC F 2152（固件 2022.0）不匹配。',
+          slot: '未能读取第 5 槽，请检查本地总线配置。',
+          module: '第 5 槽需要 AXL F IF CAN 1H（2702668），当前模块无法接收 CAN 报文。',
+          interface: '未能读取 2152 的 main12.CanRxHistory 接收接口。',
+          offline: 'CAN 接收未就绪，请检查驱动状态和总线连接。',
+          ready: 'CAN 接收接口已就绪。'
+        }[result.reason];
+        if (result.needsScan && result.deployable) {
+          status.textContent = '当前工程未启用第 5 槽。确认部署后将重新激活本地总线并核对模块顺序。';
+        }
+        if (result.missing?.includes('CAN 运行库') || result.missing?.includes('Python 依赖')) {
+          if (result.reason === 'ready') status.textContent = '需要部署运行环境。';
+          missing.textContent = result.missing.join(' · ');
+          missing.hidden = false;
+        }
+        byId('open-required-environment').hidden = !result.deployable;
+        deploy.hidden = !result.deployable;
+        if (result.deployable) renderEnvironmentSizes(result.sizes);
+        if (!result.ready && !dialog.open) dialog.showModal();
+        return;
       }
+      byId('open-required-environment').hidden = result.ready;
+      if (result.ready) {
+        status.textContent = '运行环境已就绪。';
+        return;
+      }
+      renderEnvironmentSizes(result.sizes);
       status.textContent = '运行环境缺少以下组件，需要下载依赖后才能使用。';
-      missing.textContent = result.missing.join('、');
+      missing.replaceChildren();
+      result.missing.forEach((component, index) => {
+        if (index) missing.append(' · ');
+        const item = document.createElement('span');
+        item.textContent = component;
+        missing.append(item);
+      });
       missing.hidden = false;
       deploy.hidden = false;
-      return false;
+      if (!interactive && !dialog.open) dialog.showModal();
     } catch (error) {
+      if (!current()) return;
       status.textContent = '无法完成运行环境检测。';
       problem.textContent = error.message;
       problem.hidden = false;
-      return false;
+      if (!interactive && !dialog.open) dialog.showModal();
     }
+  }
+  function requestEnvironmentDeployment() {
+    if (operatorLevel === 2) {
+      deployEnvironment();
+      return;
+    }
+    const request = environmentCheckRequest;
+    openOperatorDialog(false, () => {
+      if (request === environmentCheckRequest && connection.state === 'connected') deployEnvironment();
+    });
   }
   async function deployEnvironment() {
     const status = byId('environment-status');
     const deploy = byId('environment-deploy');
     const problem = byId('environment-error');
+    if (environmentDeploymentId) return;
+    if (!window.confirm((language === 'en' ? englishText : text => text)('部署 CAN 驱动会重启 PLC Runtime，并可能改变现场 I/O 状态。请确认当前处于维护窗口。是否继续？'))) return;
+    environmentDeploymentId = 'pending';
     deploy.disabled = true;
+    byId('environment-retry').disabled = true;
     problem.hidden = true;
     status.textContent = '正在上传并部署运行依赖，请保持 PLC 连接…';
     try {
       const response = await fetch('/environment/deploy', {method: 'POST', headers});
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '部署失败。');
-      pollEnvironmentDeployment();
+      monitorEnvironmentDeployment(result.id);
     } catch (error) {
+      environmentDeploymentId = null;
       deploy.disabled = false;
+      byId('environment-retry').disabled = false;
       status.textContent = '环境部署失败。';
       problem.textContent = error.message;
       problem.hidden = false;
     }
   }
-  async function pollEnvironmentDeployment() {
+  function renderEnvironmentDeployment(scan) {
+    const {phase = 'upload', transfers = []} = scan.deployment || {};
+    const activeTransfers = transfers.filter(item => item.state !== 'reused');
+    const total = activeTransfers.reduce((sum, item) => sum + (item.total ?? 0), 0);
+    const sent = activeTransfers.reduce((sum, item) => sum + Math.min(item.sent ?? 0, item.total ?? 0), 0);
+    const fraction = total ? sent / total : 0;
+    const checking = activeTransfers.some(item => item.state === 'checking');
+    const labels = {
+      upload: '上传部署文件',
+      starting: '正在启动 PLC 部署任务…',
+      dependencies: '正在解压和校验 Python 依赖…',
+      runtime: '正在部署 CAN 运行库…',
+      driver: '正在检查或安装 CAN 驱动…',
+      discovery: '正在查询 CAN 设备…',
+    };
+    const complete = scan.state === 'success';
+    const driverRequired = scan.state === 'install-required';
+    const done = complete ? 5 : driverRequired ? 3 : ({starting: 1, dependencies: 1, runtime: 2, driver: 3, discovery: 4}[phase] || 0);
+    byId('environment-deployment').hidden = false;
+    byId('environment-progress').value = phase === 'upload' && !complete && !driverRequired ? fraction : done;
+    byId('environment-step').textContent = `${done} / 5`;
+    byId('environment-phase').textContent = complete ? '环境部署完成。'
+      : driverRequired ? '等待安装 CAN 驱动' : (labels[phase] || labels.upload);
+    if (total) {
+      const maximum = checking ? '最多 ' : '';
+      byId('environment-upload-size').textContent = `${sizeText(sent)} / ${maximum}${sizeText(total)}`;
+    }
+  }
+  function monitorEnvironmentDeployment(id) {
+    environmentDeploymentId = id;
+    const dialog = byId('environment-dialog');
+    if (!dialog.open) dialog.showModal();
+    byId('environment-deploy').disabled = true;
+    byId('environment-retry').disabled = true;
+    byId('environment-error').hidden = true;
+    byId('environment-missing').hidden = true;
+    renderEnvironmentDeployment({});
+    pollEnvironmentDeployment(id);
+  }
+  function finishEnvironmentDeployment() {
+    environmentDeploymentId = null;
+    byId('environment-deploy').disabled = false;
+    byId('environment-retry').disabled = false;
+  }
+  async function pollEnvironmentDeployment(id) {
+    if (environmentDeploymentId !== id) return;
     const status = byId('environment-status');
     const problem = byId('environment-error');
     try {
       const response = await fetch('/status?0', {headers});
+      if (!response.ok) throw new Error('无法读取部署进度。');
       const result = await response.json();
+      if (environmentDeploymentId !== id) return;
       const scan = result.discovery || {};
+      if (scan.deployment?.id !== id) throw new Error('无法读取部署进度。');
+      renderEnvironmentDeployment(scan);
       if (scan.state === 'success') {
-        await checkEnvironment();
+        finishEnvironmentDeployment();
+        status.textContent = '环境部署完成。';
+        byId('environment-deploy').hidden = true;
+        checkEnvironment(true);
+        byId('open-required-environment').hidden = true;
         return;
       }
       if (scan.state === 'install-required') {
+        finishEnvironmentDeployment();
         status.textContent = '依赖已部署，但 CAN 驱动尚未安装。请到软件升级页安装 CAN 驱动后重新检测。';
-        byId('environment-deploy').disabled = false;
+        byId('environment-deploy').hidden = true;
+        byId('open-required-environment').hidden = true;
         return;
       }
       if (['failed', 'unknown', 'cancelled'].includes(scan.state)) {
+        finishEnvironmentDeployment();
         status.textContent = '运行环境部署失败。';
         problem.textContent = scan.message || '请检查 PLC 连接和升级日志。';
         problem.hidden = false;
-        byId('environment-deploy').disabled = false;
         return;
       }
-      status.textContent = scan.state === 'running' ? '正在部署运行环境并查询设备…' : '正在等待部署结果…';
-      setTimeout(pollEnvironmentDeployment, 1200);
+      status.textContent = '正在部署 CAN 驱动并验证接收接口…';
+      setTimeout(() => pollEnvironmentDeployment(id), 500);
     } catch (error) {
+      if (environmentDeploymentId !== id) return;
+      finishEnvironmentDeployment();
       status.textContent = '无法读取部署进度。';
       problem.textContent = error.message;
       problem.hidden = false;
-      byId('environment-deploy').disabled = false;
     }
   }
   function renderConnection(value) {
@@ -4563,6 +5122,15 @@
     const busy = ['running','cancelling','unknown'].includes(upgradeState);
     const connected = value.state === 'connected';
     const connecting = ['connecting','reconnecting'].includes(value.state);
+    const mega = value.project === 'mega' && (connected || connecting);
+    const badge = byId('project-badge');
+    badge.hidden = !connected;
+    badge.textContent = connected ? (mega ? 'Mega Power' : 'Hyper Charger') + ' · ' + value.address : '';
+    if (connected || connecting) {
+      byId('project-select').value = mega ? 'mega' : 'hyper';
+      activeProject = byId('project-select').value;
+    }
+    byId('project-select').disabled = connected || connecting || busy || connectionRequest;
     const scanning = scanRequest || discovery.state === 'running';
     const scanningAllowed = connected && !busy && !scanning && !submitting && !clearingHistory;
     const netOptions = byId('target-network');
@@ -4582,7 +5150,7 @@
     netOptions.disabled = !scanningAllowed || !discovery.devices.some(device => [0, 1].includes(device.net));
     for (const id of ['query-devices', 'tree-query-devices']) {
       const button = byId(id);
-      if (button) button.disabled = !scanningAllowed;
+      if (button) button.disabled = operatorLevel !== 2 || !scanningAllowed;
     }
     const overviewQuery = byId('data-query-devices');
     const queryState = overviewQueryActive ? 'running' : 'stopped';
@@ -4595,7 +5163,7 @@
       const button = byId(id);
       if (button) {
         button.disabled = !scanningAllowed;
-        button.hidden = discovery.state !== 'install-required';
+        button.hidden = operatorLevel !== 2 || discovery.state !== 'install-required';
       }
     }
     const label = connectionLabels[value.state];
@@ -4619,27 +5187,33 @@
       button.disabled = connecting || busy || connectionRequest;
     }
     byId('open-logs').disabled = !connected || clearingHistory;
+    byId('open-capture-archives').disabled = !connected;
+    byId('open-environment').disabled = !connected;
     byId('open-clear-history').disabled = !connected || scanning || submitting || clearingHistory
       || ['running', 'cancelling'].includes(upgradeState);
-    byId('terminal-tab').hidden = !connected && !busy;
+    byId('terminal-tab').hidden = operatorLevel !== 2 || (!connected && !busy);
     if (!connected && !busy && terminalDialog.open) closeTerminal();
     if (!connected && byId('saved-logs').open) byId('saved-logs').close();
+    if (!connected && byId('saved-captures').open) byId('saved-captures').close();
     const problem = byId('connection-error');
     problem.textContent = value.error ?? '';
     problem.hidden = !value.error;
     const dialog = byId('connection-dialog');
     if (connected && dialog.open) {
       dialog.close();
-      byId('settings').focus({preventScroll: true});
+      byId(activeModule === 'upgrade' ? 'settings' : 'connection-action').focus({preventScroll: true});
       window.scrollTo(0, 0);
     }
-    if (connected && value.address && value.address !== environmentCheckedAddress) {
-      environmentCheckedAddress = value.address;
-      setTimeout(checkEnvironment, 150);
+    const target = value.project + '/' + value.address;
+    if (connected && value.address && target !== environmentCheckedAddress) {
+      environmentCheckedAddress = target;
+      checkEnvironment();
     }
     if (!connected) {
       environmentCheckedAddress = null;
-      if (byId('environment-dialog').open) byId('environment-dialog').close();
+      ++environmentCheckRequest;
+      byId('open-required-environment').hidden = true;
+      if (!environmentDeploymentId && byId('environment-dialog').open) byId('environment-dialog').close();
       if (storage.recording) stopStorage();
       if (parameterJobRunning) renderBulkRead('failed', null, 'PLC 连接已断开。');
       parameterConfigEntered = false;
@@ -4666,7 +5240,7 @@
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       if (request !== logRequest) return;
-      status.textContent = result.logs.length ? '' : '此 PLC 上没有升级日志。';
+      status.textContent = result.logs.length ? '' : '此 PLC 上没有任务日志。';
       for (const log of result.logs) {
         const row = document.createElement('li');
         row.className = 'log-row';
@@ -4675,7 +5249,9 @@
         filename.textContent = log.name;
         const size = document.createElement('small');
         size.textContent = sizeText(log.size);
-        summary.append(filename, size);
+        const kind = document.createElement('small');
+        kind.textContent = log.kind === 'environment' ? '环境部署或设备查询' : '固件升级';
+        summary.append(filename, kind, ' · ', size);
         const download = document.createElement('button');
         download.type = 'button';
         download.className = 'outline';
@@ -4808,6 +5384,23 @@
     if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
     return `${bytes} B`;
   }
+  async function openPackageHelp() {
+    byId('package-help').showModal();
+    const error = byId('package-size-error');
+    error.hidden = true;
+    try {
+      const response = await fetch('/deployment-package', {headers});
+      if (!response.ok) throw new Error();
+      const {maxUpload, transfers} = await response.json();
+      byId('package-upload').textContent = sizeText(maxUpload);
+      byId('package-reused').textContent = sizeText(maxUpload - transfers.dependencies);
+      byId('package-release-size').textContent = sizeText(transfers.release);
+      byId('package-dependencies-size').textContent = sizeText(transfers.dependencies);
+      byId('package-scripts-size').textContent = sizeText(transfers.job_script + transfers.manifest);
+    } catch {
+      error.hidden = false;
+    }
+  }
   function renderTransfers(transfers) {
     const snapshot = JSON.stringify(transfers);
     if (snapshot === renderedTransfers) return;
@@ -4888,11 +5481,13 @@
   }
   async function poll() {
     const current = generation;
+    const token = headers['X-Operator-Token'];
     try {
       const response = await fetch(`/status?${offset}`, {headers});
       if (!response.ok) throw new Error('无法读取本地状态');
       const state = await response.json();
-      if (current !== generation) return;
+      if (current !== generation || token !== headers['X-Operator-Token']) return;
+      if (operatorLevel === 2 && state.accessLevel !== 2) setOperatorLevel(1);
       renderState(state);
       if (initialStatus) {
         initialStatus = false;
@@ -4968,7 +5563,7 @@
       closeTerminal();
       clearDialog.close();
       const notice = byId('history-notice');
-      notice.textContent = '升级日志和状态已清除。';
+      notice.textContent = '任务日志和状态已清除。';
       notice.hidden = false;
     } catch (problem) {
       error.textContent = problem.message;
@@ -5011,6 +5606,7 @@
       renderedDevices = '';
       byId('log').textContent = '暂无升级活动。';
       renderState({state:'idle'});
+      if (install && result.id) monitorEnvironmentDeployment(result.id);
       return true;
     } catch (error) {
       showError(error.message);
@@ -5029,16 +5625,26 @@
     setLiveStatus(discovery.state === 'success' ? '等待 CAN 数据。' : '正在准备 CAN 采集…');
     updateStorageControls();
     renderConnection(connection);
-    if (install || (!scanRequest && !['running', 'success'].includes(discovery.state))) {
-      if (!await queryDevices(install)) {
-        if (revision === overviewQueryRevision) {
-          overviewQueryActive = false;
-          setLiveStatus('待采集');
-          updateStorageControls();
-          renderConnection(connection);
-        }
-        return false;
+    let ready = true;
+    if (operatorLevel === 1) {
+      try {
+        const response = await fetch('/viewer/start', {method: 'POST', headers});
+        if (!response.ok) throw new Error((await response.json()).error || '无法开始查询。');
+      } catch (error) {
+        showToast(error.message, 'error');
+        ready = false;
       }
+    } else if (install || (!scanRequest && !['running', 'success'].includes(discovery.state))) {
+      ready = await queryDevices(install);
+    }
+    if (!ready) {
+      if (revision === overviewQueryRevision) {
+        overviewQueryActive = false;
+        setLiveStatus('待采集');
+        updateStorageControls();
+        renderConnection(connection);
+      }
+      return false;
     }
     scheduleLive(0);
     return overviewQueryActive && revision === overviewQueryRevision;
@@ -5077,10 +5683,23 @@
   function updateDebugPassword() {
     const address = byId('address');
     const password = byId('password');
-    const saved = address.defaultValue !== '' && address.value.trim() === address.defaultValue;
+    const saved = byId('project-select').value === 'hyper' && address.defaultValue !== '' && address.value.trim() === address.defaultValue;
     password.placeholder = saved ? '••••••••' : '';
     password.required = !saved;
   }
+  const plcAddress = byId('address');
+  const projectAddresses = {hyper: plcAddress.value || '192.168.1.12', mega: '192.168.20.21'};
+  let activeProject = byId('project-select').value;
+  plcAddress.value = projectAddresses[activeProject];
+  function changeProject() {
+    projectAddresses[activeProject] = plcAddress.value;
+    activeProject = byId('project-select').value;
+    plcAddress.value = projectAddresses[activeProject];
+    byId('password').value = '';
+    byId('connection-error').hidden = true;
+    updateDebugPassword();
+  }
+  byId('project-select').addEventListener('change', changeProject);
   function openConnection() {
     const dialog = byId('connection-dialog');
     updateDebugPassword();
@@ -5109,7 +5728,10 @@
     try {
       const response = await fetch(disconnect ? '/disconnect' : '/connect', {
         method:'POST', headers:{...headers, 'Content-Type':'application/json'},
-        body:disconnect ? undefined : JSON.stringify({address:byId('address').value, password:byId('password').value})
+        body:disconnect ? undefined : JSON.stringify({
+          address:byId('address').value, password:byId('password').value,
+          project:byId('project-select').value
+        })
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '连接请求失败。');
@@ -5198,6 +5820,106 @@
       renderConnection(connection);
     }
   });
+  function setOperatorLevel(level, token = '') {
+    operatorLevel = level;
+    const admin = level === 2;
+    if (admin) headers['X-Operator-Token'] = token;
+    else delete headers['X-Operator-Token'];
+    byId('operator-level').textContent = admin ? '2 级 · 管理' : '1 级 · 查看';
+    byId('operator-login').hidden = admin;
+    byId('operator-password').hidden = !admin;
+    byId('operator-logout').hidden = !admin;
+    for (const element of document.querySelectorAll('[data-level-two]')) element.hidden = !admin;
+    if (!admin) {
+      if (['parameters', 'upgrade'].includes(activeModule)) selectModule('data', true);
+      if (dataView === 'command') selectDataView('overview');
+      parameterConfigEntered = false;
+      parameterConfigFailed = false;
+      parameterJobRunning = false;
+      clearTimeout(parameterTimer);
+      selectedParameter = null;
+      if (parameterRows.length) clearParameterReadbacks();
+      for (const id of ['params-read-dialog', 'params-confirm-dialog', 'params-result-dialog', 'terminal-drawer', 'saved-logs', 'clear-history']) {
+        if (byId(id).open) byId(id).close();
+      }
+      offset = 0;
+      byId('log').textContent = '';
+    }
+    renderConnection(connection);
+  }
+  function openOperatorDialog(change, afterSignIn = null) {
+    changingOperatorPassword = change;
+    afterOperatorSignIn = afterSignIn;
+    const form = byId('operator-form');
+    form.reset();
+    byId('operator-title').textContent = afterSignIn ? '部署运行环境' : (change ? '修改密码' : '管理员登录');
+    byId('operator-deploy-hint').hidden = !afterSignIn;
+    byId('operator-secret-label').textContent = change ? '当前管理员密码' : '管理员密码';
+    byId('operator-new-passwords').hidden = !change;
+    byId('operator-new').disabled = byId('operator-confirm').disabled = !change;
+    byId('operator-submit').textContent = afterSignIn ? '验证并部署' : (change ? '保存密码' : '登录');
+    byId('operator-error').hidden = true;
+    byId('operator-dialog').showModal();
+    byId('operator-secret').focus();
+  }
+  byId('operator-login').addEventListener('click', () => openOperatorDialog(false));
+  byId('operator-password').addEventListener('click', () => openOperatorDialog(true));
+  byId('operator-cancel').addEventListener('click', () => byId('operator-dialog').close());
+  byId('operator-dialog').addEventListener('close', () => {
+    afterOperatorSignIn = null;
+    byId('operator-form').reset();
+  });
+  byId('operator-dialog').addEventListener('cancel', event => {
+    if (byId('operator-submit').disabled) event.preventDefault();
+  });
+  byId('operator-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const change = changingOperatorPassword;
+    const afterSignIn = afterOperatorSignIn;
+    const current = byId('operator-secret').value;
+    const password = change ? byId('operator-new').value : current;
+    const error = byId('operator-error');
+    const submit = byId('operator-submit');
+    error.hidden = true;
+    if (change && password !== byId('operator-confirm').value) {
+      error.textContent = '两次输入的新密码不一致。';
+      error.hidden = false;
+      byId('operator-confirm').focus();
+      return;
+    }
+    submit.disabled = true;
+    byId('operator-cancel').disabled = true;
+    try {
+      const response = await fetch(change ? '/operator/password' : '/operator/login', {
+        method: 'POST',
+        headers: {...headers, 'Content-Type': 'application/json'},
+        body: JSON.stringify(change ? {current, password} : {password}),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      setOperatorLevel(2, result.token);
+      byId('operator-dialog').close();
+      if (afterSignIn) afterSignIn();
+      else byId('operator-password').focus();
+      if (change) showToast('管理员密码已修改。');
+    } catch (problem) {
+      error.textContent = problem.message || '无法完成管理员操作。';
+      error.hidden = false;
+    } finally {
+      submit.disabled = false;
+      byId('operator-cancel').disabled = false;
+    }
+  });
+  byId('operator-logout').addEventListener('click', async () => {
+    try {
+      const response = await fetch('/operator/logout', {method: 'POST', headers});
+      if (!response.ok) throw new Error();
+      setOperatorLevel(1);
+      byId('operator-login').focus();
+    } catch {
+      showToast('无法完成管理员操作。', 'error');
+    }
+  });
   const moduleOrder = ['data', 'capture', 'parameters', 'upgrade'];
   for (const tab of document.querySelectorAll('.module-tab')) {
     tab.addEventListener('click', () => selectModule(tab.dataset.module));
@@ -5205,13 +5927,14 @@
   document.querySelector('.module-tabs').addEventListener('keydown', event => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
-    const current = moduleOrder.indexOf(activeModule);
+    const visible = moduleOrder.filter(name => !byId(`tab-${name}`).hidden);
+    const current = visible.indexOf(activeModule);
     let next = current;
-    if (event.key === 'ArrowLeft') next = (current - 1 + moduleOrder.length) % moduleOrder.length;
-    if (event.key === 'ArrowRight') next = (current + 1) % moduleOrder.length;
+    if (event.key === 'ArrowLeft') next = (current - 1 + visible.length) % visible.length;
+    if (event.key === 'ArrowRight') next = (current + 1) % visible.length;
     if (event.key === 'Home') next = 0;
-    if (event.key === 'End') next = moduleOrder.length - 1;
-    selectModule(moduleOrder[next], true);
+    if (event.key === 'End') next = visible.length - 1;
+    selectModule(visible[next], true);
   });
   byId('template-button').addEventListener('click', () => byId('template-file').click());
   for (const button of document.querySelectorAll('[data-load-template]')) {
@@ -5267,12 +5990,21 @@
     if (savingMeasurementRules) event.preventDefault();
   });
   byId('storage-toggle').addEventListener('click', toggleStorage);
-  byId('environment-deploy').addEventListener('click', deployEnvironment);
-  byId('environment-retry').addEventListener('click', checkEnvironment);
-  byId('environment-dialog').addEventListener('cancel', event => event.preventDefault());
+  byId('environment-deploy').addEventListener('click', requestEnvironmentDeployment);
+  byId('open-required-environment').addEventListener('click', () => checkEnvironment(true));
+  byId('open-environment').addEventListener('click', () => checkEnvironment(true));
+  byId('environment-retry').addEventListener('click', () => checkEnvironment(true));
+  byId('environment-close').addEventListener('click', () => byId('environment-dialog').close());
   byId('capture-start').addEventListener('click', startCapture);
   byId('capture-cancel').addEventListener('click', cancelCapture);
-  byId('capture-download').addEventListener('click', downloadCapture);
+  byId('capture-download').addEventListener('click', () => downloadCapture());
+  byId('open-capture-archives').addEventListener('click', () => {
+    byId('saved-captures').showModal();
+    refreshCaptureArchives();
+  });
+  byId('refresh-capture-archives').addEventListener('click', refreshCaptureArchives);
+  byId('close-capture-archives').addEventListener('click', () => byId('saved-captures').close());
+  byId('saved-captures').addEventListener('close', () => { archiveRequest++; });
   selectModule('data');
   renderTemplate();
   renderCurrentDevice();
@@ -5280,9 +6012,11 @@
   loadMeasurementRules();
   renderCapture();
   updateStorageControls();
-  const languageSelector = byId('language-select');
-  languageSelector.value = language;
-  languageSelector.addEventListener('change', event => applyLanguage(event.target.value));
+  byId('open-package-help').addEventListener('click', openPackageHelp);
+  byId('close-package-help').addEventListener('click', () => byId('package-help').close());
+  for (const id of ['language-select', 'package-language', 'login-language']) {
+    byId(id).addEventListener('change', event => applyLanguage(event.target.value));
+  }
   applyLanguage(language);
 </script>
 </body>

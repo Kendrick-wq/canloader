@@ -16,12 +16,17 @@ def main():
     canloader = source.parent / "python" / "canloader"
     files = {
         name: source / name
-        for name in ("Start-PLC-Upgrader.cmd", "launcher.py", "app.py", "template_parser.py",
-                     "index.html", "live_data.py", "debug_login.py",
+        for name in ("Start-PLC-Upgrader.cmd", "launcher.py", "app.py", "plc_environment.py", "mega_power.py", "mega_read_pb2.py", "mega-2152.tar.gz", "template_parser.py",
+                     "index.html", "live_data.py", "debug_login.py", "operator_access.py", "plc_address.py",
+                     "i18n/s3g_bcmu_v315_px.en.json",
                      "device_job.py", "requirements.txt")
     }
     for name in ("release.tar.gz", "dependencies.tar.gz", "dependencies.json"):
         files[name] = args.assets / name
+    for tag in ("cp39", "cp310", "cp311", "cp313", "armv7l"):
+        for name in ("dependencies.tar.gz", "dependencies.json"):
+            key = f"runtimes/{tag}/{name}"
+            files[key] = args.assets / key
     for name in ("__init__.py", "firmware.py", "loader.py", "models.py", "protocol.py", "telemetry.py",
                  "capture.py", "params.py", "work_state.py"):
         files[f"canloader/{name}"] = canloader / name

@@ -2,25 +2,32 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager, suppress
+from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
 from queue import Empty, Queue
 from threading import Event, Lock, Thread, current_thread
 import time
+import os
 from typing import Callable, Iterator
 
 from .models import CanFrame
 
+USE_HTTP2 = os.environ.get("CANLOADER_GDS_TRANSPORT") == "http2"
+
 try:
-    import grpc
     import ArpTypes_pb2 as arp_types
     from Plc.Gds import DataAccessError_pb2 as data_errors
     from Plc.Gds import IDataAccessService_pb2 as data_access
-    from Plc.Gds import IDataAccessService_pb2_grpc as data_access_grpc
     from Plc.Gds import ISubscriptionService_pb2 as subscriptions
-    from Plc.Gds import ISubscriptionService_pb2_grpc as subscription_grpc
     from Plc.Gds import SubscriptionKind_pb2 as subscription_kinds
     from Plc.Gds import WriteItem_pb2 as write_items
+    if USE_HTTP2:
+        from . import http2_gds as grpc
+        data_access_grpc = subscription_grpc = grpc
+    else:
+        import grpc
+        from Plc.Gds import IDataAccessService_pb2_grpc as data_access_grpc
+        from Plc.Gds import ISubscriptionService_pb2_grpc as subscription_grpc
 except ImportError as exc:  # pragma: no cover - reported when a real PLC is used
     raise ImportError(
         "PLCnext GDS dependencies are missing. Set PYTHONPATH to the directory "
@@ -52,7 +59,7 @@ class PlcSendError(PlcGdsError):
     """A submitted CAN frame was rejected or its result is uncertain."""
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class PlcCanStatus:
     rx_ready: bool
     rx_diag: int
@@ -68,7 +75,7 @@ class PlcCanStatus:
     tx_module_pending: int
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class PlcBatchStatus:
     result_sequence: int
     ready: bool
@@ -79,7 +86,7 @@ class PlcBatchStatus:
     tx_fault: bool
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class StagedCanBatch:
     count: int
     write: grpc.Future
@@ -232,30 +239,37 @@ class PlcGdsCan:
             deadline = time.monotonic() + (timeout if timeout is not None else self.timeout)
             expected_sequence = (self._wait_for_tx_ready(deadline) % LAST_SEQUENCE) + 1
 
-            items = self._frame_write_items(frame)
+            request = (grpc.frame_write_request(self.prefix, frame) if USE_HTTP2 else
+                       data_access.IDataAccessServiceWriteRequest(data=self._frame_write_items(frame)))
             self._check_write_result(
                 self._data_stub.Write(
-                    data_access.IDataAccessServiceWriteRequest(data=items),
+                    request,
                     timeout=max(0.1, deadline - time.monotonic()),
                 )._ReturnValue,
                 "write CanTxFrame",
             )
 
-            sequence_item = self._write_item(
-                self.prefix + "CanTxSubmitSequence",
-                arp_types.CT_Uint32,
-                Uint32Value=expected_sequence,
-            )
             self._check_write_result(
                 self._data_stub.Write(
-                    data_access.IDataAccessServiceWriteRequest(data=[sequence_item]),
+                    self._sequence_request("CanTxSubmitSequence", expected_sequence),
                     timeout=max(0.1, deadline - time.monotonic()),
                 )._ReturnValue,
                 "submit CanTxSubmitSequence",
             )
 
+            if USE_HTTP2:
+                # The PLC has a 5 ms cyclic task. Avoid querying before it sees the submission.
+                time.sleep(min(0.005, max(0, deadline - time.monotonic())))
             while time.monotonic() < deadline:
-                result_sequence, _, _, fault, _, result = self._read_single_status(deadline)
+                if USE_HTTP2:
+                    sequence_value, fault_value, result_value = self._read_variables(
+                        ("CanTxResultSequence", "CanTxFault", "CanTxResult"), deadline - time.monotonic()
+                    )
+                    result_sequence, fault, result = (
+                        sequence_value.Uint32Value, fault_value.BoolValue, result_value.Uint8Value
+                    )
+                else:
+                    result_sequence, _, _, fault, _, result = self._read_single_status(deadline)
                 if fault:
                     raise PlcSendError(
                         "PLC CAN transmit fault is latched; restart the PLC application"
@@ -295,18 +309,21 @@ class PlcGdsCan:
             self._ensure_no_unconfirmed_batch()
             if self._staged_batch is not None and not self._staged_batch.write.done():
                 raise PlcSendError("a PLC CAN batch upload is already in flight")
-            items = [
-                self._write_item(
-                    self.prefix + "CanBatchPayload",
-                    arp_types.CT_Array,
-                    ArrayValue=self._pack_batch(frames),
-                ),
-                self._write_item(
-                    self.prefix + "CanBatchCount", arp_types.CT_Int16, Int16Value=len(frames)
-                ),
-            ]
+            if USE_HTTP2:
+                request = grpc.batch_write_request(self.prefix, self._batch_words(frames), len(frames))
+            else:
+                request = data_access.IDataAccessServiceWriteRequest(data=[
+                    self._write_item(
+                        self.prefix + "CanBatchPayload",
+                        arp_types.CT_Array,
+                        ArrayValue=self._pack_batch(frames),
+                    ),
+                    self._write_item(
+                        self.prefix + "CanBatchCount", arp_types.CT_Int16, Int16Value=len(frames)
+                    ),
+                ])
             write = self._data_stub.Write.future(
-                data_access.IDataAccessServiceWriteRequest(data=items), timeout=self.timeout
+                request, timeout=self.timeout
             )
             self._staged_batch = StagedCanBatch(len(frames), write)
             return self._staged_batch
@@ -339,12 +356,13 @@ class PlcGdsCan:
             raise PlcSendError("timed out waiting for PLC CAN batch readiness")
 
         sequence = (status.result_sequence % LAST_SEQUENCE) + 1
-        commit = self._write_item(
-            self.prefix + "CanBatchSubmitSequence", arp_types.CT_Uint32, Uint32Value=sequence
-        )
         self._unconfirmed_batch = sequence
         try:
-            self._write_batch_items([commit], deadline, "commit PLC CAN batch")
+            self._write_batch_request(
+                self._sequence_request("CanBatchSubmitSequence", sequence), deadline, "commit PLC CAN batch"
+            )
+            if USE_HTTP2:
+                time.sleep(min(0.005, max(0, deadline - time.monotonic())))
             while time.monotonic() < deadline:
                 status = self.read_batch_status(min(self.timeout, deadline - time.monotonic()))
                 if status.result_sequence == sequence:
@@ -387,20 +405,28 @@ class PlcGdsCan:
                 "check the PLC sequence before sending again"
             )
 
-    def _write_batch_items(self, items: list, deadline: float, action: str) -> None:
+    def _sequence_request(self, name: str, sequence: int):
+        name = self.prefix + name
+        if USE_HTTP2:
+            return grpc.sequence_write_request(name, sequence)
+        return data_access.IDataAccessServiceWriteRequest(data=[
+            self._write_item(name, arp_types.CT_Uint32, Uint32Value=sequence)
+        ])
+
+    def _write_batch_request(self, request, deadline: float, action: str) -> None:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise PlcGdsError(f"{action}: deadline expired")
         results = self._data_stub.Write(
-            data_access.IDataAccessServiceWriteRequest(data=items),
+            request,
             timeout=min(self.timeout, remaining),
         )._ReturnValue
-        if len(results) != len(items):
+        if len(results) != 1:
             raise PlcGdsError(f"{action}: incomplete response")
         self._check_write_result(results, action)
 
     @staticmethod
-    def _pack_batch(frames: list[CanFrame]):
+    def _batch_words(frames: list[CanFrame]):
         words = []
         for frame in frames:
             flags = (int(frame.extended) << 29) | (int(frame.remote) << 30)
@@ -412,9 +438,13 @@ class PlcGdsCan:
                 int.from_bytes(payload[4:], "little"),
             ))
         words.extend([0] * (BATCH_WORDS - len(words)))
+        return words
+
+    @classmethod
+    def _pack_batch(cls, frames: list[CanFrame]):
         return arp_types.TypeArray(ArrayElements=[
             arp_types.ObjectType(TypeCode=arp_types.CT_Uint32, Uint32Value=word)
-            for word in words
+            for word in cls._batch_words(frames)
         ])
 
     def read_batch_status(self, timeout: float | None = None) -> PlcBatchStatus:
@@ -502,11 +532,13 @@ class PlcGdsCan:
 
     def _read_variables(self, variables: tuple[str, ...], timeout: float | None = None) -> list:
         names = [self.prefix + name for name in variables]
-        reply = self._data_stub.Read(
-            data_access.IDataAccessServiceReadRequest(portNames=names),
-            timeout=self.timeout if timeout is None else max(0.001, timeout),
-        )
-        items = reply._ReturnValue
+        timeout = self.timeout if timeout is None else max(0.001, timeout)
+        if USE_HTTP2:
+            items = grpc.read_ports(self._channel, names, timeout)
+        else:
+            items = self._data_stub.Read(
+                data_access.IDataAccessServiceReadRequest(portNames=names), timeout=timeout
+            )._ReturnValue
         if len(items) != len(names):
             raise PlcGdsError("PLC returned incomplete CAN status")
         values = []
@@ -539,12 +571,12 @@ class PlcGdsCan:
     def _receive_loop(self) -> None:
         while not self._stopped.is_set():
             try:
-                with self._subscription() as read:
+                with (self._poll_rx() if USE_HTTP2 else self._subscription()) as read:
                     while not self._stopped.is_set():
                         values = read()
                         if values:
                             self._consume_snapshot(values)
-                        self._stopped.wait(0.10)
+                        self._stopped.wait(0.005 if USE_HTTP2 else 0.10)
             except (grpc.RpcError, PlcGdsError, ValueError) as exc:
                 if self._stopped.is_set():
                     return
@@ -552,8 +584,68 @@ class PlcGdsCan:
                 self._stopped.wait(1.0)
 
     @contextmanager
+    def _poll_rx(self):
+        # Runtime 22.0 cannot subscribe to this nested array, but can read slices.
+        # Read metadata and the next window together, then verify each slot's sequence.
+        names = [self.prefix + name for name in RX_VARIABLES if name != "CanRxHistory"]
+        history = self.prefix + "CanRxHistory"
+        observed_count = observed_index = None
+        window_size = 32
+        full_ring = False
+        with closing(grpc.insecure_channel(f"unix:{self.socket_path}")) as channel:
+            def read():
+                nonlocal observed_count, observed_index, window_size, full_ring
+                ranges = []
+                if full_ring:
+                    ranges = [(0, HISTORY_SIZE)]
+                    ports = [history]
+                elif observed_count is None or self._last_rx_count is None:
+                    ports = []
+                else:
+                    backlog = (observed_count - self._last_rx_count) % LAST_SEQUENCE
+                    backlog = min(backlog, HISTORY_SIZE)
+                    start = (observed_index + 1 - backlog) % HISTORY_SIZE
+                    length = min(HISTORY_SIZE, max(window_size, backlog + 16))
+                    end = min(start + length, HISTORY_SIZE)
+                    ranges = [(start, end)]
+                    if start + length > HISTORY_SIZE:
+                        ranges.append((0, start + length - HISTORY_SIZE))
+                    ports = [f"{history}[{start}:{end - 1}]" for start, end in ranges]
+                items = grpc.read_ports(channel, names + ports, self.timeout)
+                if len(items) != len(names) + len(ports) or any(item.Error for item in items[:len(names)]):
+                    raise PlcGdsError("PLC CAN history is unavailable")
+                ready, count, index, overrun, bus_off, invalid = (item.Value for item in items[:len(names)])
+                previous = observed_count
+                observed_count, observed_index = count.Uint32Value, index.Int16Value
+                if previous is not None and observed_count >= previous:
+                    window_size = min(64, max(16, (observed_count - previous) * 2 + 8))
+                slots = [None] * HISTORY_SIZE
+                for (start, end), item in zip(ranges, items[len(names):]):
+                    value = item.Value
+                    if not item.Error and value.Array is not None:
+                        entries = grpc.history_entries(value.Array)
+                    elif not item.Error and end == start + 1 and value.Struct is not None:
+                        entries = [grpc.length_field(b"\x7a", value.Struct)]
+                    else:
+                        entries = []
+                    if len(entries) != end - start:
+                        if full_ring:
+                            raise PlcGdsError("PLC CAN history has an invalid size")
+                        full_ring = True
+                        return None
+                    slots[start:end] = entries
+                return ready, count, index, slots, overrun, bus_off, invalid
+
+            yield read
+
+    @contextmanager
     def _subscription(self) -> Iterator[Callable[[], tuple]]:
-        channel = grpc.insecure_channel(f"unix:{self.socket_path}")
+        with closing(grpc.insecure_channel(f"unix:{self.socket_path}")) as channel:
+            with self._subscribe_on(channel) as read:
+                yield read
+
+    @contextmanager
+    def _subscribe_on(self, channel) -> Iterator[Callable[[], tuple]]:
         stub = subscription_grpc.ISubscriptionServiceStub(channel)
         handle = stub.CreateSubscription(
             subscriptions.ISubscriptionServiceCreateSubscriptionRequest(
@@ -632,7 +724,6 @@ class PlcGdsCan:
                     ),
                     timeout=2,
                 )
-            channel.close()
 
     def _consume_snapshot(self, values: tuple) -> None:
         rx_ready, count, index, ring, overrun, bus_off, invalid = values
@@ -661,22 +752,32 @@ class PlcGdsCan:
 
         previous = self._last_rx_count
         delta = current - previous if current >= previous else LAST_SEQUENCE - previous + current
-        self._last_rx_count = current
+        if not USE_HTTP2:
+            self._last_rx_count = current
         available = min(delta, HISTORY_SIZE)
         missed = delta - available
         if current < previous and delta > HISTORY_SIZE:
+            self._last_rx_count = current
             self.log.warning(f"PLC CAN receive sequence reset; resumed at {current}")
             return
 
-        frames = ring.ArrayValue.ArrayElements
+        frames = ring if USE_HTTP2 else ring.ArrayValue.ArrayElements
         if len(frames) != HISTORY_SIZE or not 0 <= index.Int16Value < HISTORY_SIZE:
             raise PlcGdsError("unexpected PLC CAN history size or write index")
+
+        if USE_HTTP2 and missed:
+            self._last_rx_count = (current - available - 1) % LAST_SEQUENCE + 1
 
         for offset in range(available - 1, -1, -1):
             expected = (current - offset - 1) % LAST_SEQUENCE + 1
             slot = (index.Int16Value - offset) % HISTORY_SIZE
-            elements = frames[slot].StructValue.StructElements
+            if USE_HTTP2 and frames[slot] is None:
+                break
+            frame_value = grpc.decode_history_slot(frames[slot]) if USE_HTTP2 else frames[slot]
+            elements = frame_value.StructValue.StructElements
             if len(elements) != 7:
+                if USE_HTTP2:
+                    break
                 missed += 1
                 continue
             used, can_id, dlc, sequence, extended, remote, payload = elements
@@ -686,6 +787,10 @@ class PlcGdsCan:
                 or int(sequence.Uint32Value) != expected
                 or not 0 <= size <= 8
             ):
+                # Direct GDS reads can straddle a PLC cycle. Retry this sequence on
+                # the next snapshot while it is still retained in the ring.
+                if USE_HTTP2:
+                    break
                 missed += 1
                 continue
             data = bytes(
@@ -699,6 +804,8 @@ class PlcGdsCan:
                 remote=bool(remote.BoolValue),
             )
             self._queue_frame(frame)
+            if USE_HTTP2:
+                self._last_rx_count = expected
 
         if missed:
             self.log.warning(f"PLC CAN receive missed {missed} frame(s)")

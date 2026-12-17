@@ -16,13 +16,24 @@ import signal
 import subprocess
 import sys
 import tarfile
+from threading import Thread
 import time
 
 
 ROOT = Path("/opt/canloader")
 PROJECTS = Path("/opt/plcnext/projects")
+MEGA = os.uname().machine == "armv7l"
+if MEGA:
+    os.environ["CANLOADER_GDS_TRANSPORT"] = "http2"
+    os.environ["PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION"] = "python"
 FIRMWARE_VERSION = "Arpversion: 26.0.5.107"
 DRIVER_INSTALL_REQUIRED = 3
+JOB_NAME = re.compile(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{12}(?:-(upgrade|environment))?")
+LEGACY_LOG = re.compile(r"upgrade-(?:\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:_\d+)?|latest|previous)\.log")
+JOB_FILES = {"device_job.py", "dependencies.json", "output.log", "exit"}
+MAX_LOG_BYTES = 2 * 1024 * 1024
+JOB_LIMITS = {"upgrade": 5, "environment": 2}
+LOG_GAP = b"\n[Older output omitted. The end of this log is recorded when the job finishes.]\n"
 
 
 class DriverInstallRequired(RuntimeError):
@@ -40,8 +51,175 @@ def exclusive(path):
 
 
 def fingerprint(path):
+    digest = hashlib.sha256()
     with path.open("rb") as source:
-        return hashlib.file_digest(source, "sha256").hexdigest()
+        for block in iter(lambda: source.read(256 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def unpack_runtime(archive_path, target):
+    """Extract only ordinary files and directories into a new, private staging area."""
+    target.mkdir(mode=0o700)
+    with tarfile.open(archive_path) as archive:
+        for member in archive:
+            relative = Path(member.name)
+            if relative.is_absolute() or ".." in relative.parts or not relative.parts:
+                raise RuntimeError("Invalid package path.")
+            dest = target / relative
+            if member.isdir():
+                dest.mkdir(parents=True, exist_ok=True)
+            elif member.isfile():
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with archive.extractfile(member) as source, dest.open("xb") as output:
+                    shutil.copyfileobj(source, output)
+                dest.chmod(member.mode & 0o755)
+            else:
+                raise RuntimeError("Unsupported package entry.")
+
+
+def check_imports(release, dependencies):
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join((str(release / "python"), str(dependencies))))
+    result = subprocess.run(
+        [sys.executable, "-B", "-s", "-c", "import canloader.plc_gds, canloader.params"],
+        env=env, cwd=ROOT, capture_output=True, text=True, timeout=20,
+    )
+    if result.returncode:
+        raise RuntimeError(f"PLC Python {sys.version.split()[0]} dependency check failed: "
+                           + (result.stderr or result.stdout)[-600:])
+
+
+@contextmanager
+def history_lock(root):
+    with (root / "job-history.lock").open("a+b") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def completed_jobs(jobs):
+    if not jobs.is_dir() or jobs.is_symlink():
+        return []
+    completed = []
+    for folder in jobs.iterdir():
+        status = folder / "exit"
+        if (JOB_NAME.fullmatch(folder.name) and not folder.is_symlink() and folder.is_dir()
+                and not status.is_symlink() and status.is_file()):
+            completed.append((status.stat().st_mtime_ns, folder))
+    return [folder for _, folder in sorted(completed, reverse=True)]
+
+
+def remove_artifact(path):
+    if path.is_symlink() or not path.is_dir():
+        path.unlink(missing_ok=True)
+    else:
+        shutil.rmtree(path)
+
+
+def job_kind(folder):
+    kind = JOB_NAME.fullmatch(folder.name)[1]
+    if kind:
+        return kind
+    log = folder / "output.log"
+    if log.is_file() and not log.is_symlink():
+        with log.open("rb") as source:
+            start = source.read(4096)
+        if b"ENV_STAGE " in start or b"Discovered: net=" in start:
+            return "environment"
+    return "upgrade"
+
+
+def finish_job(job, code):
+    with history_lock(job.parent):
+        for path in job.iterdir():
+            if path.name not in JOB_FILES:
+                remove_artifact(path)
+        result = job / "exit.tmp"
+        result.write_text(str(code), encoding="ascii")
+        result.replace(job / "exit")
+        remaining = JOB_LIMITS.copy()
+        for folder in completed_jobs(job.parent):
+            kind = job_kind(folder)
+            if remaining[kind] == 0:
+                shutil.rmtree(folder)
+                continue
+            remaining[kind] -= 1
+            for path in folder.iterdir():
+                if path.name not in JOB_FILES:
+                    remove_artifact(path)
+            log = folder / "output.log"
+            if not log.is_symlink() and log.is_file() and log.stat().st_size > MAX_LOG_BYTES:
+                limited = folder / "output.tmp"
+                with log.open("rb") as source, limited.open("wb") as output:
+                    copy_job_log(source, output)
+                limited.replace(log)
+
+
+def clear_history():
+    with exclusive(ROOT / "web-upgrade.lock"), exclusive(ROOT / "upgrade.lock"):
+        jobs = ROOT / "jobs"
+        if jobs.is_dir() and not jobs.is_symlink():
+            with history_lock(jobs):
+                for folder in completed_jobs(jobs):
+                    shutil.rmtree(folder)
+        for path in ROOT.iterdir():
+            if LEGACY_LOG.fullmatch(path.name) and not path.is_symlink() and path.is_file():
+                path.unlink()
+
+
+def copy_job_log(source, output, limit=MAX_LOG_BYTES):
+    tail_limit = limit // 8
+    remaining = limit - tail_limit - len(LOG_GAP)
+    tail = b""
+    clipped = False
+    while chunk := source.read(64 * 1024):
+        if remaining:
+            output.write(chunk[:remaining])
+            used = min(remaining, len(chunk))
+            remaining -= used
+            chunk = chunk[used:]
+        if chunk:
+            tail += chunk
+            if len(tail) > tail_limit:
+                if not clipped:
+                    output.write(LOG_GAP)
+                    clipped = True
+                tail = tail[-tail_limit:]
+    if clipped and b"\n" in tail:
+        tail = tail.partition(b"\n")[2]
+    output.write(tail)
+
+
+@contextmanager
+def capture_job_log(path):
+    sys.stdout.flush()
+    sys.stderr.flush()
+    read_fd, write_fd = os.pipe()
+    with path.open("wb", buffering=0) as output, os.fdopen(read_fd, "rb", buffering=0) as source:
+        writer = Thread(target=copy_job_log, args=(source, output))
+        stdout, stderr = os.dup(1), os.dup(2)
+        writer.start()
+        try:
+            os.dup2(write_fd, 1)
+            os.dup2(write_fd, 2)
+            os.close(write_fd)
+            yield
+        finally:
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os.dup2(stdout, 1)
+            os.dup2(stderr, 2)
+            os.close(stdout)
+            os.close(stderr)
+            writer.join()
+
+
+def publish_runtime(job):
+    runtime = ROOT / "runtime"
+    runtime.mkdir(exist_ok=True)
+    for name in ("device_job.py", "dependencies.json"):
+        pending = runtime / f".{name}.{job.name}"
+        shutil.copyfile(job / name, pending)
+        pending.replace(runtime / name)
 
 
 def dependency_manifest(job):
@@ -51,6 +229,10 @@ def dependency_manifest(job):
         Path(name).is_absolute() or ".." in Path(name).parts for name in expected
     ):
         raise RuntimeError("Invalid upgrade dependency manifest.")
+    abi = f"cpython-{sys.version_info.major}{sys.version_info.minor}"
+    runtime_module = "mega_power.py" if MEGA else f"grpc/_cython/cygrpc.{abi}-x86_64-linux-gnu.so"
+    if sys.implementation.name != "cpython" or sys.abiflags or runtime_module not in expected:
+        raise RuntimeError(f"PLC Python ABI mismatch ({abi}). Reconnect and check the environment.")
     return ROOT / "dependencies" / fingerprint(manifest), expected
 
 
@@ -63,8 +245,7 @@ def verify_dependencies(folder, expected):
 
 def find_dependencies(job):
     cache, expected = dependency_manifest(job)
-    choices = (cache, Path("/opt/plcnext/canlog/deps"), *(ROOT / "releases").glob("*/deps"))
-    return next((path for path in choices if verify_dependencies(path, expected)), None)
+    return cache if verify_dependencies(cache, expected) else None
 
 
 def matches_driver(installed, packaged):
@@ -77,7 +258,7 @@ def matches_driver(installed, packaged):
 
 
 def run_loader(release, dependencies, firmware=None, *, net=None, discover=False):
-    command = [sys.executable, "-B", "-u", "-m", "canloader", "--storage-dir", str(ROOT),
+    command = [sys.executable, "-B", "-u", "-m", "canloader", "--console-log", "--storage-dir", str(ROOT),
                "--deps", str(dependencies)]
     command.extend(["--firmware", str(firmware)] if firmware else ["--discover" if discover else "--check"])
     if net is not None:
@@ -116,7 +297,26 @@ def wait_for_can(release, dependencies):
     raise RuntimeError("The CAN interface is not ready.")
 
 
-def provision_driver(release, dependencies, password, job_id, *, install=True, check_running=True):
+def project_signature(entry, files):
+    return hashlib.sha256(json.dumps([entry or "", files], sort_keys=True).encode()).hexdigest()
+
+
+def active_project_signature(current, installed):
+    if installed.is_symlink() or (installed.exists() and not installed.is_dir()):
+        raise RuntimeError("Unsupported PCWE project directory.")
+    files = {}
+    for path in installed.rglob("*"):
+        if path.is_symlink() or len(files) >= 64:
+            raise RuntimeError("Unsupported PCWE project contents.")
+        if path.is_file():
+            if path.stat().st_size > 16777216:
+                raise RuntimeError("PCWE project file is too large.")
+            files[path.relative_to(installed).as_posix()] = fingerprint(path)
+    return project_signature(os.readlink(current) if current.is_symlink() else "", files)
+
+
+def provision_driver(release, dependencies, password, job_id, *, install=True, check_running=True,
+                     project="hyper", expected=None):
     packaged = release / "PCWE"
     installed = PROJECTS / "PCWE"
     current = PROJECTS / "current"
@@ -126,36 +326,77 @@ def provision_driver(release, dependencies, password, job_id, *, install=True, c
     if previous not in {None, "Default", "PCWE"} or installed.is_symlink():
         raise RuntimeError("Another PLC project is installed. Ask an engineer to verify the CAN interface.")
 
+    if expected is not None and active_project_signature(current, installed) != expected:
+        raise RuntimeError("The active PLC project changed. Recheck the environment before deploying.")
+    def verify():
+        wait_for_can(release, dependencies)
     if previous == "PCWE" and matches_driver(installed, packaged):
         print("Verified that the active CAN driver matches the uploaded package.")
         if check_running:
-            wait_for_can(release, dependencies)
+            verify()
         return
-    if installed.exists() and (not installed.is_dir() or any(installed.iterdir())):
+    if expected is None and installed.exists() and (not installed.is_dir() or any(installed.iterdir())):
         raise RuntimeError("A different PCWE project is already installed. An engineer must integrate the CAN interface first.")
     if not install:
         raise DriverInstallRequired("Install the CAN driver before querying devices.")
 
     def service(action):
-        subprocess.run(["sudo", "-S", "-p", "", "/bin/systemctl", action, "plcnext"],
-                       input=password + "\n", text=True, check=True, timeout=110)
+        command = ["/etc/init.d/plcnext", action] if project == "mega" else ["/bin/systemctl", action, "plcnext"]
+        result = subprocess.run(["sudo", "-S", "-p", "", *command],
+                                input=password + "\n", text=True, timeout=110)
+        if project == "mega" and action == "stop":
+            # The SysV script on Runtime 22.0 can return 1 after stopping successfully.
+            for _ in range(25):
+                running = False
+                for process in Path("/proc").iterdir():
+                    if not process.name.isdecimal():
+                        continue
+                    try:
+                        executable = (process / "cmdline").read_bytes().split(b"\0", 1)[0]
+                    except (FileNotFoundError, ProcessLookupError, PermissionError):
+                        continue
+                    if executable.rsplit(b"/", 1)[-1] == b"Arp.System.Application":
+                        running = True
+                        break
+                if not running:
+                    return
+                time.sleep(0.2)
+            raise RuntimeError("PLC Runtime is still running after stop. The active project was not switched.")
+        result.check_returncode()
 
     backup = PROJECTS / f".canloader-backup-{job_id}"
     staging = PROJECTS / f".canloader-stage-{job_id}"
     shutil.copytree(packaged, staging)
     switched = False
-    print("Installing the CAN driver. PLC Runtime will restart.")
+    replacing_from_copy = False
     try:
+        print("Installing the CAN driver. PLC Runtime will restart.")
         service("stop")
+    except Exception:
+        shutil.rmtree(staging)
+        raise
+    try:
         if installed.exists():
-            installed.rename(backup)
+            try:
+                installed.rename(backup)
+            except OSError as exc:
+                if exc.errno != errno.EXDEV or expected is None:
+                    raise
+                # OverlayFS cannot rename a directory inherited from its lower layer.
+                shutil.copytree(installed, backup)
+                if active_project_signature(current, backup) != expected:
+                    raise RuntimeError("The PLC project backup could not be verified.")
+                replacing_from_copy = True
+                shutil.rmtree(installed)
         staging.rename(installed)
         switched = True
         if previous != "PCWE":
             staging.symlink_to("PCWE")
             staging.replace(current)
         service("start")
-        wait_for_can(release, dependencies)
+        verify()
+        if backup.exists():
+            print(f"Previous PLC project saved at {backup}")
     except Exception:
         print("Could not deploy the CAN driver. Restoring the original PLC project.")
         # Stop and start are retried manually if systemd reports that access is denied.
@@ -164,7 +405,11 @@ def provision_driver(release, dependencies, password, job_id, *, install=True, c
         finally:
             if switched:
                 installed.rename(PROJECTS / f".canloader-failed-{job_id}")
-            if backup.exists():
+            elif staging.is_dir():
+                shutil.rmtree(staging)
+            if replacing_from_copy and installed.exists():
+                shutil.rmtree(installed)
+            if backup.exists() and not installed.exists():
                 backup.rename(installed)
             if previous != "PCWE" and current.is_symlink() and os.readlink(current) == "PCWE":
                 if previous is None:
@@ -176,10 +421,13 @@ def provision_driver(release, dependencies, password, job_id, *, install=True, c
         raise
 
 
-def upgrade(job, password, *, net=None, discover=False, install=False, release_digest=None):
+def upgrade(job, password, *, net=None, discover=False, install=False, release_digest=None, expected=None):
     version = Path("/etc/plcnext/arpversion").read_text()
-    if (FIRMWARE_VERSION not in version.splitlines()
-            or os.uname().machine != "x86_64" or sys.version_info[:2] != (3, 12)
+    if MEGA:
+        if "Arpversion: 22.0." not in version or "Yocto_AXCF2152-" not in version:
+            raise RuntimeError("The CAN driver requires AXC F 2152 Runtime 22.0.")
+    elif (FIRMWARE_VERSION not in version.splitlines()
+            or os.uname().machine != "x86_64"
             or "Yocto_AXCF3152-" not in version):
         raise RuntimeError("The CAN driver requires an AXC F 3152 running PLCnext Runtime 26.0.5.107.")
     if not discover:
@@ -196,14 +444,15 @@ def upgrade(job, password, *, net=None, discover=False, install=False, release_d
         with exclusive(ROOT / "upgrade.lock"):
             if cancel_before_flashing(job / "cancel"):
                 return 130
+            if discover:
+                print("ENV_STAGE dependencies")
             dependencies = find_dependencies(job)
             if dependencies is None and (job / "dependencies.tar.gz").is_file():
                 print("Extracting and verifying Python dependencies.")
-                cache, expected = dependency_manifest(job)
+                cache, manifest = dependency_manifest(job)
                 temporary_deps = job / "deps"
-                with tarfile.open(job / "dependencies.tar.gz") as archive:
-                    archive.extractall(temporary_deps, filter="data")
-                if not verify_dependencies(temporary_deps, expected):
+                unpack_runtime(job / "dependencies.tar.gz", temporary_deps)
+                if not verify_dependencies(temporary_deps, manifest):
                     raise RuntimeError("Python dependency verification failed.")
                 cache.parent.mkdir(exist_ok=True)
                 if cache.exists():
@@ -215,20 +464,28 @@ def upgrade(job, password, *, net=None, discover=False, install=False, release_d
             else:
                 raise RuntimeError("The deployed Python dependencies are missing. Run the environment check again.")
             (job / "dependencies.tar.gz").unlink(missing_ok=True)
+            if discover:
+                print("ENV_STAGE runtime")
             if not release_digest and not release.is_dir():
                 release.parent.mkdir(exist_ok=True)
                 temporary = job / "release"
-                temporary.mkdir()
-                with tarfile.open(payload) as archive:
-                    archive.extractall(temporary, filter="data")
+                unpack_runtime(payload, temporary)
+                check_imports(temporary, dependencies)
                 temporary.rename(release)
+            else:
+                check_imports(release, dependencies)
             payload.unlink(missing_ok=True)
             if cancel_before_flashing(job / "cancel"):
                 return 130
-            provision_driver(release, dependencies, password, job.name,
-                             install=not discover or install, check_running=not discover)
             if discover:
-                return run_loader(release, dependencies, discover=True)
+                print("ENV_STAGE driver")
+            provision_driver(release, dependencies, password, job.name,
+                             install=not discover or install, check_running=not discover or expected is not None,
+                             expected=expected, project="mega" if MEGA else "hyper")
+            if discover:
+                print("ENV_STAGE discovery")
+                publish_runtime(job)
+                return 0 if expected is not None else run_loader(release, dependencies, discover=True)
         if cancel_before_flashing(job / "cancel"):
             return 130
         with gzip.open(packed_image, "rb") as source, image.open("xb") as output:
@@ -237,15 +494,19 @@ def upgrade(job, password, *, net=None, discover=False, install=False, release_d
         return run_loader(release, dependencies, image, net=net)
 
 
-def start_worker(job, arguments):
+def start_worker(job, arguments, *, detached=False):
     password = sys.stdin.readline().encode("utf-8")
     fifo = job / "credential"
     os.mkfifo(fifo, 0o600)
     unit = "canloader-" + job.name
     try:
-        subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={unit}",
-                        "--property=Type=exec", sys.executable, "-B", "-u",
-                        str(Path(sys.argv[0]).resolve()), "--worker", *arguments], check=True, timeout=8)
+        command = [sys.executable, "-B", "-u", str(Path(sys.argv[0]).resolve()), "--worker", *arguments]
+        if detached:
+            process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                       stderr=subprocess.DEVNULL, start_new_session=True)
+        else:
+            subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={unit}",
+                            "--property=Type=exec", *command], check=True, timeout=8)
         deadline = time.monotonic() + 5
         while True:
             try:
@@ -258,44 +519,45 @@ def start_worker(job, arguments):
         with os.fdopen(writer, "wb") as output:
             output.write(password)
     except Exception:
-        subprocess.run(["systemctl", "--user", "stop", unit], check=False, timeout=5)
+        if detached:
+            if "process" in locals() and process.poll() is None:
+                process.terminate()
+        else:
+            subprocess.run(["systemctl", "--user", "stop", unit], check=False, timeout=5)
         fifo.unlink(missing_ok=True)
         raise
     print(f"PLC_JOB_STARTED {unit}")
 
 
 def run_worker(job, args):
-    with (job / "output.log").open("ab", buffering=0) as output:
-        os.dup2(output.fileno(), 1)
-        os.dup2(output.fileno(), 2)
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     code = 1
     try:
-        fifo = job / "credential"
-        with fifo.open(encoding="utf-8") as source:
-            password = source.readline().rstrip("\n")
-        fifo.unlink()
-        code = upgrade(job, password, net=args.net, discover=args.discover, install=args.install,
-                       release_digest=args.release)
-    except DriverInstallRequired as exc:
-        print(f"ERROR {exc}")
-        code = DRIVER_INSTALL_REQUIRED
-    except Exception as exc:
-        print(f"ERROR {exc}")
+        with capture_job_log(job / "output.log"):
+            try:
+                fifo = job / "credential"
+                with fifo.open(encoding="utf-8") as source:
+                    password = source.readline().rstrip("\n")
+                fifo.unlink()
+                code = upgrade(job, password, net=args.net, discover=args.discover, install=args.install,
+                               release_digest=args.release, expected=args.expected_project)
+            except DriverInstallRequired as exc:
+                print(f"ERROR {exc}")
+                code = DRIVER_INSTALL_REQUIRED
+            except Exception as exc:
+                print(f"ERROR {exc}")
     finally:
-        result = job / "exit.tmp"
-        result.write_text(str(code), encoding="ascii")
-        result.replace(job / "exit")
-        for path in job.iterdir():
-            if path.name.lower().endswith((".hex", ".hex.gz")) or path.name in {"release.tar.gz", "dependencies.tar.gz"}:
-                path.unlink()
+        finish_job(job, code)
 
 
 def main():
     job = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser()
     parser.add_argument("--worker", action="store_true")
+    parser.add_argument("--expected-project")
     parser.add_argument("--probe-deps", action="store_true")
+    parser.add_argument("--clear-history", action="store_true")
+    parser.add_argument("--request-cancel", action="store_true")
     parser.add_argument("--discover", action="store_true")
     parser.add_argument("--install", action="store_true")
     parser.add_argument("--net", type=int, choices=(0, 1))
@@ -307,12 +569,29 @@ def main():
     parser.add_argument("--work-state")
     parser.add_argument("--destination", type=int)
     args = parser.parse_args()
+    if args.expected_project is not None and not re.fullmatch(r"[0-9a-f]{64}", args.expected_project):
+        parser.error("invalid deployment checksum")
     if args.install and not args.discover:
         parser.error("--install requires --discover")
     if args.discover and args.net is not None:
         parser.error("--discover queries both networks")
+    if (args.worker or args.request_cancel
+            or not (args.probe_deps or args.clear_history or args.capture is not None
+                    or args.query or args.work_state or args.params or args.read_can)):
+        if job.parent != ROOT / "jobs" or not JOB_NAME.fullmatch(job.name):
+            parser.error("expected a Canloader job directory")
     if args.worker:
         run_worker(job, args)
+    elif args.request_cancel:
+        with history_lock(job.parent):
+            if not (job / "exit").exists():
+                (job / "cancel").touch()
+    elif args.clear_history:
+        try:
+            clear_history()
+        except RuntimeError as exc:
+            print(exc, file=sys.stderr)
+            return 75
     elif args.probe_deps:
         print("CANLOADER_DEPS_PRESENT" if find_dependencies(job) else "CANLOADER_DEPS_NEEDED")
     elif args.capture is not None:
@@ -324,9 +603,6 @@ def main():
             parser.error("CAN runtime is not deployed")
         release = max(releases, key=lambda path: path.stat().st_mtime)
         dependencies = find_dependencies(job)
-        if dependencies is None:
-            dependencies = next((path for path in (ROOT / "dependencies").glob("*")
-                                 if (path / "grpc").is_dir()), None)
         if dependencies is None:
             parser.error("CAN dependencies are not deployed")
         command = [sys.executable, "-B", "-u", "-m", "canloader.capture",
@@ -352,9 +628,6 @@ def main():
         if release is None or not (release / "python/canloader/telemetry.py").is_file():
             parser.error("CAN runtime is not deployed")
         dependencies = find_dependencies(job)
-        if dependencies is None:
-            dependencies = next((path for path in (ROOT / "dependencies").glob("*")
-                                 if (path / "grpc").is_dir()), None)
         if dependencies is None:
             parser.error("CAN dependencies are not deployed")
         sys.path[:0] = [str(release / "python"), str(dependencies)]
@@ -412,9 +685,6 @@ def main():
             parser.error("CAN runtime is not deployed")
         dependencies = find_dependencies(job)
         if dependencies is None:
-            dependencies = next((path for path in (ROOT / "dependencies").glob("*")
-                                 if (path / "grpc").is_dir()), None)
-        if dependencies is None:
             parser.error("CAN dependencies are not deployed")
         folder = ROOT / "params" / job_id
         command = [sys.executable, "-B", "-u", "-m", "canloader.params",
@@ -436,8 +706,8 @@ def main():
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (release, dependencies))))
         os.execve(sys.executable, command, env)
     else:
-        start_worker(job, sys.argv[1:])
+        start_worker(job, sys.argv[1:], detached=MEGA)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
