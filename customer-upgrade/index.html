@@ -74,7 +74,7 @@
     box-shadow: 0 1px 0 #ffffffcc inset;
   }
   .header-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; }
-  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 auto; flex-wrap: wrap; }
   .brand-mark {
     display: grid;
     place-items: center;
@@ -113,10 +113,10 @@
   #connection-state { padding: 0; background: transparent; color: #475569; font-size: 12px; white-space: nowrap; }
   #connection-state[data-state=connected] { color: #16634f; }
   #connection-state[data-state=failed], #connection-state[data-state=dropped] { color: #942d25; }
-  .pms-readonly-banner { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 9px 16px; border-bottom: 1px solid #7cc4e8; background: #e0f2fe; color: #075985; font-size: 13px; }
-  .pms-readonly-banner strong { font-size: 13px; letter-spacing: .02em; }
+  .pms-readonly-banner { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex-wrap: wrap; padding: 7px 11px; border: 1px solid #7cc4e8; border-radius: 8px; background: #e0f2fe; color: #075985; font-size: 12px; }
+  .pms-readonly-banner strong { font-size: 12px; letter-spacing: .02em; }
   .pms-readonly-banner span { color: #0c4a6e; }
-  .pms-readonly-banner[data-mode="can"] { border-bottom-color: #e8b768; background: #fff0d4; color: #734a13; }
+  .pms-readonly-banner[data-mode="can"] { border-color: #e8b768; background: #fff0d4; color: #734a13; }
   .pms-readonly-banner[data-mode="can"] span { color: #7c4a0d; }
   .plc-program-name { padding-left: 10px; border-left: 1px solid currentColor; font-variant-numeric: tabular-nums; }
   .plc-program-name code { padding: 2px 6px; border-radius: 5px; background: #ffffffb3; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
@@ -1334,6 +1334,11 @@
         <h1>PLC BMS 数据监控工具</h1>
         <p>数据监控 · 参数配置 · 软件升级</p>
       </div>
+      <div id="pms-readonly-banner" class="pms-readonly-banner" role="status" data-mode="pms" hidden>
+        <strong id="plc-program-mode">PMS 只读监控模式</strong>
+        <span id="plc-program-description">仅读取 PMS GDS 过程数据，不启动、不修改、不影响 PMS 正常运行</span>
+        <span class="plc-program-name">当前 PLC 程序：<code id="plc-program-name"></code></span>
+      </div>
     </div>
     <div class="context-bar">
       <div class="operator-controls">
@@ -1386,11 +1391,6 @@
     </button>
   </nav>
 </header>
-<div id="pms-readonly-banner" class="pms-readonly-banner" role="status" data-mode="pms" hidden>
-  <strong id="plc-program-mode">PMS 只读监控模式</strong>
-  <span id="plc-program-description">仅读取 PMS GDS 过程数据，不启动、不修改、不影响 PMS 正常运行</span>
-  <span class="plc-program-name">当前 PLC 程序：<code id="plc-program-name"></code></span>
-</div>
 <dialog id="operator-dialog" class="panel connect-dialog" aria-labelledby="operator-title">
   <h2 id="operator-title">管理员登录</h2>
   <p id="operator-deploy-hint" class="hint" hidden>验证密码后将进入管理员模式并开始部署。</p>
