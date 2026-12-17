@@ -15,7 +15,6 @@ INTEGER_TYPE = re.compile(r"([USiI])(8|16|32|64)(?:R)?", re.I)
 SUB_INDEX = re.compile(r"(\d+)(?:\s*[-–~～]\s*(\d+))?")
 UNIT = re.compile(r"单位\s*[:：]\s*(?:(\d+(?:\.\d+)?)\s*)?([^\s，。；;,）)(（]+)", re.I)
 MAX_BATCH_LINE = 256 * 1024
-STALE_SECONDS = 12
 
 
 def index_fields(workbook):
@@ -109,10 +108,8 @@ class CanFeed:
         with self.lock:
             self.last_request = now
             result = {"state": self.state, "error": self.error, "clusters": sorted(self.values),
-                      "values": {key: {"text": text, "stale": now - received > STALE_SECONDS}
+                      "values": {key: {"text": text}
                                  for key, (text, received) in self.values.get(address, {}).items()}}
-            if self.last_batch is not None and now - self.last_batch > STALE_SECONDS and result["state"] == "ready":
-                result["state"] = "delayed"
         return result
 
     def clear_measurements(self, address, mains):

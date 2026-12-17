@@ -806,7 +806,6 @@
   }
   .signal-table td, .parameter-table td { padding: 9px 12px; border-bottom: 1px solid #eef2f6; }
   .signal-table tbody tr:last-child td, .parameter-table tbody tr:last-child td { border-bottom: 0; }
-  [data-live-stale="true"] { color: var(--muted); }
   .signal-table .empty-cell, .parameter-table .empty-cell { padding: 30px 14px; color: var(--muted); font-size: 13px; line-height: 1.5; text-align: center; }
   .table-empty { margin: 0; padding: 26px 14px 10px; color: var(--muted); font-size: 13px; line-height: 1.5; text-align: center; }
   .chart-placeholder {
@@ -1558,7 +1557,7 @@
                     <button id="storage-toggle" type="button" disabled>开始存储</button>
                     <button id="data-install-and-query" class="outline" type="button" hidden>安装 CAN 驱动并查询</button>
                   </div>
-                  <label class="data-control"><span>刷新</span>
+                  <label class="data-control" hidden><span>刷新</span>
                     <select id="data-refresh" disabled>
                       <option value="1000" selected>1 s</option>
                       <option value="2000">2 s</option>
@@ -3505,17 +3504,16 @@
       ? count
         ? `${entries.slice(0, 3).map(value => `[${value.index}] ${value.text}`).join('、')}`
           + (entries.length > 3 ? ` … 已收 ${entries.length}/${count} 项` : `（${entries.length}/${count} 项）`)
-        : entries.map(value => value.stale ? `${value.text}（过期）` : value.text).join('、')
+        : entries.map(value => value.text).join('、')
       : count ? `等待数据（${count} 项）` : '—';
     if (language === 'en' && !count && entries.length) {
       const entry = entries[0];
       const label = detailEnums.get(element)?.[Number(entry.text)];
       const value = entry.text.replace(/ 次$/, ' cycles');
-      text = (label ? `${value} · ${label}` : value) + (entry.stale ? ' (stale)' : '');
+      text = label ? `${value} · ${label}` : value;
     }
     if (prefix && !count && text !== '—') text = `${prefix}${text}`;
     if (element.textContent !== text) element.textContent = text;
-    element.dataset.liveStale = String(entries.length > 0 && entries.every(value => value.stale));
   }
   function bindEnumValue(element, main, sub, description) {
     element.dataset.enumMain = main;
@@ -3548,7 +3546,7 @@
       const main = Number.parseInt(key, 10);
       if (measurementKind(main)) {
         delete current[key];
-        if (value.text !== '—') retained[key] = {text: value.text, stale: false};
+        if (value.text !== '—') retained[key] = {text: value.text};
       }
     }
     retainedMeasurements.set(clusterAddress, retained);
@@ -3719,15 +3717,14 @@
           pages.get(page).push([
             clusterAddress, page, localized(main, 'category'), main.index, sub, localized(field),
             language === 'en' ? point.text.replace(/ 次$/, ' cycles') : point.text, field.type || '', localized(field, 'description'), exportedAt,
-            language === 'en' ? (point.stale ? 'Yes' : 'No') : (point.stale ? '是' : '否'),
           ]);
         }
       }
     }
     return [...pages.entries()].map(([page, rows]) => {
       const header = language === 'en'
-        ? ['Cluster address', 'Page', 'Group', 'Main index', 'Subindex', 'Variable', 'Value', 'Type', 'Description', 'Exported at', 'Stale']
-        : ['簇地址', '导出sheet名', '信息名称', '主索引', '子索引', '变量名称', '数值', '类型', '说明', '导出时间', '是否过期'];
+        ? ['Cluster address', 'Page', 'Group', 'Main index', 'Subindex', 'Variable', 'Value', 'Type', 'Description', 'Exported at']
+        : ['簇地址', '导出sheet名', '信息名称', '主索引', '子索引', '变量名称', '数值', '类型', '说明', '导出时间'];
       const lines = [header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
       return {page, content: `\uFEFF${lines}\r\n`};
     });
@@ -3866,7 +3863,7 @@
       setLiveStatus('连接 PLC 并查询设备后开始读取 CAN 报文。');
       return scheduleLive(1000);
     }
-    if (measurementQuery) return scheduleLive(300);
+    if (measurementQuery) return scheduleLive(100);
     livePolling = true;
     const address = clusterAddress;
     const {token} = template.data;
@@ -3876,7 +3873,6 @@
     const current = () => canPollLive() && clusterAddress === address
       && template.data?.token === token && session === generation && refresh === measurementRefresh
       && queryRevision === overviewQueryRevision;
-    let delay = Number(byId('data-refresh').value);
     try {
       livePollRequest = fetch(`/can-data?${address}&${token}`, {headers, signal: AbortSignal.timeout(5000)});
       const response = await livePollRequest;
@@ -3898,7 +3894,6 @@
         'query-required': '请到状态概览点击「开始查询」。',
         starting: '正在打开 PLC 的 CAN 接收通道…',
         unavailable: 'PLC 的 CAN 接收接口暂未就绪。',
-        delayed: '暂未收到新的采集批次，等待恢复。',
         ready: Object.keys(values).length ? `正在接收 · ${clusterLabel(address)}`
           : `等待 ${clusterLabel(address)} 上报模板中定义的报文。`,
         failed: `CAN 采集暂不可用，正在重试。${result.error ? ` ${result.error}` : ''}`,
@@ -3912,8 +3907,7 @@
     } finally {
       livePollRequest = null;
       livePolling = false;
-      if (!current()) delay = 0;
-      scheduleLive(delay);
+      scheduleLive(0);
     }
   }
   function mainHasWrite(main) {
