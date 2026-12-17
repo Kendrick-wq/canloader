@@ -25,6 +25,7 @@ from mega_power import STATIONS, inspect_station, verify_install_slots
 import socket
 import stat
 import sys
+import tarfile
 from tempfile import TemporaryDirectory
 from threading import Event, Lock, Thread
 import time
@@ -207,6 +208,7 @@ class DeviceConnection:
         self.state = "connecting"
         self.error = ""
         self.pms_mode = False
+        self.program_name = ""
 
     def environment(self, refresh=False):
         with self.profile_lock:
@@ -224,7 +226,11 @@ class DeviceConnection:
         try:
             self.client = connect(self.address, self.password)
             self.state = "connected"
-            self.pms_mode = is_pms_project(self.client)
+            try:
+                self.program_name = active_project_name(self.client)
+            except Exception:
+                self.program_name = ""
+            self.pms_mode = self.program_name.lower().startswith("pms")
         except paramiko.AuthenticationException:
             self.error = "PLC login failed. Check the SSH password for the admin account."
         except paramiko.BadHostKeyException:
@@ -243,13 +249,17 @@ class DeviceConnection:
             self.client.close()
         self.client = connect(self.address, self.password)
         self.state = "connected"
-        self.pms_mode = is_pms_project(self.client)
+        try:
+            self.program_name = active_project_name(self.client)
+        except Exception:
+            self.program_name = ""
+        self.pms_mode = self.program_name.lower().startswith("pms")
         return self.client
 
     def snapshot(self):
         state = "dropped" if self.state == "connected" and not self.connected() else self.state
         return dict(state=state, address=self.address, error=self.error, project=self.project, bus=self.bus,
-                    pms_mode=self.pms_mode)
+                    pms_mode=self.pms_mode, program_name=self.program_name)
 
     def close(self):
         if self.client:
@@ -752,6 +762,172 @@ class ParamJob:
         self.state = "cancelled"
 
 
+class MaintenanceJob:
+    """Switch between the PMS project and our CAN driver project."""
+
+    def __init__(self, server, device, action):
+        self.server = server
+        self.device = device
+        self.action = action
+        self.state = "starting"
+        self.phase = "checking"
+        self.error = ""
+        self.restored = False
+        self.stage = f"{REMOTE}/runtime/maintenance-stage"
+        self.backup = "/opt/plcnext/projects/.canloader-pms-backup"
+        self.failed = "/opt/plcnext/projects/.canloader-failed-maintenance"
+        self.current_backup = "/opt/plcnext/projects/.canloader-current-maintenance"
+        Thread(target=self.run, daemon=True, name="can-maintenance").start()
+
+    def snapshot(self):
+        return {"action": self.action, "state": self.state, "phase": self.phase,
+                "error": self.error, "restored": self.restored}
+
+    def command(self, command, *, password=False, timeout=30):
+        stdin, stdout, stderr = self.device.client.exec_command(command, timeout=timeout)
+        if password:
+            stdin.write(self.device.password + "\n")
+            stdin.flush()
+            stdin.channel.shutdown_write()
+        output = stdout.read().decode(errors="replace")
+        error = stderr.read().decode(errors="replace")
+        code = stdout.channel.recv_exit_status()
+        return code, output, error
+
+    def stop_runtime(self):
+        self.command("sudo -S -p '' /etc/init.d/plcnext stop", password=True, timeout=120)
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            code, output, _ = self.command("ps -ef | grep '[A]rp.System.Application'", timeout=10)
+            if not output.strip():
+                time.sleep(0.5)
+                return
+            time.sleep(0.4)
+        raise RuntimeError("PLC Runtime 未在超时前停止。")
+
+    def start_runtime(self):
+        self.command("sudo -S -p '' /etc/init.d/plcnext start", password=True, timeout=120)
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            code, output, _ = self.command("test -S /run/plcnext/grpc.sock && test -d /opt/plcnext/projects/PCWE", timeout=10)
+            if code == 0:
+                time.sleep(1.5)
+                return
+            time.sleep(0.5)
+        raise RuntimeError("PLC Runtime 未在超时前启动。")
+
+    def move(self, source, target):
+        code, output, error = self.command(
+            f"rm -rf {quote(target)}; mv {quote(source)} {quote(target)}", timeout=60
+        )
+        if code != 0:
+            raise RuntimeError(f"无法移动 PMS 工程目录: {error.strip() or output.strip()}")
+
+    def upload_tree(self, source, target):
+        with self.device.client.open_sftp() as files:
+            try:
+                files.mkdir(target, 0o750)
+            except OSError:
+                pass
+            for path in sorted(Path(source).rglob("*")):
+                relative = path.relative_to(source).as_posix()
+                remote = f"{target}/{relative}"
+                if path.is_dir():
+                    try:
+                        files.mkdir(remote, 0o750)
+                    except OSError:
+                        pass
+                else:
+                    files.put(str(path), remote)
+
+    def upload_driver(self):
+        self.command(f"rm -rf {quote(self.stage)}", timeout=30)
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with tarfile.open(ASSETS / "release.tar.gz") as archive:
+                archive.extractall(root)
+            package = root / "PCWE"
+            if not package.is_dir():
+                raise RuntimeError("release 包缺少 PCWE 工程。")
+            self.upload_tree(package, self.stage)
+
+    def restore_after_failure(self):
+        try:
+            self.stop_runtime()
+            if self.command(f"test -d {quote(self.backup)}")[0] == 0:
+                self.command(f"test -d /opt/plcnext/projects/PCWE && "
+                             f"mv /opt/plcnext/projects/PCWE {quote(self.failed)}", timeout=60)
+                self.move(self.backup, "/opt/plcnext/projects/PCWE")
+            self.start_runtime()
+            self.device.pms_mode = True
+            try:
+                self.device.program_name = active_project_name(self.device.client)
+            except Exception:
+                pass
+            self.restored = True
+        except Exception as restore_error:
+            self.error += "；恢复 PMS 失败: " + str(restore_error)
+
+    def run(self):
+        try:
+            if self.action == "enter":
+                self.enter()
+            elif self.action == "exit":
+                self.exit_pms()
+            else:
+                raise RuntimeError("未知维护操作。")
+            self.state = "completed"
+            self.phase = "completed"
+        except Exception as exc:
+            self.state = "failed"
+            self.phase = "failed"
+            self.error = str(exc)
+            if self.action == "enter":
+                self.restore_after_failure()
+        finally:
+            pass
+
+    def enter(self):
+        self.phase = "checking"
+        if not self.device.pms_mode or not active_project_name(self.device.client).lower().startswith("pms"):
+            raise RuntimeError("当前不是 PMS 工程，不能执行切换。")
+        if self.command(f"test -e {quote(self.backup)}")[0] == 0:
+            raise RuntimeError("已存在 PMS 工程备份，请先恢复 PMS 或清理旧备份。")
+        self.phase = "backing-up"
+        self.move("/opt/plcnext/projects/PCWE", self.backup)
+        self.phase = "stopping"
+        self.stop_runtime()
+        try:
+            self.phase = "deploying"
+            self.upload_driver()
+            self.move(self.stage, "/opt/plcnext/projects/PCWE")
+            self.phase = "starting"
+            self.start_runtime()
+            self.device.pms_mode = False
+            self.device.program_name = active_project_name(self.device.client)
+            self.phase = "verifying"
+            status = self.server.environment_status()
+            if not status.get("ready"):
+                raise RuntimeError("CAN 驱动环境未就绪: " + "、".join(status.get("missing", [])))
+        except Exception:
+            raise
+
+    def exit_pms(self):
+        self.phase = "checking"
+        if self.command(f"test -d {quote(self.backup)}")[0] != 0:
+            raise RuntimeError("找不到 PMS 工程备份。")
+        self.phase = "stopping"
+        self.stop_runtime()
+        self.phase = "restoring"
+        self.command(f"test -d /opt/plcnext/projects/PCWE && "
+                     f"mv /opt/plcnext/projects/PCWE {quote(self.current_backup)}", timeout=60)
+        self.move(self.backup, "/opt/plcnext/projects/PCWE")
+        self.phase = "starting"
+        self.start_runtime()
+        self.device.pms_mode = True
+        self.device.program_name = active_project_name(self.device.client)
+
+
 class CaptureJob:
     @staticmethod
     def text(value):
@@ -827,12 +1003,14 @@ class LocalServer(ThreadingHTTPServer):
         self.capture = None
         self.storage_session = None
         self.param_job = None
+        self.maintenance_job = None
         self.parameter_busy = False
         self.lock = Lock()
 
     def busy(self):
         return (self.capture is not None and self.capture.state in {"starting", "running"}
                 or self.param_job is not None and self.param_job.state in {"starting", "running"}
+                or self.maintenance_job is not None and self.maintenance_job.state in {"starting", "running"}
                 or self.parameter_busy
                 or self.job is not None and self.job.snapshot()["state"] in {"running", "cancelling", "unknown"}
                 or self.discovery is not None and self.discovery.snapshot()["state"] == "running")
@@ -850,6 +1028,29 @@ class LocalServer(ThreadingHTTPServer):
         if self.param_job is not None:
             self.param_job.cancel()
             self.param_job = None
+
+    def start_maintenance(self, action):
+        if action not in {"enter", "exit"}:
+            raise ValueError("未知维护操作。")
+        with self.lock:
+            if self.busy():
+                raise RuntimeError("PLC 正在执行其他操作。")
+            device = self.device
+            if not device or not device.connected():
+                raise RuntimeError("请先连接 PLC。")
+            if action == "enter" and not device.pms_mode:
+                raise RuntimeError("当前不是 PMS 监控模式。")
+            self.stop_can_feed()
+            self.stop_capture()
+            self.stop_param_job()
+            self.maintenance_job = MaintenanceJob(self, device, action)
+            return self.maintenance_job.snapshot()
+
+    def maintenance_status(self):
+        with self.lock:
+            if self.maintenance_job is None:
+                return {"state": "idle"}
+            return self.maintenance_job.snapshot()
 
     def template_write_segment(self, token, segment):
         if not isinstance(token, str) or not self.template_data or token != self.template_token:
@@ -1298,6 +1499,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, self.server.storage_status())
         if self.path == "/params/status":
             return self.send_json(200, self.server.params_status())
+        if self.path == "/maintenance/status":
+            return self.send_json(200, self.server.maintenance_status())
         if self.path == "/capture/archives":
             try:
                 return self.send_json(200, {"archives": self.server.capture_archives()})
@@ -1534,6 +1737,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/params/cancel":
             self.server.stop_param_job()
             return self.send_json(200, {"state": "cancelled"})
+        if self.path in {"/maintenance/enter", "/maintenance/exit"}:
+            try:
+                action = "enter" if self.path.endswith("/enter") else "exit"
+                return self.send_json(202, self.server.start_maintenance(action))
+            except Exception as exc:
+                return self.send_json(409, {"error": str(exc)})
         if self.path == "/work-state":
             try:
                 size = int(self.headers["Content-Length"])

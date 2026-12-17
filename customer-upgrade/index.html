@@ -113,6 +113,13 @@
   #connection-state { padding: 0; background: transparent; color: #475569; font-size: 12px; white-space: nowrap; }
   #connection-state[data-state=connected] { color: #16634f; }
   #connection-state[data-state=failed], #connection-state[data-state=dropped] { color: #942d25; }
+  .pms-readonly-banner { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 9px 16px; border-bottom: 1px solid #7cc4e8; background: #e0f2fe; color: #075985; font-size: 13px; }
+  .pms-readonly-banner strong { font-size: 13px; letter-spacing: .02em; }
+  .pms-readonly-banner span { color: #0c4a6e; }
+  .pms-readonly-banner[data-mode="can"] { border-bottom-color: #e8b768; background: #fff0d4; color: #734a13; }
+  .pms-readonly-banner[data-mode="can"] span { color: #7c4a0d; }
+  .plc-program-name { padding-left: 10px; border-left: 1px solid currentColor; font-variant-numeric: tabular-nums; }
+  .plc-program-name code { padding: 2px 6px; border-radius: 5px; background: #ffffffb3; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
   #connected-address { color: #1e3448; font: 600 13px Consolas, monospace; display: none !important; }
   #connection-action { padding-inline: 14px; white-space: nowrap; }
   #connection-action.disconnect { border-left: 1px solid #cbdce8; border-radius: 0 7px 7px 0; background: transparent; color: #355b75; }
@@ -1183,6 +1190,8 @@
   .config-status[data-state="in"] { background: #dcfce7; color: #047857; }
   .config-status[data-state="working"] { background: #fff0d4; color: #734a13; }
   .config-status[data-state="failed"] { background: #fee2e2; color: #b91c1c; }
+  .config-status[data-state="pms"] { background: #e0f2fe; color: #075985; }
+  .config-status[data-state="maintenance"] { background: #fff0d4; color: #734a13; }
   .parameter-table { min-width: 780px; }
   .parameter-table tbody tr.parameter-row { cursor: pointer; }
   .parameter-table tbody tr.parameter-row:hover td { background: #f7fafc; }
@@ -1378,6 +1387,11 @@
     </button>
   </nav>
 </header>
+<div id="pms-readonly-banner" class="pms-readonly-banner" role="status" data-mode="pms" hidden>
+  <strong id="plc-program-mode">PMS 只读监控模式</strong>
+  <span id="plc-program-description">仅读取 PMS GDS 过程数据，不启动、不修改、不影响 PMS 正常运行</span>
+  <span class="plc-program-name">当前 PLC 程序：<code id="plc-program-name"></code></span>
+</div>
 <dialog id="operator-dialog" class="panel connect-dialog" aria-labelledby="operator-title">
   <h2 id="operator-title">管理员登录</h2>
   <p id="operator-deploy-hint" class="hint" hidden>验证密码后将进入管理员模式并开始部署。</p>
@@ -1647,6 +1661,8 @@
               </label>
             </div>
             <div class="params-config-row">
+              <span id="params-maintenance-status" class="config-status" data-state="pms" role="status">PMS 监控模式</span>
+              <button id="params-maintenance-mode" class="secondary" type="button">进入 CAN 维护模式</button>
               <span id="params-config-status" class="config-status" data-state="out" role="status">未进入参数配置</span>
               <button id="params-enter-config" class="outline" type="button">进入参数配置</button>
               <button id="params-exit-config" class="outline" type="button" hidden>退出参数配置</button>
@@ -2021,6 +2037,21 @@
     '退出参数配置': 'Exit Parameter Mode',
     '未进入参数配置': 'Parameter mode not entered',
     '已进入参数配置': 'Parameter mode entered',
+    'PMS 监控模式': 'PMS monitoring mode',
+    'PMS 只读监控模式': 'PMS read-only monitoring mode',
+    '当前 PLC 程序：': 'Current PLC program:',
+    'PMS 已暂停，当前使用 CanDuplex CAN 驱动': 'PMS is stopped; the CanDuplex CAN driver is running',
+    '正在切换 PLC 程序…': 'Switching the PLC program…',
+    '仅读取 PMS GDS 过程数据，不启动、不修改、不影响 PMS 正常运行':
+      'Reads PMS GDS process data only; does not start, modify, or affect PMS operation',
+    'CAN 维护模式': 'CAN maintenance mode',
+    '进入 CAN 维护模式': 'Enter CAN maintenance mode',
+    '退出并恢复 PMS': 'Exit and restore PMS',
+    '正在停止 PMS 并部署 CAN 驱动…': 'Stopping PMS and deploying the CAN driver…',
+    '正在停止 CAN 驱动并恢复 PMS…': 'Stopping the CAN driver and restoring PMS…',
+    '维护模式切换失败': 'Maintenance mode switch failed',
+    'CAN 维护模式已启用': 'CAN maintenance mode enabled',
+    'PMS 已恢复': 'PMS restored',
     '正在进入…': 'Entering…',
     '正在退出…': 'Exiting…',
     '显示': 'Show',
@@ -2828,6 +2859,10 @@
   let parameterJobMode = 'job';
   let parameterConfigEntered = false;
   let parameterConfigFailed = false;
+  let maintenanceMode = false;
+  let maintenanceJobRunning = false;
+  let maintenanceAction = '';
+  let maintenanceTimer = null;
   let parameterTimer = null;
   let currentDevices = [];
   let toastTimer = null;
@@ -3940,7 +3975,7 @@
   }
   function updateParameterButtons() {
     const available = connection.state === 'connected' && parameterRows.length > 0
-      && !parameterJobRunning && !workStatePending;
+      && !parameterJobRunning && !workStatePending && !maintenanceJobRunning && maintenanceMode;
     const ready = available && parameterConfigEntered;
     byId('params-query-all').disabled = !ready;
     byId('params-query-one').disabled = !ready || !selectedParameter;
@@ -3950,6 +3985,15 @@
     byId('params-enter-config').disabled = !available || parameterConfigEntered;
     byId('params-exit-config').hidden = !parameterConfigEntered && !parameterConfigFailed;
     byId('params-exit-config').disabled = !available;
+    byId('params-maintenance-mode').disabled = connection.state !== 'connected'
+      || maintenanceJobRunning || parameterJobRunning || workStatePending;
+    byId('params-maintenance-mode').textContent = maintenanceMode
+      ? '退出并恢复 PMS' : '进入 CAN 维护模式';
+    const maintenanceStatus = byId('params-maintenance-status');
+    maintenanceStatus.dataset.state = maintenanceJobRunning ? 'working' : maintenanceMode ? 'maintenance' : 'pms';
+    maintenanceStatus.textContent = maintenanceJobRunning
+      ? (maintenanceAction === 'enter' ? '正在停止 PMS 并部署 CAN 驱动…' : '正在停止 CAN 驱动并恢复 PMS…')
+      : maintenanceMode ? 'CAN 维护模式' : 'PMS 监控模式';
     byId('data-cluster').disabled = parameterJobRunning || parameterConfigEntered;
     byId('params-cluster').disabled = byId('data-cluster').disabled;
     const status = byId('params-config-status');
@@ -4308,7 +4352,11 @@
     }
   }
   async function startParameterConfig(action) {
-    if (parameterJobRunning || connection.state !== 'connected') return;
+    if (parameterJobRunning || maintenanceJobRunning || connection.state !== 'connected') return;
+    if (!maintenanceMode) {
+      showToast('请先进入 CAN 维护模式。', 'error');
+      return;
+    }
     bulkReadProgress = null;
     parameterJobMode = action;
     parameterJobRunning = true;
@@ -4329,6 +4377,62 @@
       parameterConfigFailed = true;
       stopParameterPolling();
       byId('params-status').textContent = `参数任务失败：${error.message}`;
+    }
+  }
+  async function pollMaintenance() {
+    if (!maintenanceJobRunning) return;
+    try {
+      const response = await fetch('/maintenance/status', {headers});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '无法读取维护模式状态。');
+      if (result.state === 'starting' || result.state === 'running') {
+        maintenanceTimer = setTimeout(pollMaintenance, 700);
+        return;
+      }
+      clearTimeout(maintenanceTimer);
+      maintenanceJobRunning = false;
+      if (result.state === 'completed') {
+        maintenanceMode = maintenanceAction === 'enter';
+        parameterConfigEntered = false;
+        parameterConfigFailed = false;
+        parameterJobRunning = false;
+        const status = await fetch('/status?0', {headers});
+        if (status.ok) renderConnection(await status.json());
+        byId('params-status').textContent = maintenanceMode
+          ? 'CAN 维护模式已启用，可以进入参数配置。' : 'PMS 已恢复，当前为 PMS 监控模式。';
+      } else {
+        byId('params-status').textContent = `维护模式切换失败：${result.error || result.result?.error || '未知错误'}`;
+      }
+      updateParameterButtons();
+    } catch (error) {
+      clearTimeout(maintenanceTimer);
+      maintenanceJobRunning = false;
+      updateParameterButtons();
+      byId('params-status').textContent = `维护模式切换失败：${error.message}`;
+    }
+  }
+  async function toggleMaintenanceMode() {
+    if (maintenanceJobRunning || parameterJobRunning || workStatePending || connection.state !== 'connected') return;
+    if (operatorLevel !== 2) {
+      openOperatorDialog(false, () => toggleMaintenanceMode());
+      return;
+    }
+    if (parameterConfigEntered) {
+      showToast('请先退出参数配置模式。', 'error');
+      return;
+    }
+    maintenanceAction = maintenanceMode ? 'exit' : 'enter';
+    maintenanceJobRunning = true;
+    updateParameterButtons();
+    try {
+      const response = await fetch(`/maintenance/${maintenanceAction}`, {method: 'POST', headers});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '维护模式切换失败。');
+      maintenanceTimer = setTimeout(pollMaintenance, 500);
+    } catch (error) {
+      maintenanceJobRunning = false;
+      updateParameterButtons();
+      byId('params-status').textContent = `维护模式切换失败：${error.message}`;
     }
   }
   function confirmOperation(title, detail) {
@@ -4395,6 +4499,10 @@
   }
   async function runParameterJob(action, scope) {
     if (parameterJobRunning || byId('params-confirm-dialog').open) return;
+    if (!maintenanceMode) {
+      showToast('请先进入 CAN 维护模式。', 'error');
+      return;
+    }
     if (!parameterConfigEntered) {
       showToast('请先进入参数配置模式。', 'error');
       return;
@@ -5265,6 +5373,24 @@
     const label = connectionLabels[value.state];
     if (byId('connection-state').textContent !== label) byId('connection-state').textContent = label;
     byId('connection-state').dataset.state = value.state;
+    if (value.state === 'connected' && !maintenanceJobRunning) maintenanceMode = value.pms_mode !== true;
+    if (value.state !== 'connected' && !maintenanceJobRunning) maintenanceMode = false;
+    const programBanner = byId('pms-readonly-banner');
+    const localize = text => language === 'en' ? translateTextValue(text) : text;
+    const programMode = maintenanceJobRunning ? 'switching' : value.pms_mode ? 'pms' : 'can';
+    programBanner.hidden = !(connected || maintenanceJobRunning);
+    programBanner.dataset.mode = programMode;
+    byId('plc-program-mode').textContent = localize({
+      switching: '正在切换 PLC 程序…',
+      pms: 'PMS 只读监控模式',
+      can: 'CAN 维护模式',
+    }[programMode]);
+    byId('plc-program-description').textContent = localize({
+      switching: '正在切换 PLC 程序…',
+      pms: '仅读取 PMS GDS 过程数据，不启动、不修改、不影响 PMS 正常运行',
+      can: 'PMS 已暂停，当前使用 CanDuplex CAN 驱动',
+    }[programMode]);
+    byId('plc-program-name').textContent = value.program_name || (value.pms_mode ? 'PMS' : 'CanDuplex');
     if (value.state === 'connected' && value.address) rememberConnectionAddress(value.address);
     if (value.address && (connected || connecting)) byId('address').value = value.address;
     byId('connected-address').hidden = !(value.address && (connected || connecting));
@@ -6097,6 +6223,7 @@
   wideParameterLayout.addEventListener('change', layoutParameterRows);
   byId('params-enter-config').addEventListener('click', () => startParameterConfig('enter'));
   byId('params-exit-config').addEventListener('click', () => startParameterConfig('exit'));
+  byId('params-maintenance-mode').addEventListener('click', toggleMaintenanceMode);
   byId('params-download-one').addEventListener('click', () => runParameterJob('write', 'one'));
   byId('params-query-one').addEventListener('click', () => runParameterJob('read', 'one'));
   byId('params-query-all').addEventListener('click', () => runParameterJob('read', 'all'));
