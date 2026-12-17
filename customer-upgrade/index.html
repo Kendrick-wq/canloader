@@ -385,6 +385,15 @@
   .connect-dialog form { display: grid; gap: 12px; margin-top: 15px; }
   .connection-field { display: grid; gap: 5px; min-width: 0; }
   .connection-field label { font-size: 13px; font-weight: 650; }
+  .connection-history { display: grid; gap: 6px; }
+  .connection-history-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+  .connection-history-list { display: grid; gap: 5px; max-height: 168px; overflow: auto; }
+  .history-ip-row { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .history-ip-row .history-ip-select { flex: 1; min-width: 0; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink); text-align: left; font-size: 12.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .history-ip-row .history-ip-select:hover { border-color: #7bbfa9; background: #f0fdf7; }
+  .history-ip-row .history-ip-delete { flex: none; padding: 6px 8px; border: 1px solid #f0c9c9; border-radius: 7px; background: #fff; color: #b91c1c; font-size: 12px; }
+  .history-ip-row .history-ip-delete:hover { background: #fef2f2; }
+  .history-ip-empty { margin: 0; padding: 5px 0; color: var(--muted); font-size: 12px; }
   .connect-dialog .error { margin: 0; overflow-wrap: anywhere; }
   .connection-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   #close-connection { border-color: var(--line); background: #fff; color: #334155; }
@@ -1414,6 +1423,10 @@
         <label for="address">PLC 地址</label>
         <input id="address" type="text" autocapitalize="none" spellcheck="false" placeholder="IP、主机名或域名，可加 :端口" value="__DEBUG_PLC_ADDRESS__" required autofocus>
       </div>
+      <div id="connection-history" class="connection-history" aria-label="历史 IP">
+        <div class="connection-history-heading"><span>历史 IP</span><span>点击选择，可单独删除</span></div>
+        <div id="connection-history-list" class="connection-history-list"></div>
+      </div>
       <div class="connection-field">
         <label for="password">PLC 密码</label>
         <input id="password" type="password" maxlength="256" required>
@@ -2038,6 +2051,10 @@
     'CAN 接收接口已就绪。': 'CAN receive interface ready.',
     '连接 PLC': 'Connect PLC',
     'PLC 地址': 'PLC address',
+    '历史 IP': 'Recent IP addresses',
+    '点击选择，可单独删除': 'Click to select, or delete one',
+    '暂无历史 IP': 'No recent IP addresses',
+    '删除': 'Delete',
     'IP、主机名或域名，可加 :端口': 'IP or hostname, optional :port',
     '请输入有效的 PLC 地址和密码。可选 SSH 端口范围为 1–65535。': 'Enter a valid PLC address and password. Optional SSH port: 1–65535.',
     '无法解析到可用的 PLC IPv4 地址，请检查主机名和 DNS 设置。': 'No usable PLC IPv4 address found. Check the hostname and DNS settings.',
@@ -2650,6 +2667,7 @@
       updateSwitchStates();
     }
     translatePage();
+    renderConnectionHistory();
     startLanguageObserver();
   }
   const terminalDialog = byId('terminal-drawer');
@@ -2658,6 +2676,76 @@
   let submitting = false;
   let connectionRequest = false;
   let connection = {state:'disconnected'};
+  const CONNECTION_HISTORY_KEY = 'canloader-connection-history';
+  const CONNECTION_HISTORY_LIMIT = 10;
+  let connectionHistory = loadConnectionHistory();
+  function loadConnectionHistory() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(CONNECTION_HISTORY_KEY) || '[]');
+      if (!Array.isArray(stored)) return [];
+      const unique = [];
+      for (const item of stored) {
+        const value = typeof item === 'string' ? item.trim() : '';
+        if (value && !unique.includes(value)) unique.push(value);
+        if (unique.length >= CONNECTION_HISTORY_LIMIT) break;
+      }
+      return unique;
+    } catch (error) {
+      return [];
+    }
+  }
+  function saveConnectionHistory() {
+    try { localStorage.setItem(CONNECTION_HISTORY_KEY, JSON.stringify(connectionHistory)); }
+    catch (error) { /* Storage can be unavailable in restricted browser profiles. */ }
+  }
+  function rememberConnectionAddress(address) {
+    const value = String(address || '').trim();
+    if (!value) return;
+    const next = [value, ...connectionHistory.filter(item => item !== value)].slice(0, CONNECTION_HISTORY_LIMIT);
+    if (next.length === connectionHistory.length && next.every((item, index) => item === connectionHistory[index])) return;
+    connectionHistory = next;
+    saveConnectionHistory();
+    renderConnectionHistory();
+  }
+  function renderConnectionHistory() {
+    const list = byId('connection-history-list');
+    if (!list) return;
+    list.replaceChildren();
+    if (!connectionHistory.length) {
+      const empty = document.createElement('p');
+      empty.className = 'history-ip-empty';
+      empty.textContent = language === 'en' ? translateTextValue('暂无历史 IP') : '暂无历史 IP';
+      list.append(empty);
+      return;
+    }
+    for (const address of connectionHistory) {
+      const row = document.createElement('div');
+      row.className = 'history-ip-row';
+      const select = document.createElement('button');
+      select.type = 'button';
+      select.className = 'history-ip-select';
+      select.textContent = address;
+      select.title = address;
+      select.addEventListener('click', () => {
+        byId('address').value = address;
+        updateDebugPassword();
+        byId('password').focus();
+      });
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'history-ip-delete';
+      remove.textContent = language === 'en' ? translateTextValue('删除') : '删除';
+      remove.setAttribute('aria-label', `删除历史 IP ${address}`);
+      remove.addEventListener('click', event => {
+        event.stopPropagation();
+        connectionHistory = connectionHistory.filter(item => item !== address);
+        saveConnectionHistory();
+        renderConnectionHistory();
+      });
+      row.append(select, remove);
+      list.append(row);
+    }
+  }
   let environmentCheckedAddress = null;
   let environmentCheckRequest = 0;
   let environmentDeploymentId = null;
@@ -5169,6 +5257,7 @@
     const label = connectionLabels[value.state];
     if (byId('connection-state').textContent !== label) byId('connection-state').textContent = label;
     byId('connection-state').dataset.state = value.state;
+    if (value.state === 'connected' && value.address) rememberConnectionAddress(value.address);
     if (value.address && (connected || connecting)) byId('address').value = value.address;
     byId('connected-address').hidden = !(value.address && (connected || connecting));
     byId('connected-address').textContent = value.address ?? '';
@@ -5703,6 +5792,7 @@
   function openConnection() {
     const dialog = byId('connection-dialog');
     updateDebugPassword();
+    renderConnectionHistory();
     if (!dialog.open) dialog.showModal();
   }
   byId('address').addEventListener('input', updateDebugPassword);
@@ -6008,6 +6098,7 @@
   selectModule('data');
   renderTemplate();
   renderCurrentDevice();
+  renderConnectionHistory();
   poll();
   loadMeasurementRules();
   renderCapture();
@@ -6021,4 +6112,3 @@
 </script>
 </body>
 </html>
-
