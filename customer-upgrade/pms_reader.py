@@ -54,12 +54,12 @@ class Reader:
         self.channel = grpc.insecure_channel("unix:/run/plcnext/grpc.sock")
         self.stub = data_access_grpc.IDataAccessServiceStub(self.channel)
 
-    def read(self):
+    def read(self, names=INPUTS):
         reply = self.stub.Read(
-            data_access.IDataAccessServiceReadRequest(portNames=list(INPUTS)), timeout=5
+            data_access.IDataAccessServiceReadRequest(portNames=list(names)), timeout=5
         )
         frames = []
-        for name, item in zip(INPUTS, reply._ReturnValue):
+        for name, item in zip(names, reply._ReturnValue):
             if item.Error != 0 or not item.Value.HasField("ArrayValue"):
                 continue
             raw = bytes(element.Uint8Value & 0xFF for element in item.Value.ArrayValue.ArrayElements)
@@ -72,11 +72,13 @@ class Reader:
 
 def telemetry(reader):
     pending = {}
-    deadline = time.monotonic() + 1
+    deadline = time.monotonic() + 0.5
     previous = set()
     while True:
         try:
-            current = reader.read()
+            # The overview only decodes BCMU telemetry.  Reading the other
+            # process images as well makes each GDS round-trip noticeably slower.
+            current = reader.read((INPUTS[0],))
             keys = set()
             for can_id, extended, payload in current:
                 key = (can_id, extended, payload)
@@ -87,7 +89,7 @@ def telemetry(reader):
                 print(json.dumps({"frames": list(pending.values()), "ready": True},
                                  separators=(",", ":")), flush=True)
                 pending.clear()
-                deadline = time.monotonic() + 1
+                deadline = time.monotonic() + 0.5
         except BrokenPipeError:
             return
         except Exception as exc:
