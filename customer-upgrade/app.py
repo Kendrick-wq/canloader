@@ -206,6 +206,7 @@ class DeviceConnection:
         self.profile_lock = Lock()
         self.state = "connecting"
         self.error = ""
+        self.pms_mode = False
 
     def environment(self, refresh=False):
         with self.profile_lock:
@@ -223,6 +224,7 @@ class DeviceConnection:
         try:
             self.client = connect(self.address, self.password)
             self.state = "connected"
+            self.pms_mode = is_pms_project(self.client)
         except paramiko.AuthenticationException:
             self.error = "PLC login failed. Check the SSH password for the admin account."
         except paramiko.BadHostKeyException:
@@ -241,11 +243,13 @@ class DeviceConnection:
             self.client.close()
         self.client = connect(self.address, self.password)
         self.state = "connected"
+        self.pms_mode = is_pms_project(self.client)
         return self.client
 
     def snapshot(self):
         state = "dropped" if self.state == "connected" and not self.connected() else self.state
-        return dict(state=state, address=self.address, error=self.error, project=self.project, bus=self.bus)
+        return dict(state=state, address=self.address, error=self.error, project=self.project, bus=self.bus,
+                    pms_mode=self.pms_mode)
 
     def close(self):
         if self.client:
@@ -264,6 +268,57 @@ def directory_entries(files, folder):
         if exc.errno == errno.ENOENT:
             return []
         raise
+
+
+def active_project_name(client):
+    with client.open_sftp() as files:
+        with files.open("/opt/plcnext/projects/PCWE/PCWE.software-package-manifest.json", "rb") as source:
+            data = json.loads(source.read().decode(errors="replace"))
+    return str(data.get("identification", {}).get("name", ""))
+
+
+def is_pms_project(client):
+    try:
+        return active_project_name(client).lower().startswith("pms")
+    except Exception:
+        return False
+
+
+def ensure_pms_reader(device):
+    """Upload the small Python 3.10 grpc runtime and PMS GDS reader."""
+    grpc_dir = f"{REMOTE}/runtime/pms_grpc310"
+    with device.client.open_sftp() as files:
+        for path in (REMOTE, f"{REMOTE}/runtime"):
+            try:
+                files.mkdir(path, 0o750)
+            except OSError:
+                pass
+        need_grpc = True
+        try:
+            files.stat(f"{grpc_dir}/grpc/__init__.py")
+            need_grpc = False
+        except OSError:
+            pass
+        if need_grpc:
+            files.put(str(ASSETS / "pms_grpc_cp310.whl"), f"{REMOTE}/runtime/pms_grpc_cp310.whl")
+            _, stdout, stderr = device.client.exec_command(
+                f"rm -rf {quote(grpc_dir)}; mkdir -p {quote(grpc_dir)}; "
+                f"cd {quote(grpc_dir)}; python3 -m zipfile -e {quote(REMOTE + '/runtime/pms_grpc_cp310.whl')} .",
+                timeout=30)
+            if stdout.channel.recv_exit_status() != 0:
+                raise RuntimeError("PMS GDS runtime extraction failed: " + stderr.read().decode(errors="replace"))
+        files.put(str(ASSETS / "pms_reader.py"), f"{REMOTE}/runtime/pms_reader.py")
+        dependencies = None
+        for name in files.listdir(f"{REMOTE}/dependencies"):
+            try:
+                if stat.S_ISDIR(files.stat(f"{REMOTE}/dependencies/{name}/Plc").st_mode or 0):
+                    dependencies = f"{REMOTE}/dependencies/{name}"
+                    break
+            except OSError:
+                continue
+    if dependencies is None:
+        raise RuntimeError("PMS GDS stubs are not deployed on the PLC.")
+    return grpc_dir, dependencies
 
 
 def recent_upgrade_logs(files):
@@ -816,6 +871,8 @@ class LocalServer(ThreadingHTTPServer):
 
     def start_params(self, job):
         device = self.device
+        if device is not None and device.pms_mode:
+            raise RuntimeError("当前为 PMS 监控模式，请先进入 CAN 维护模式再配置参数。")
         status = self.environment_status()
         if not status["ready"]:
             raise RuntimeError("运行环境缺少" + "、".join(status["missing"]))
@@ -883,6 +940,8 @@ class LocalServer(ThreadingHTTPServer):
 
     def active_query(self, main, length, address=80):
         device = self.device
+        if device is not None and device.pms_mode:
+            raise RuntimeError("当前为 PMS 监控模式，不能发送主动查询。")
         status = self.environment_status()
         if not status["ready"]:
             raise RuntimeError("运行环境缺少" + "、".join(status["missing"]))
@@ -909,6 +968,8 @@ class LocalServer(ThreadingHTTPServer):
     def send_work_state(self, action, address):
         frame = work_state_frame(action, address)
         device = self.device
+        if device is not None and device.pms_mode:
+            raise RuntimeError("当前为 PMS 监控模式，不能发送工作状态指令。")
         status = self.environment_status()
         if not status["ready"]:
             raise RuntimeError("运行环境缺少" + "、".join(status["missing"]))
@@ -941,6 +1002,9 @@ class LocalServer(ThreadingHTTPServer):
         if not self.device or not self.device.connected():
             raise RuntimeError("请先连接 PLC。")
         device = self.device
+        if device.pms_mode:
+            return {"ready": True, "missing": [], "mode": "pms", "driver": "PMS CAN",
+                    "platform": "PMS GDS process image", "release": ""}
         station = {}
         needs_scan = False
         if device.project == "mega":
@@ -989,6 +1053,14 @@ class LocalServer(ThreadingHTTPServer):
 
     def start_viewer_reader(self):
         device = self.device
+        if device.pms_mode:
+            grpc_dir, dependencies = ensure_pms_reader(device)
+            with self.lock:
+                if self.device is not device or not device.connected():
+                    raise RuntimeError("PLC 连接已变化，请重试。")
+                self.viewer_reader = (device, f"PYTHONPATH={quote(grpc_dir + ':' + dependencies)} "
+                                              f"python3 -B -u {quote(REMOTE + '/runtime/pms_reader.py')}")
+            return
         status = self.environment_status(prepare_runtime=False)
         if not status["ready"]:
             if device and device.project == "mega":
@@ -1028,6 +1100,18 @@ class LocalServer(ThreadingHTTPServer):
             return {"state": "deploying", "id": job.deployment_id}
 
     def start_capture(self, seconds, *, prepare_runtime=True):
+        if self.device and self.device.pms_mode:
+            grpc_dir, dependencies = ensure_pms_reader(self.device)
+            with self.lock:
+                if not self.device or not self.device.connected():
+                    raise RuntimeError("请先连接 PLC。")
+                if self.busy():
+                    raise RuntimeError("PLC 正在执行其他操作。")
+                self.stop_can_feed()
+                command = (f"PYTHONPATH={quote(grpc_dir + ':' + dependencies)} python3 -B -u "
+                           f"{quote(REMOTE + '/runtime/pms_reader.py')} --capture {int(seconds)}")
+                self.capture = CaptureJob(self.device.client, command, seconds)
+                return self.capture.snapshot()
         status = self.environment_status() if prepare_runtime else self.environment_status(prepare_runtime=False)
         if not status["ready"]:
             raise RuntimeError("运行环境缺少" + "、".join(status["missing"]) + "，请先下载依赖。")
