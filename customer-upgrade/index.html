@@ -610,6 +610,12 @@
     white-space: nowrap;
   }
   .module-tab:hover:not(:disabled) { background: #ffffff99; color: #203e59; }
+  .module-maintenance { display: flex; align-items: flex-end; gap: 4px; margin-left: auto; }
+  .module-action { border: 1px solid #b8d3e5; background: #f5fbff; color: #155a7a; font-weight: 650; }
+  .module-action:hover:not(:disabled) { border-color: #86b8d5; background: #e8f6ff; color: #0b4f6c; }
+  .module-action-exit { border-color: #e8c987; background: #fff8e8; color: #7a5418; }
+  .module-action-exit:hover:not(:disabled) { border-color: #d8ad58; background: #fff1d4; color: #6b4610; }
+  .module-action:disabled { opacity: .45; cursor: not-allowed; }
   .module-tab[aria-selected=true] {
     border-color: #c7d9e6;
     background: #fff;
@@ -1389,6 +1395,10 @@
       <span>软件升级</span>
       <span class="tab-badge" id="upgrade-tab-badge" data-kind="live" hidden>升级中</span>
     </button>
+    <div class="module-maintenance" data-level-two hidden>
+      <button id="top-maintenance-enter" class="module-tab module-action" type="button" data-level-two hidden>进入 CAN 维护</button>
+      <button id="top-maintenance-exit" class="module-tab module-action module-action-exit" type="button" data-level-two hidden>退出 CAN 维护</button>
+    </div>
   </nav>
 </header>
 <dialog id="operator-dialog" class="panel connect-dialog" aria-labelledby="operator-title">
@@ -3983,6 +3993,10 @@
       || maintenanceJobRunning || parameterJobRunning || workStatePending;
     byId('params-maintenance-mode').textContent = maintenanceMode
       ? '退出并恢复 PMS' : '进入 CAN 维护模式';
+    const topMaintenanceBusy = connection.state !== 'connected'
+      || maintenanceJobRunning || parameterJobRunning || workStatePending || parameterConfigEntered;
+    byId('top-maintenance-enter').disabled = topMaintenanceBusy || maintenanceMode;
+    byId('top-maintenance-exit').disabled = topMaintenanceBusy || !maintenanceMode;
     const maintenanceStatus = byId('params-maintenance-status');
     maintenanceStatus.dataset.state = maintenanceJobRunning ? 'working' : maintenanceMode ? 'maintenance' : 'pms';
     maintenanceStatus.textContent = maintenanceJobRunning
@@ -4405,17 +4419,18 @@
       byId('params-status').textContent = `维护模式切换失败：${error.message}`;
     }
   }
-  async function toggleMaintenanceMode() {
+  async function toggleMaintenanceMode(target = null) {
     if (maintenanceJobRunning || parameterJobRunning || workStatePending || connection.state !== 'connected') return;
     if (operatorLevel !== 2) {
-      openOperatorDialog(false, () => toggleMaintenanceMode());
+      openOperatorDialog(false, () => toggleMaintenanceMode(target));
       return;
     }
     if (parameterConfigEntered) {
       showToast('请先退出参数配置模式。', 'error');
       return;
     }
-    maintenanceAction = maintenanceMode ? 'exit' : 'enter';
+    maintenanceAction = target || (maintenanceMode ? 'exit' : 'enter');
+    if ((maintenanceAction === 'enter' && maintenanceMode) || (maintenanceAction === 'exit' && !maintenanceMode)) return;
     maintenanceJobRunning = true;
     updateParameterButtons();
     try {
@@ -6220,7 +6235,9 @@
   wideParameterLayout.addEventListener('change', layoutParameterRows);
   byId('params-enter-config').addEventListener('click', () => startParameterConfig('enter'));
   byId('params-exit-config').addEventListener('click', () => startParameterConfig('exit'));
-  byId('params-maintenance-mode').addEventListener('click', toggleMaintenanceMode);
+  byId('params-maintenance-mode').addEventListener('click', () => toggleMaintenanceMode());
+  byId('top-maintenance-enter').addEventListener('click', () => toggleMaintenanceMode('enter'));
+  byId('top-maintenance-exit').addEventListener('click', () => toggleMaintenanceMode('exit'));
   byId('params-download-one').addEventListener('click', () => runParameterJob('write', 'one'));
   byId('params-query-one').addEventListener('click', () => runParameterJob('read', 'one'));
   byId('params-query-all').addEventListener('click', () => runParameterJob('read', 'all'));

@@ -906,6 +906,11 @@ class MaintenanceJob:
             self.start_runtime()
             self.device.pms_mode = False
             self.device.program_name = active_project_name(self.device.client)
+            # The PMS reader was built for a different project.  Drop its
+            # process and cached command before verifying the CAN project;
+            # otherwise its main12 retry loop survives the project switch.
+            self.server.stop_can_feed()
+            self.server.viewer_reader = None
             self.phase = "verifying"
             status = self.server.environment_status()
             # Python runtime and gRPC dependencies are deployed separately by
@@ -930,6 +935,15 @@ class MaintenanceJob:
         self.start_runtime()
         self.device.pms_mode = True
         self.device.program_name = active_project_name(self.device.client)
+        # Switch the live viewer back to the PMS GDS reader.  Without this the
+        # old CAN telemetry process keeps polling main12 on a PMS project and
+        # reports "CAN 采集暂不可用" until the tool reconnects.
+        self.server.stop_can_feed()
+        self.server.viewer_reader = None
+        try:
+            self.server.start_viewer_reader()
+        except Exception:
+            self.server.viewer_reader = None
 
 
 class CaptureJob:
