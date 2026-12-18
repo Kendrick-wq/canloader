@@ -121,11 +121,16 @@
   .plc-program-name { padding-left: 10px; border-left: 1px solid currentColor; font-variant-numeric: tabular-nums; }
   .plc-program-name code { padding: 2px 6px; border-radius: 5px; background: #ffffffb3; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
   .banner-maintenance-actions { display: inline-flex; align-items: center; gap: 8px; margin-left: 4px; }
+  .banner-environment-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; flex-wrap: wrap; }
+  .banner-environment-state { padding: 4px 8px; border-radius: 6px; background: #ffffff99; color: #294c64; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .banner-environment-state[data-state="ready"] { background: #d9f4e8; color: #155843; }
+  .banner-environment-state[data-state="missing"], .banner-environment-state[data-state="failed"] { background: #fff0d4; color: #734a13; }
   .banner-maintenance-btn { min-height: 38px; padding: 8px 18px; border: 1px solid #68b7df; border-radius: 8px; background: #ffffffd9; color: #075985; font-size: 14px; font-weight: 700; white-space: nowrap; }
   .banner-maintenance-btn:hover:not(:disabled) { background: #ffffff; border-color: #3196c7; }
   .banner-maintenance-exit { border-color: #dfaf58; color: #734a13; }
   .banner-maintenance-exit:hover:not(:disabled) { border-color: #ca9233; }
   .banner-maintenance-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .banner-maintenance-btn.banner-environment-btn { min-height: 34px; padding: 6px 14px; font-size: 13px; }
   #connected-address { color: #1e3448; font: 600 13px Consolas, monospace; display: none !important; }
   #connection-action { padding-inline: 14px; white-space: nowrap; }
   #connection-action.disconnect { border-left: 1px solid #cbdce8; border-radius: 0 7px 7px 0; background: transparent; color: #355b75; }
@@ -1344,6 +1349,11 @@
         <strong id="plc-program-mode">PMS 只读监控模式</strong>
         <span id="plc-program-description">仅读取 PMS GDS 过程数据，不启动、不修改、不影响 PMS 正常运行</span>
         <span class="plc-program-name">当前 PLC 程序：<code id="plc-program-name"></code></span>
+        <div id="banner-environment-actions" class="banner-environment-actions" data-level-two hidden>
+          <span id="banner-environment-state" class="banner-environment-state" data-state="unchecked" role="status">维护环境：未检测</span>
+          <button id="banner-environment-check" class="banner-maintenance-btn banner-environment-btn" type="button">检测环境</button>
+          <button id="banner-environment-deploy" class="banner-maintenance-btn banner-environment-btn" type="button">部署环境</button>
+        </div>
         <div class="banner-maintenance-actions" data-level-two hidden>
           <button id="banner-maintenance-enter" class="banner-maintenance-btn banner-maintenance-enter" type="button" data-level-two hidden>进入 CAN 维护</button>
           <button id="banner-maintenance-exit" class="banner-maintenance-btn banner-maintenance-exit" type="button" data-level-two hidden>退出 CAN 维护</button>
@@ -2796,6 +2806,9 @@
   let environmentCheckedAddress = null;
   let environmentCheckRequest = 0;
   let environmentDeploymentId = null;
+  let canEnvironment = {checked: false, ready: false, missing: [], platform: '', error: ''};
+  let maintenanceChecking = false;
+  let environmentScope = 'monitor';
   let upgradeState = 'idle';
   let activeTargetNet = null;
   let renderedDevices = '';
@@ -3991,7 +4004,8 @@
     byId('params-exit-config').hidden = !parameterConfigEntered && !parameterConfigFailed;
     byId('params-exit-config').disabled = !available;
     const bannerMaintenanceBusy = connection.state !== 'connected'
-      || maintenanceJobRunning || parameterJobRunning || workStatePending || parameterConfigEntered;
+      || maintenanceJobRunning || maintenanceChecking || parameterJobRunning
+      || workStatePending || parameterConfigEntered;
     byId('banner-maintenance-enter').disabled = bannerMaintenanceBusy || maintenanceMode;
     byId('banner-maintenance-exit').disabled = bannerMaintenanceBusy || !maintenanceMode;
     const maintenanceStatus = byId('params-maintenance-status');
@@ -4013,6 +4027,13 @@
   }
   function updateMaintenanceNavigation() {
     const allowed = operatorLevel === 2 && maintenanceMode;
+    const prepareAllowed = operatorLevel === 2 && !maintenanceMode && connection.state === 'connected';
+    byId('banner-environment-actions').hidden = !prepareAllowed;
+    byId('banner-environment-check').disabled = !prepareAllowed || Boolean(environmentDeploymentId)
+      || maintenanceJobRunning || maintenanceChecking || parameterJobRunning || workStatePending;
+    byId('banner-environment-deploy').disabled = !prepareAllowed || Boolean(environmentDeploymentId)
+      || maintenanceJobRunning || maintenanceChecking || parameterJobRunning || workStatePending;
+    renderBannerEnvironment();
     for (const element of document.querySelectorAll('[data-maintenance-only]')) element.hidden = !allowed;
     for (const name of ['parameters', 'upgrade']) {
       byId(`tab-${name}`).hidden = !allowed;
@@ -4025,6 +4046,20 @@
     }
     if (dataView === 'detail') renderMainDetail();
     if (!allowed && ['parameters', 'upgrade'].includes(activeModule)) selectModule('data');
+  }
+  function renderBannerEnvironment() {
+    const state = byId('banner-environment-state');
+    if (!state) return;
+    const kind = environmentDeploymentId ? 'working'
+      : canEnvironment.error ? 'failed'
+      : !canEnvironment.checked ? 'unchecked'
+      : canEnvironment.ready ? 'ready' : 'missing';
+    state.dataset.state = kind;
+    state.textContent = kind === 'working' ? '维护环境：正在部署…'
+      : kind === 'failed' ? '维护环境：检测失败'
+      : kind === 'unchecked' ? '维护环境：未检测'
+      : kind === 'ready' ? '维护环境：已就绪' : '维护环境：缺少运行库或依赖';
+    state.title = kind === 'missing' ? (canEnvironment.missing || []).join('、') : '';
   }
   function resetParameterReview() {
     byId('params-result-dialog').close();
@@ -4433,7 +4468,8 @@
     }
   }
   async function toggleMaintenanceMode(target = null) {
-    if (maintenanceJobRunning || parameterJobRunning || workStatePending || connection.state !== 'connected') return;
+    if (maintenanceJobRunning || maintenanceChecking || parameterJobRunning || workStatePending
+        || connection.state !== 'connected') return;
     if (operatorLevel !== 2) {
       openOperatorDialog(false, () => toggleMaintenanceMode(target));
       return;
@@ -4444,6 +4480,25 @@
     }
     maintenanceAction = target || (maintenanceMode ? 'exit' : 'enter');
     if ((maintenanceAction === 'enter' && maintenanceMode) || (maintenanceAction === 'exit' && !maintenanceMode)) return;
+    if (maintenanceAction === 'enter') {
+      maintenanceChecking = true;
+      updateParameterButtons();
+      let check;
+      try {
+        check = await checkEnvironment(false, true);
+      } finally {
+        maintenanceChecking = false;
+        updateParameterButtons();
+      }
+      if (!check || !check.ready) {
+        if (environmentDeploymentId) {
+          showToast('CAN 运行环境正在部署，请等待完成后再进入 CAN 维护模式。', 'error');
+        } else if (check) {
+          showToast('请先检测并部署 CAN 维护环境，再进入 CAN 维护模式。', 'error');
+        }
+        return;
+      }
+    }
     maintenanceJobRunning = true;
     updateParameterButtons();
     try {
@@ -5143,7 +5198,7 @@
     byId('environment-sizes').hidden = false;
     byId('environment-upload-size').textContent = `最多 ${sizeText(sizes.maxUpload)}`;
   }
-  async function checkEnvironment(interactive = false) {
+  async function checkEnvironment(interactive = false, maintenance = false) {
     if (connection.state !== 'connected') return;
     const request = ++environmentCheckRequest;
     const current = () => request === environmentCheckRequest && connection.state === 'connected';
@@ -5152,24 +5207,64 @@
     const missing = byId('environment-missing');
     const deploy = byId('environment-deploy');
     const problem = byId('environment-error');
+    const preflight = maintenance && connection.pms_mode === true;
+    environmentScope = preflight ? 'maintenance' : 'monitor';
     if (interactive && !dialog.open) dialog.showModal();
     if (environmentDeploymentId) return;
     byId('environment-deployment').hidden = true;
     byId('environment-platform').hidden = true;
     byId('can-driver-info').hidden = true;
     byId('environment-sizes').hidden = true;
-    status.textContent = connection.project === 'mega'
-      ? '正在检查第 5 槽模块和 CAN 接收接口…' : '正在检查 PLC 上的升级和报文采集依赖…';
+    status.textContent = preflight
+      ? '正在检测 CAN 维护模式运行环境…'
+      : connection.project === 'mega'
+        ? '正在检查第 5 槽模块和 CAN 接收接口…' : '正在检查 PLC 上的升级和报文采集依赖…';
     missing.hidden = true;
     deploy.hidden = true;
     deploy.disabled = false;
-    deploy.textContent = '下载 CAN 驱动并部署';
+    deploy.textContent = connection.pms_mode ? '部署 CAN 维护环境' : '下载 CAN 驱动并部署';
     problem.hidden = true;
     try {
-      const response = await fetch('/environment', {headers});
+      const response = await fetch(preflight ? '/environment?target=can' : '/environment', {headers});
       const result = await response.json();
       if (!current()) return;
       if (!response.ok) throw new Error(result.error || '环境检测失败。');
+      if (preflight) {
+        canEnvironment = {
+          checked: true, ready: Boolean(result.ready), missing: result.missing || [],
+          platform: result.platform || '', error: '',
+        };
+        byId('environment-platform').textContent = result.platform || '';
+        byId('environment-platform').hidden = !result.platform;
+        byId('can-driver-info').hidden = !result.driver;
+        byId('can-driver-name').textContent = result.driver || '';
+        byId('can-driver-match').textContent = result.prepared
+          ? 'CAN 运行库和 Python 依赖已就绪，进入 CAN 维护模式后启用。'
+          : '进入 CAN 维护模式前，需要先部署 CAN 运行库和 Python 依赖。';
+        byId('open-required-environment').hidden = result.ready;
+        renderBannerEnvironment();
+        if (result.ready) {
+          status.textContent = 'CAN 维护环境已就绪，可以进入 CAN 维护模式。';
+          missing.hidden = true;
+          deploy.hidden = true;
+          deploy.disabled = false;
+          return result;
+        }
+        renderEnvironmentSizes(result.sizes);
+        status.textContent = 'CAN 维护环境缺少以下组件，请先部署环境再进入 CAN 维护模式。';
+        missing.replaceChildren();
+        result.missing.forEach((component, index) => {
+          if (index) missing.append(' · ');
+          const item = document.createElement('span');
+          item.textContent = component;
+          missing.append(item);
+        });
+        missing.hidden = false;
+        deploy.hidden = !result.deployable;
+        deploy.disabled = false;
+        if (!interactive && !dialog.open) dialog.showModal();
+        return result;
+      }
       byId('environment-platform').textContent = result.platform || '';
       byId('environment-platform').hidden = !result.platform;
       byId('can-driver-info').hidden = !result.driver;
@@ -5219,6 +5314,10 @@
       if (!interactive && !dialog.open) dialog.showModal();
     } catch (error) {
       if (!current()) return;
+      if (preflight) {
+        canEnvironment = {checked: true, ready: false, missing: [], platform: '', error: error.message};
+        renderBannerEnvironment();
+      }
       status.textContent = '无法完成运行环境检测。';
       problem.textContent = error.message;
       problem.hidden = false;
@@ -5240,12 +5339,18 @@
     const deploy = byId('environment-deploy');
     const problem = byId('environment-error');
     if (environmentDeploymentId) return;
-    if (!window.confirm((language === 'en' ? englishText : text => text)('部署 CAN 驱动会重启 PLC Runtime，并可能改变现场 I/O 状态。请确认当前处于维护窗口。是否继续？'))) return;
+    const confirmation = connection.pms_mode
+      ? '部署 CAN 维护环境只会向 PLC 上传 CAN 运行库和 Python 依赖，不会停止 PMS 或切换当前 PLC 工程。是否继续？'
+      : '部署 CAN 驱动会重启 PLC Runtime，并可能改变现场 I/O 状态。请确认当前处于维护窗口。是否继续？';
+    if (!window.confirm((language === 'en' ? englishText : text => text)(confirmation))) return;
     environmentDeploymentId = 'pending';
+    renderBannerEnvironment();
     deploy.disabled = true;
     byId('environment-retry').disabled = true;
     problem.hidden = true;
-    status.textContent = '正在上传并部署运行依赖，请保持 PLC 连接…';
+    status.textContent = connection.pms_mode
+      ? '正在上传 CAN 运行库和 Python 依赖，PMS 保持运行…'
+      : '正在上传并部署运行依赖，请保持 PLC 连接…';
     try {
       const response = await fetch('/environment/deploy', {method: 'POST', headers});
       const result = await response.json();
@@ -5274,10 +5379,11 @@
       runtime: '正在部署 CAN 运行库…',
       driver: '正在检查或安装 CAN 驱动…',
       discovery: '正在查询 CAN 设备…',
+      prepared: 'CAN 运行环境已准备完成…',
     };
     const complete = scan.state === 'success';
     const driverRequired = scan.state === 'install-required';
-    const done = complete ? 5 : driverRequired ? 3 : ({starting: 1, dependencies: 1, runtime: 2, driver: 3, discovery: 4}[phase] || 0);
+    const done = complete ? 5 : driverRequired ? 3 : ({starting: 1, dependencies: 1, runtime: 2, driver: 3, discovery: 4, prepared: 4}[phase] || 0);
     byId('environment-deployment').hidden = false;
     byId('environment-progress').value = phase === 'upload' && !complete && !driverRequired ? fraction : done;
     byId('environment-step').textContent = `${done} / 5`;
@@ -5290,6 +5396,7 @@
   }
   function monitorEnvironmentDeployment(id) {
     environmentDeploymentId = id;
+    renderBannerEnvironment();
     const dialog = byId('environment-dialog');
     if (!dialog.open) dialog.showModal();
     byId('environment-deploy').disabled = true;
@@ -5301,6 +5408,7 @@
   }
   function finishEnvironmentDeployment() {
     environmentDeploymentId = null;
+    renderBannerEnvironment();
     byId('environment-deploy').disabled = false;
     byId('environment-retry').disabled = false;
   }
@@ -5320,7 +5428,7 @@
         finishEnvironmentDeployment();
         status.textContent = '环境部署完成。';
         byId('environment-deploy').hidden = true;
-        checkEnvironment(true);
+        checkEnvironment(true, connection.pms_mode === true);
         byId('open-required-environment').hidden = true;
         return;
       }
@@ -5458,12 +5566,16 @@
       window.scrollTo(0, 0);
     }
     const target = value.project + '/' + value.address;
-    if (connected && value.address && target !== environmentCheckedAddress) {
-      environmentCheckedAddress = target;
-      checkEnvironment();
+    if (value.address && target !== environmentCheckedAddress) {
+      canEnvironment = {checked: false, ready: false, missing: [], platform: '', error: ''};
+      if (connected) {
+        environmentCheckedAddress = target;
+        checkEnvironment();
+      }
     }
     if (!connected) {
       environmentCheckedAddress = null;
+      canEnvironment = {checked: false, ready: false, missing: [], platform: '', error: ''};
       ++environmentCheckRequest;
       byId('open-required-environment').hidden = true;
       if (!environmentDeploymentId && byId('environment-dialog').open) byId('environment-dialog').close();
@@ -5875,11 +5987,12 @@
     if (overviewQueryActive) return true;
     overviewQueryActive = true;
     const revision = ++overviewQueryRevision;
-    setLiveStatus(discovery.state === 'success' ? '等待 CAN 数据。' : '正在准备 CAN 采集…');
+    setLiveStatus(connection.pms_mode ? '正在准备 PMS 只读数据…'
+      : discovery.state === 'success' ? '等待 CAN 数据。' : '正在准备 CAN 采集…');
     updateStorageControls();
     renderConnection(connection);
     let ready = true;
-    if (operatorLevel === 1) {
+    if (operatorLevel === 1 || connection.pms_mode) {
       try {
         const response = await fetch('/viewer/start', {method: 'POST', headers});
         if (!response.ok) throw new Error((await response.json()).error || '无法开始查询。');
@@ -6255,6 +6368,16 @@
   byId('params-exit-config').addEventListener('click', () => startParameterConfig('exit'));
   byId('banner-maintenance-enter').addEventListener('click', () => toggleMaintenanceMode('enter'));
   byId('banner-maintenance-exit').addEventListener('click', () => toggleMaintenanceMode('exit'));
+  byId('banner-environment-check').addEventListener('click', () => checkEnvironment(true, true));
+  byId('banner-environment-deploy').addEventListener('click', async () => {
+    if (operatorLevel !== 2 || maintenanceJobRunning || maintenanceChecking || environmentDeploymentId) return;
+    const result = await checkEnvironment(true, true);
+    if (result?.ready) {
+      showToast('CAN 运行环境已就绪，无需重复部署。');
+      return;
+    }
+    if (result?.deployable) await deployEnvironment();
+  });
   byId('params-download-one').addEventListener('click', () => runParameterJob('write', 'one'));
   byId('params-query-one').addEventListener('click', () => runParameterJob('read', 'one'));
   byId('params-query-all').addEventListener('click', () => runParameterJob('read', 'all'));
@@ -6264,9 +6387,9 @@
   });
   byId('storage-toggle').addEventListener('click', toggleStorage);
   byId('environment-deploy').addEventListener('click', requestEnvironmentDeployment);
-  byId('open-required-environment').addEventListener('click', () => checkEnvironment(true));
+  byId('open-required-environment').addEventListener('click', () => checkEnvironment(true, connection.pms_mode === true));
   byId('open-environment').addEventListener('click', () => checkEnvironment(true));
-  byId('environment-retry').addEventListener('click', () => checkEnvironment(true));
+  byId('environment-retry').addEventListener('click', () => checkEnvironment(true, environmentScope === 'maintenance'));
   byId('environment-close').addEventListener('click', () => byId('environment-dialog').close());
   byId('capture-start').addEventListener('click', startCapture);
   byId('capture-cancel').addEventListener('click', cancelCapture);

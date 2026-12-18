@@ -20,7 +20,8 @@ from pathlib import Path
 import re
 import secrets
 from shlex import quote
-from plc_environment import detect_environment, mega_driver_status, project_signature, read_environment, select_driver
+from plc_environment import (detect_environment, mega_driver_status, project_signature,
+                             read_environment, select_driver, select_runtime)
 from mega_power import STATIONS, inspect_station, verify_install_slots
 import socket
 import stat
@@ -72,7 +73,7 @@ ENVIRONMENT_TRANSFERS = (
     ("job_script", "device_job.py"), ("manifest", "dependencies.json"),
     ("release", "release.tar.gz"), ("dependencies", "dependencies.tar.gz"),
 )
-ENVIRONMENT_PHASES = {"dependencies", "runtime", "driver", "discovery"}
+ENVIRONMENT_PHASES = {"dependencies", "runtime", "driver", "discovery", "prepared"}
 
 
 @lru_cache(maxsize=4)
@@ -117,10 +118,11 @@ def load_measurement_rules():
         return measurement_rules({})
 
 class Job:
-    def __init__(self, *, net=None, discover=False, install=False, expected_project=None):
+    def __init__(self, *, net=None, discover=False, install=False, prepare=False, expected_project=None):
         self.net = net
         self.discover = discover
         self.install = install
+        self.prepare = prepare
         self.expected_project = expected_project
         self.reader_command = None
         self.folder = None
@@ -436,7 +438,8 @@ def upload_and_start(client, folder, firmware, password, job, release_hash=None,
     if job.expected_project is not None:
         command += " --expected-project " + quote(job.expected_project)
     if job.discover:
-        command += " --discover --install" if job.install else " --discover"
+        command += " --discover --prepare" if job.prepare else (
+            " --discover --install" if job.install else " --discover")
     elif job.net is not None:
         command += f" --net {job.net}"
     if release_hash is not None and not job.discover:
@@ -507,7 +510,8 @@ def monitor(job, address, password, folder, device=None):
                         job.record(line.decode("utf-8", errors="replace"))
                     if job.discover:
                         if code == 0:
-                            job.record("Device query complete.", state="success")
+                            job.record("Environment prepared." if job.prepare else "Device query complete.",
+                                       state="success")
                         elif code == DRIVER_INSTALL_REQUIRED:
                             job.record("The CAN driver needs to be installed before querying.", state="install-required")
                         else:
@@ -550,7 +554,10 @@ def run_upgrade(job, device, name=None, source=None):
                 return
             if not all((ASSETS / name).is_file() for name in RELEASE_FILES):
                 raise RuntimeError("The package is missing the compiled CAN driver or Canloader dependencies.")
-            if job.expected_project is not None:
+            if job.prepare:
+                info = read_environment(device.client)
+                deps, platform_label = select_runtime(info, ASSETS, device.project)
+            elif job.expected_project is not None:
                 deps, platform_label, _ = detect_environment(device.client, ASSETS, allow_mismatch=True, project=device.project)
             else:
                 deps, platform_label, _ = device.environment(refresh=True)
@@ -559,7 +566,8 @@ def run_upgrade(job, device, name=None, source=None):
             release = hashlib.sha256(archive.read_bytes()).hexdigest()
             if job.discover:
                 job.folder = folder
-                job.reader_command = f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} --read-can {release}"
+                if not job.prepare:
+                    job.reader_command = f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} --read-can {release}"
                 for kind, total in environment_sizes(ASSETS, deps, archive)["transfers"].items():
                     job.transfer(kind, total=total, state="checking" if kind == "dependencies" else "pending")
             if packed is not None:
@@ -892,6 +900,11 @@ class MaintenanceJob:
         self.phase = "checking"
         if not self.device.pms_mode or not active_project_name(self.device.client).lower().startswith("pms"):
             raise RuntimeError("当前不是 PMS 工程，不能执行切换。")
+        preflight = self.server.environment_status(prepare_runtime=True, target="can")
+        if not preflight.get("prepared"):
+            raise RuntimeError(
+                "CAN 维护环境尚未部署，请先在只读监控模式下检测并部署运行环境。"
+            )
         if self.command(f"test -e {quote(self.backup)}")[0] == 0:
             raise RuntimeError("已存在 PMS 工程备份，请先恢复 PMS 或清理旧备份。")
         self.phase = "backing-up"
@@ -913,10 +926,7 @@ class MaintenanceJob:
             self.server.viewer_reader = None
             self.phase = "verifying"
             status = self.server.environment_status()
-            # Python runtime and gRPC dependencies are deployed separately by
-            # /environment/deploy. They must not roll back a successfully
-            # started CAN driver just because a new release was compiled.
-            if not status.get("driverReady", status.get("ready")):
+            if not status.get("ready"):
                 raise RuntimeError("CAN 驱动环境未就绪: " + "、".join(status.get("missing", [])))
         except Exception:
             raise
@@ -1217,13 +1227,96 @@ class LocalServer(ThreadingHTTPServer):
             self.capture.cancel()
             self.capture = None
 
-    def environment_status(self, *, prepare_runtime=True):
+    def monitor_environment_status(self, *, prepare_runtime=True):
+        """Check the dependencies required by the read-only PMS GDS reader."""
+        device = self.device
+        archive, _ = select_driver(ASSETS, device.project)
+        info = read_environment(device.client)
+        deps, platform_label = select_runtime(info, ASSETS, device.project)
+        deps_hash = hashlib.sha256((deps / "dependencies.json").read_bytes()).hexdigest()
+        missing = []
+        with device.client.open_sftp() as files:
+            if prepare_runtime:
+                for path in (REMOTE, f"{REMOTE}/runtime"):
+                    try:
+                        files.mkdir(path, 0o750)
+                    except OSError:
+                        pass
+            try:
+                files.stat(f"{REMOTE}/dependencies/{deps_hash}/Plc")
+            except OSError:
+                missing.append("PMS GDS 依赖")
+        prepared = not missing
+        return {
+            "mode": "pms",
+            "preflight": True,
+            "driver": "PMS CAN",
+            "platform": platform_label,
+            "runtime": info["runtime"],
+            "prepared": prepared,
+            "ready": prepared,
+            "missing": missing,
+            "deployable": not prepared,
+            "sizes": {"maxUpload": environment_sizes(ASSETS, deps, archive)["maxUpload"]},
+            "release": "",
+            "dependencies": deps_hash,
+        }
+
+    def can_environment_status(self, *, prepare_runtime=True):
+        """Preflight the CAN runtime/dependencies without touching the active PMS project."""
+        device = self.device
+        archive, driver_name = select_driver(ASSETS, device.project)
+        release_hash = hashlib.sha256(archive.read_bytes()).hexdigest()
+        info = read_environment(device.client)
+        deps, platform_label = select_runtime(info, ASSETS, device.project)
+        deps_hash = hashlib.sha256((deps / "dependencies.json").read_bytes()).hexdigest()
+        missing = []
+        with device.client.open_sftp() as files:
+            if prepare_runtime:
+                for path in (REMOTE, f"{REMOTE}/runtime"):
+                    try:
+                        files.mkdir(path, 0o750)
+                    except OSError:
+                        pass
+            try:
+                files.stat(f"{REMOTE}/releases/{release_hash}/python/canloader/telemetry.py")
+            except OSError:
+                missing.append("CAN 运行库")
+            try:
+                native = ("mega_power.py" if device.project == "mega" else
+                          next(k for k in json.loads((deps / "dependencies.json").read_bytes())
+                               if k.endswith(".so")))
+                files.stat(f"{REMOTE}/dependencies/{deps_hash}/{native}")
+            except OSError:
+                missing.append("Python 依赖")
+            if prepare_runtime:
+                files.put(str(ASSETS / "device_job.py"), f"{REMOTE}/runtime/device_job.py")
+                files.put(str(deps / "dependencies.json"), f"{REMOTE}/runtime/dependencies.json")
+        prepared = not missing
+        return {
+            "mode": "prepare",
+            "preflight": True,
+            "driver": driver_name,
+            "platform": platform_label,
+            "runtime": info["runtime"],
+            "driverReady": False,
+            "prepared": prepared,
+            "ready": prepared,
+            "missing": missing,
+            "deployable": not prepared,
+            "sizes": {"maxUpload": environment_sizes(ASSETS, deps, archive)["maxUpload"]},
+            "release": release_hash,
+            "dependencies": deps_hash,
+        }
+
+    def environment_status(self, *, prepare_runtime=True, target=None):
         if not self.device or not self.device.connected():
             raise RuntimeError("请先连接 PLC。")
         device = self.device
         if device.pms_mode:
-            return {"ready": True, "missing": [], "mode": "pms", "driver": "PMS CAN",
-                    "platform": "PMS GDS process image", "release": ""}
+            if target == "can":
+                return self.can_environment_status(prepare_runtime=prepare_runtime)
+            return self.monitor_environment_status(prepare_runtime=prepare_runtime)
         station = {}
         needs_scan = False
         if device.project == "mega":
@@ -1303,6 +1396,14 @@ class LocalServer(ThreadingHTTPServer):
             device = self.device
             if not device or not device.connected():
                 raise RuntimeError("请先连接 PLC。")
+            if device.pms_mode:
+                status = self.can_environment_status(prepare_runtime=True)
+                if status.get("prepared"):
+                    raise RuntimeError("CAN 运行环境已经就绪，无需重复部署。")
+                job = self.discovery = Job(discover=True, prepare=True)
+                self.job = None
+                Thread(target=run_upgrade, args=(job, device), daemon=True).start()
+                return {"state": "deploying", "id": job.deployment_id, "prepare": True}
             info = read_environment(device.client)
             if info["entry"] not in {"", "Default", "PCWE"} or (info["project"] and info["entry"] != "PCWE"):
                 raise RuntimeError("Unsupported active PLC project layout.")
@@ -1401,7 +1502,8 @@ class LocalServer(ThreadingHTTPServer):
             if self.busy():
                 return {"state": "paused"}
             scan = self.discovery
-            command = scan.reader_command if administrator and scan and scan.snapshot()["state"] == "success" else None
+            command = (scan.reader_command if administrator and not self.device.pms_mode
+                       and scan and scan.snapshot()["state"] == "success" else None)
             if not command and self.viewer_reader and self.viewer_reader[0] is self.device:
                 command = self.viewer_reader[1]
             if not command:
@@ -1509,9 +1611,10 @@ class Handler(BaseHTTPRequestHandler):
             archive, _ = select_driver(ASSETS, project)
             deps = (ASSETS / "runtimes" / "armv7l" if project == "mega" else profile[1][0] if profile else None)
             return self.send_json(200, environment_sizes(ASSETS, deps, archive))
-        if self.path == "/environment":
+        if self.path in ("/environment", "/environment?target=can"):
             try:
-                status = self.server.environment_status(prepare_runtime=False)
+                target = "can" if self.path.endswith("target=can") else None
+                status = self.server.environment_status(prepare_runtime=False, target=target)
                 return self.send_json(200, status)
             except Exception as exc:
                 return self.send_json(409, {"error": str(exc)})

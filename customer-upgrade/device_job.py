@@ -421,7 +421,8 @@ def provision_driver(release, dependencies, password, job_id, *, install=True, c
         raise
 
 
-def upgrade(job, password, *, net=None, discover=False, install=False, release_digest=None, expected=None):
+def upgrade(job, password, *, net=None, discover=False, install=False, prepare=False,
+            release_digest=None, expected=None):
     version = Path("/etc/plcnext/arpversion").read_text()
     if MEGA:
         if "Arpversion: 22.0." not in version or "Yocto_AXCF2152-" not in version:
@@ -479,6 +480,10 @@ def upgrade(job, password, *, net=None, discover=False, install=False, release_d
             payload.unlink(missing_ok=True)
             if cancel_before_flashing(job / "cancel"):
                 return 130
+            if prepare:
+                publish_runtime(job)
+                print("ENV_STAGE prepared")
+                return 0
             if discover:
                 print("ENV_STAGE driver")
             provision_driver(release, dependencies, password, job.name,
@@ -544,6 +549,7 @@ def run_worker(job, args):
                     password = source.readline().rstrip("\n")
                 fifo.unlink()
                 code = upgrade(job, password, net=args.net, discover=args.discover, install=args.install,
+                               prepare=args.prepare,
                                release_digest=args.release, expected=args.expected_project)
             except DriverInstallRequired as exc:
                 print(f"ERROR {exc}")
@@ -564,6 +570,7 @@ def main():
     parser.add_argument("--request-cancel", action="store_true")
     parser.add_argument("--discover", action="store_true")
     parser.add_argument("--install", action="store_true")
+    parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--net", type=int, choices=(0, 1))
     parser.add_argument("--read-can")
     parser.add_argument("--capture", type=float)
@@ -577,10 +584,12 @@ def main():
         parser.error("invalid deployment checksum")
     if args.install and not args.discover:
         parser.error("--install requires --discover")
+    if args.prepare and not args.discover:
+        parser.error("--prepare requires --discover")
     if args.discover and args.net is not None:
         parser.error("--discover queries both networks")
     if (args.worker or args.request_cancel
-            or not (args.probe_deps or args.clear_history or args.capture is not None
+            or not (args.probe_deps or args.clear_history or args.prepare or args.capture is not None
                     or args.query or args.work_state or args.params or args.read_can)):
         if job.parent != ROOT / "jobs" or not JOB_NAME.fullmatch(job.name):
             parser.error("expected a Canloader job directory")
