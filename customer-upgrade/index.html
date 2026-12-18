@@ -1329,6 +1329,128 @@
     .monitor .tools .tool-actions { grid-template-columns: minmax(0, 1fr); }
     .toast { right: 14px; bottom: 14px; }
   }
+
+  /* Coupler switcher */
+  #project-badge:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 5px 10px;
+    border: 1px solid #c7d9e6;
+    border-radius: 8px;
+    background: #f8fbfd;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .01em;
+    white-space: nowrap;
+  }
+  .coupler-switcher {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-right: auto;
+    padding: 4px 5px 4px 11px;
+    border: 1px solid #b7d4df;
+    border-radius: 11px;
+    background: linear-gradient(180deg, #ffffff 0%, #eef8f6 100%);
+    box-shadow: 0 1px 2px #0f172a12, inset 0 1px 0 #fff;
+  }
+  .coupler-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #3b5c6e;
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: .04em;
+    white-space: nowrap;
+  }
+  .coupler-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 0 3px #10b98124;
+  }
+  .coupler-segments {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 8px;
+    background: #dfeef2;
+    box-shadow: inset 0 1px 2px #0f172a12;
+  }
+  .coupler-segment {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    min-height: 28px;
+    padding: 4px 9px 5px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: #466474;
+    font-size: 12px;
+    font-weight: 650;
+    line-height: 1;
+    box-shadow: none;
+    transition: background .15s ease, color .15s ease, box-shadow .15s ease, border-color .15s ease;
+  }
+  .coupler-segment strong {
+    font-size: 13px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .01em;
+  }
+  .coupler-segment span { font-size: 10.5px; font-weight: 650; opacity: .72; }
+  .coupler-segment:hover:not(:disabled) { background: #ffffffb8; color: #0f5f52; }
+  .coupler-segment[aria-pressed="true"] {
+    border-color: #8ccdbd;
+    background: #fff;
+    color: #045e4a;
+    box-shadow: 0 1px 3px #0f172a1c, inset 0 0 0 1px #ffffff;
+  }
+  .coupler-segment[aria-pressed="true"] span { opacity: .95; color: #047857; }
+  .coupler-segment:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* Coupler cards in the connection dialog */
+  .coupler-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .coupler-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    min-height: 0;
+    padding: 9px 10px 8px;
+    border: 1px solid #cddce7;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #ffffff, #f7fafc);
+    color: #27495e;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 650;
+    box-shadow: 0 1px 2px #0f172a0d;
+    transition: background .15s ease, border-color .15s ease, box-shadow .15s ease, color .15s ease;
+  }
+  .coupler-card:hover:not(:disabled) { border-color: #8ccdbd; background: #f2fbf8; color: #045e4a; }
+  .coupler-card[aria-checked="true"] {
+    border-color: #2f9e83;
+    background: linear-gradient(180deg, #f0fdf9, #dff7ef);
+    color: #045e4a;
+    box-shadow: 0 0 0 2px #10b9811f, 0 2px 5px #0f172a0d;
+  }
+  .coupler-card-top { display: flex; align-items: center; gap: 6px; }
+  .coupler-card-top strong { font-size: 16px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .coupler-card-name { padding: 1px 5px; border-radius: 4px; background: #e4eef4; color: #456476; font-size: 10.5px; font-weight: 700; }
+  .coupler-card[aria-checked="true"] .coupler-card-name { background: #c8eee2; color: #06604c; }
+  .coupler-card-ip { font-size: 10px; font-weight: 550; color: #78909e; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+  .coupler-card[aria-checked="true"] .coupler-card-ip { color: #2b7c6c; }
+  .coupler-card:disabled { opacity: .55; cursor: not-allowed; }
+  #coupler-field .hint { margin: 2px 0 0; font-size: 11.5px; line-height: 1.5; }
+  @media (max-width: 760px) {
+    .coupler-switcher { order: -1; width: 100%; justify-content: space-between; margin-right: 0; }
+    .coupler-segment { flex: 1; justify-content: center; }
+  }
 </style>
 </head>
 <body>
@@ -1363,14 +1485,19 @@
     <div class="context-bar">
       <div class="operator-controls">
         <strong id="project-badge" hidden></strong>
-        <span id="active-coupler-wrap" hidden>
-          <span class="context-label">耦合器</span>
-          <select id="active-coupler" aria-label="当前耦合器">
+        <div id="active-coupler-wrap" class="coupler-switcher" hidden>
+          <span class="coupler-title"><span class="coupler-dot" aria-hidden="true"></span>切换耦合器</span>
+          <div class="coupler-segments" role="group" aria-label="选择要查看的耦合器">
+            <button type="button" class="coupler-segment" data-bus="21" aria-pressed="false" title="du2 · 192.168.20.21"><strong>21</strong><span>du2</span></button>
+            <button type="button" class="coupler-segment" data-bus="22" aria-pressed="false" title="du3 · 192.168.20.22"><strong>22</strong><span>du3</span></button>
+            <button type="button" class="coupler-segment" data-bus="23" aria-pressed="false" title="du4 · 192.168.20.23"><strong>23</strong><span>du4</span></button>
+          </div>
+          <select id="active-coupler" hidden aria-hidden="true" tabindex="-1">
             <option value="21">21 · du2</option>
             <option value="22">22 · du3</option>
             <option value="23">23 · du4</option>
           </select>
-        </span>
+        </div>
         <span id="operator-level" class="operator-level" role="status">1 级 · 查看</span>
         <button id="operator-login" class="outline" type="button" aria-haspopup="dialog">管理员登录</button>
         <button id="operator-password" class="outline" type="button" aria-haspopup="dialog" hidden>修改密码</button>
@@ -1461,13 +1588,27 @@
         </select>
       </div>
       <div class="connection-field" id="coupler-field" hidden>
-        <label for="coupler-select">耦合器</label>
-        <select id="coupler-select">
-          <option value="21">21 · du2（192.168.20.21）</option>
-          <option value="22">22 · du3（192.168.20.22）</option>
-          <option value="23">23 · du4（192.168.20.23）</option>
+        <label id="coupler-label">耦合器</label>
+        <div class="coupler-cards" role="radiogroup" aria-labelledby="coupler-label">
+          <button type="button" class="coupler-card" data-bus="21" role="radio" aria-checked="false" title="du2 · 192.168.20.21">
+            <span class="coupler-card-top"><strong>21</strong><span class="coupler-card-name">du2</span></span>
+            <span class="coupler-card-ip">192.168.20.21</span>
+          </button>
+          <button type="button" class="coupler-card" data-bus="22" role="radio" aria-checked="false" title="du3 · 192.168.20.22">
+            <span class="coupler-card-top"><strong>22</strong><span class="coupler-card-name">du3</span></span>
+            <span class="coupler-card-ip">192.168.20.22</span>
+          </button>
+          <button type="button" class="coupler-card" data-bus="23" role="radio" aria-checked="false" title="du4 · 192.168.20.23">
+            <span class="coupler-card-top"><strong>23</strong><span class="coupler-card-name">du4</span></span>
+            <span class="coupler-card-ip">192.168.20.23</span>
+          </button>
+        </div>
+        <select id="coupler-select" hidden aria-hidden="true" tabindex="-1">
+          <option value="21">21 · du2</option>
+          <option value="22">22 · du3</option>
+          <option value="23">23 · du4</option>
         </select>
-        <p class="hint">选择要查看的耦合器；连接后所有数据、参数和升级操作只作用于所选耦合器。</p>
+        <p class="hint">选择后连接主 PLC，所有数据、参数和升级操作只作用于所选耦合器。</p>
       </div>
       <div class="connection-field">
         <label for="address">PLC 地址</label>
@@ -5453,8 +5594,7 @@
     const mega = value.project === 'mega' && (connected || connecting);
     const badge = byId('project-badge');
     badge.hidden = !connected;
-    const couplerSuffix = mega && value.bus ? ' · 耦合器 ' + value.bus + ' (' + (couplerNames[value.bus] || '') + ')' : '';
-    badge.textContent = connected ? (mega ? 'Mega Power' : 'Hyper Charger') + ' · ' + value.address + couplerSuffix : '';
+    badge.textContent = connected ? (mega ? 'Mega Power' : 'Hyper Charger') + ' · ' + value.address : '';
     if (connected || connecting) {
       byId('project-select').value = mega ? 'mega' : 'hyper';
       activeProject = byId('project-select').value;
@@ -5466,6 +5606,8 @@
     syncCouplerField();
     byId('project-select').disabled = connected || connecting || busy || connectionRequest;
     byId('coupler-select').disabled = connected || connecting || busy || connectionRequest;
+    syncLoginCouplerCards();
+    syncActiveCouplerButtons();
     const scanning = scanRequest || discovery.state === 'running';
     const scanningAllowed = connected && !busy && !scanning && !submitting && !clearingHistory;
     const netOptions = byId('target-network');
@@ -6057,6 +6199,36 @@
   function syncCouplerField() {
     byId('coupler-field').hidden = byId('project-select').value !== 'mega';
   }
+  function syncLoginCouplerCards() {
+    const select = byId('coupler-select');
+    for (const button of document.querySelectorAll('#coupler-field .coupler-card')) {
+      button.setAttribute('aria-checked', button.dataset.bus === select.value ? 'true' : 'false');
+      button.disabled = select.disabled;
+    }
+  }
+  function syncActiveCouplerButtons() {
+    const select = byId('active-coupler');
+    if (!select) return;
+    for (const button of document.querySelectorAll('#active-coupler-wrap .coupler-segment')) {
+      button.setAttribute('aria-pressed', button.dataset.bus === select.value ? 'true' : 'false');
+      button.disabled = select.disabled;
+    }
+  }
+  byId('coupler-field').addEventListener('click', event => {
+    const button = event.target.closest('.coupler-card');
+    if (!button || button.disabled) return;
+    byId('coupler-select').value = button.dataset.bus;
+    syncLoginCouplerCards();
+  });
+  byId('active-coupler-wrap').addEventListener('click', event => {
+    const button = event.target.closest('.coupler-segment');
+    if (!button || button.disabled) return;
+    const select = byId('active-coupler');
+    if (select.value === button.dataset.bus) return;
+    select.value = button.dataset.bus;
+    syncActiveCouplerButtons();
+    select.dispatchEvent(new Event('change'));
+  });
   function changeProject() {
     projectAddresses[activeProject] = plcAddress.value;
     activeProject = byId('project-select').value;
@@ -6068,6 +6240,8 @@
   }
   byId('project-select').addEventListener('change', changeProject);
   syncCouplerField();
+  syncLoginCouplerCards();
+  syncActiveCouplerButtons();
   function openConnection() {
     const dialog = byId('connection-dialog');
     updateDebugPassword();
@@ -6140,6 +6314,7 @@
     } catch (error) {
       byId('active-coupler').value = connection && connection.bus ? connection.bus : '21';
       showToast(error.message || '切换耦合器失败。', 'error');
+      syncActiveCouplerButtons();
     }
   });
   async function changeConnection(disconnect) {
