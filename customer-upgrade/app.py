@@ -319,18 +319,23 @@ def ensure_pms_reader(device):
                 timeout=30)
             if stdout.channel.recv_exit_status() != 0:
                 raise RuntimeError("PMS GDS runtime extraction failed: " + stderr.read().decode(errors="replace"))
+        need_stubs = True
+        try:
+            files.stat(f"{grpc_dir}/Plc/Gds/IDataAccessService_pb2_grpc.py")
+            files.stat(f"{grpc_dir}/google/protobuf/__init__.py")
+            files.stat(f"{grpc_dir}/ArpTypes_pb2.py")
+            need_stubs = False
+        except OSError:
+            pass
+        if need_stubs:
+            files.put(str(ASSETS / "pms_stubs.tar.gz"), f"{REMOTE}/runtime/pms_stubs.tar.gz")
+            _, stdout, stderr = device.client.exec_command(
+                f"tar -xzf {quote(REMOTE + '/runtime/pms_stubs.tar.gz')} -C {quote(grpc_dir)}",
+                timeout=30)
+            if stdout.channel.recv_exit_status() != 0:
+                raise RuntimeError("PMS GDS stubs extraction failed: " + stderr.read().decode(errors="replace"))
         files.put(str(ASSETS / "pms_reader.py"), f"{REMOTE}/runtime/pms_reader.py")
-        dependencies = None
-        for name in files.listdir(f"{REMOTE}/dependencies"):
-            try:
-                if stat.S_ISDIR(files.stat(f"{REMOTE}/dependencies/{name}/Plc").st_mode or 0):
-                    dependencies = f"{REMOTE}/dependencies/{name}"
-                    break
-            except OSError:
-                continue
-    if dependencies is None:
-        raise RuntimeError("PMS GDS stubs are not deployed on the PLC.")
-    return grpc_dir, dependencies
+    return grpc_dir, grpc_dir
 
 
 def recent_upgrade_logs(files):
@@ -1316,7 +1321,8 @@ class LocalServer(ThreadingHTTPServer):
         if device.pms_mode:
             if target == "can":
                 return self.can_environment_status(prepare_runtime=prepare_runtime)
-            return self.monitor_environment_status(prepare_runtime=prepare_runtime)
+            return {"ready": True, "missing": [], "mode": "pms", "driver": "PMS CAN",
+                    "platform": "PMS GDS process image", "release": ""}
         station = {}
         needs_scan = False
         if device.project == "mega":
