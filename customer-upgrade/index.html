@@ -1451,6 +1451,19 @@
     .coupler-switcher { order: -1; width: 100%; justify-content: space-between; margin-right: 0; }
     .coupler-segment { flex: 1; justify-content: center; }
   }
+
+  #data-refresh-control {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 5px 4px 9px;
+    border: 1px solid #d7e4ec;
+    border-radius: 8px;
+    background: #f6fafc;
+  }
+  #data-refresh-control span { font-size: 10.5px; letter-spacing: .02em; white-space: nowrap; }
+  #data-refresh-control select { width: auto; min-width: 82px; min-height: 30px; margin: 0; padding: 4px 7px; font-size: 11.5px; }
 </style>
 </head>
 <body>
@@ -1688,6 +1701,15 @@
             <button id="data-view-detail" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-detail-panel" data-view="detail">详细状态</button>
             <button id="data-view-command" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-command-panel" data-view="command" data-level-two data-maintenance-only hidden>指令下发</button>
           </div>
+          <label class="data-control" id="data-refresh-control" title="设置数据自动刷新间隔，间隔越大越省流量"><span>刷新间隔</span>
+            <select id="data-refresh" disabled>
+              <option value="1000">1 s</option>
+              <option value="2000" selected>2 s</option>
+              <option value="5000">5 s</option>
+              <option value="10000">10 s</option>
+              <option value="30000">30 s</option>
+            </select>
+          </label>
           <label class="cluster-switch"><span>电池簇</span><select id="data-cluster"></select></label>
         </div>
         <div id="data-overview-panel" class="data-view-panel" role="tabpanel" aria-labelledby="data-view-overview">
@@ -1735,14 +1757,6 @@
                     <button id="storage-toggle" type="button" disabled>开始存储</button>
                     <button id="data-install-and-query" class="outline" type="button" hidden>安装 CAN 驱动并查询</button>
                   </div>
-                  <label class="data-control" hidden><span>刷新</span>
-                    <select id="data-refresh" disabled>
-                      <option value="1000" selected>1 s</option>
-                      <option value="2000">2 s</option>
-                      <option value="5000">5 s</option>
-                      <option value="10000">10 s</option>
-                    </select>
-                  </label>
                   <p id="storage-inline-status" class="hint">未开始存储。</p>
                 </div>
               </div>
@@ -4029,16 +4043,21 @@
     return activeModule === 'data' && template.state === 'ready' && !overviewStopping
       && (dataView !== 'overview' || overviewQueryActive);
   }
+  function refreshInterval() {
+    const value = Number(byId('data-refresh')?.value);
+    return Number.isFinite(value) && value >= 1000 ? value : 2000;
+  }
   function scheduleLive(delay) {
     clearTimeout(liveTimer);
-    if (!livePolling && canPollLive()) liveTimer = setTimeout(pollLive, delay);
+    const wait = delay === undefined ? refreshInterval() : delay;
+    if (!livePolling && canPollLive()) liveTimer = setTimeout(pollLive, wait);
   }
   async function pollLive() {
     if (!canPollLive()) return;
     if (connection.state !== 'connected') {
       applyLiveValues({});
       setLiveStatus('连接 PLC 并查询设备后开始读取 CAN 报文。');
-      return scheduleLive(1000);
+      return scheduleLive(refreshInterval());
     }
     if (measurementQuery) return scheduleLive(100);
     livePolling = true;
@@ -4084,7 +4103,7 @@
     } finally {
       livePollRequest = null;
       livePolling = false;
-      scheduleLive(0);
+      scheduleLive(refreshInterval());
     }
   }
   function mainHasWrite(main) {
@@ -6564,7 +6583,18 @@
   new ResizeObserver(([entry]) => {
     byId('params-sticky').style.setProperty('--params-sticky-top', `${entry.target.offsetHeight}px`);
   }).observe(document.querySelector('.app-header'));
-  byId('data-refresh').addEventListener('change', () => { updateStatusBar(); scheduleLive(0); });
+  try {
+    const savedRefresh = Number(localStorage.getItem('canloader-refresh-ms'));
+    if ([...byId('data-refresh').options].some(option => Number(option.value) === savedRefresh)) {
+      byId('data-refresh').value = String(savedRefresh);
+      updateStatusBar();
+    }
+  } catch (error) {}
+  byId('data-refresh').addEventListener('change', () => {
+    try { localStorage.setItem('canloader-refresh-ms', byId('data-refresh').value); } catch (error) {}
+    updateStatusBar();
+    scheduleLive(0);
+  });
   byId('data-search').addEventListener('input', event => {
     dataQuery = event.target.value;
     renderDataMainList();
