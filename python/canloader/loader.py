@@ -37,6 +37,9 @@ class LoaderError(RuntimeError):
     """The one-click loader could not complete safely."""
 
 
+BCMU_BOOT_ADDRESS = 0x50
+
+
 @dataclass
 class LoaderTiming:
     response_timeout: float = 3.0
@@ -137,6 +140,9 @@ class CanLoader:
         self._progress = 0
         self._retry_count = 0
 
+    def _broadcast_bcmu(self, net: int) -> bool:
+        return net == 0 and self.target_ecu == 0xFF
+
     def run(self) -> None:
         completed = False
         recovery_needed = False
@@ -156,6 +162,11 @@ class CanLoader:
                 self._sleep(1.0)
             net = self.devices.choose_net(self.preferred_net)
             self.log.info(f"Selected BMS network {net}")
+            if self._broadcast_bcmu(net):
+                # Collect the physical addresses before the bootloaders share one ID.
+                for _ in range(2):
+                    self._send(search_device(net))
+                    self._sleep(0.5)
             targets = self.devices.matching(net, self.target_ecu)
             target_addresses = {device.ecu for device in targets}
             if not target_addresses:
@@ -165,6 +176,7 @@ class CanLoader:
 
             recovery_needed = True
             self._prepare_target(net)
+            flash_targets = {BCMU_BOOT_ADDRESS} if self._broadcast_bcmu(net) else target_addresses
 
             self._send(
                 enter_load(net, self.target_ecu, self.firmware.section_count)
@@ -173,10 +185,11 @@ class CanLoader:
                 f"Entered load mode: net={net}, ecu={self.target_ecu}, "
                 f"sections={self.firmware.section_count}"
             )
-            self._wait_target_ready(net, target_addresses)
-            target_addresses.update(device.ecu for device in self.devices.matching(net, self.target_ecu))
+            self._wait_target_ready(net, flash_targets)
+            if not self._broadcast_bcmu(net):
+                target_addresses.update(device.ecu for device in self.devices.matching(net, self.target_ecu))
             self._sleep(self.timing.load_settle_delay)
-            self._flash_sections(net, target_addresses)
+            self._flash_sections(net, flash_targets)
             # The normal exit sequence controls when a reset is safe to send.
             recovery_needed = False
             self._finish_upgrade(net, target_addresses)
@@ -196,6 +209,20 @@ class CanLoader:
                 self._retry_count += 1
             self._send(enter_transmit(net, self.target_ecu if self.preferred_net is not None else 0xFF))
             self._sleep(1.0)
+            if self._broadcast_bcmu(net):
+                self.backend.drain_frames()
+                self.devices.clear()
+                for _ in range(3):
+                    self._send(search_device(net))
+                    self._sleep(0.4)
+                devices = self.devices.matching(net)
+                for device in devices:
+                    self._log_device_status(f"Transmit probe {attempt}", device)
+                if (len(devices) == 1 and devices[0].ecu == BCMU_BOOT_ADDRESS
+                        and devices[0].run_model == RUN_TRANSMIT):
+                    return
+                self.log.warning(f"BCMU transmit attempt {attempt}: expected only address 80 in transmit mode")
+                continue
             self._send(search_device())
             self._sleep(1.0)
             self._pump()
@@ -222,6 +249,8 @@ class CanLoader:
             devices = self.devices.matching(net, self.target_ecu)
         if not devices or any(device.run_model != RUN_TRANSMIT for device in devices):
             self._enter_transmit(net)
+        elif self._broadcast_bcmu(net) and {d.ecu for d in devices} != {BCMU_BOOT_ADDRESS}:
+            raise LoaderError("Unexpected BCMU addresses in transmit mode")
 
     def _wait_target_ready(self, net: int, targets: set[int]) -> None:
         deadline = time.monotonic() + self.timing.response_timeout
@@ -404,7 +433,8 @@ class CanLoader:
 
     def _finish_upgrade(self, net: int, targets: set[int]) -> None:
         control = self._control_target(net)
-        self._confirm_exit(net, targets, exit_load(*control), {RUN_TRANSMIT, RUN_APPLICATION}, "Exit load")
+        boot_targets = {BCMU_BOOT_ADDRESS} if self._broadcast_bcmu(net) else targets
+        self._confirm_exit(net, boot_targets, exit_load(*control), {RUN_TRANSMIT, RUN_APPLICATION}, "Exit load")
         transmit_exit = exit_transmit() if self.preferred_net is None else exit_transmit(*control)
         running = self._confirm_exit(net, targets, transmit_exit, {RUN_APPLICATION}, "Exit transmit")
         for device in running:
@@ -435,24 +465,31 @@ class CanLoader:
         if len(verified) != len(targets):
             missing = sorted(targets.difference(device.ecu for device in verified))
             raise LoaderError(f"Post-reset application versions not confirmed: net={net}, addresses={missing}")
+        if self._broadcast_bcmu(net) and len({device.app_version for device in verified}) > 1:
+            raise LoaderError("BCMU application versions differ after reset. Check the per-cluster version log.")
 
     def _confirm_exit(
         self, net: int, targets: set[int], command: CanFrame, models: set[int], phase: str
     ) -> list[Device]:
+        collect_clusters = self._broadcast_bcmu(net) and models == {RUN_APPLICATION}
         for attempt in range(1, 21):
-            if attempt > 1:
-                self._retry_count += 1
-            self._pump()
-            self.devices.clear()
-            self._send(command)
+            if not collect_clusters or (attempt - 1) % 5 == 0:
+                if attempt > 1:
+                    self._retry_count += 1
+                self.backend.drain_frames()
+                self.devices.clear()
+                self._send(command)
             self._sleep(self.timing.mode_exit_delay)
-            self._send(search_device())
+            self._send(search_device(net) if collect_clusters else search_device())
             self._sleep(self.timing.mode_exit_delay)
+            if collect_clusters:
+                # A missed discovery response must not exclude a returning cluster.
+                targets.update(d.ecu for d in self.devices.matching(net) if d.run_model == RUN_APPLICATION)
             confirmed = [
                 device for device in self.devices.matching(net, self.target_ecu)
                 if device.ecu in targets and device.run_model in models
             ]
-            if len(confirmed) == len(targets):
+            if len(confirmed) == len(targets) and (not collect_clusters or (attempt - 1) % 5 >= 2):
                 self.log.info(f"{phase}: {len(confirmed)}/{len(targets)} target devices confirmed")
                 return sorted(confirmed, key=lambda device: device.ecu)
         missing = sorted(targets.difference(device.ecu for device in confirmed))

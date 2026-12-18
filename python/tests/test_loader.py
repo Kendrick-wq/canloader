@@ -108,6 +108,43 @@ class ScenarioBackend:
 
 
 class LoaderTests(unittest.TestCase):
+    def test_bcmu_broadcast_uses_shared_boot_address_then_verifies_each_cluster(self):
+        class Clusters(ScenarioBackend):
+            def drain_frames(self):
+                replies = []
+                for frame in super().drain_frames():
+                    for address in addresses:
+                        ecu = address if frame.data[2] == RUN_APPLICATION else 0x50
+                        replies.append(CanFrame((frame.can_id & ~0xff) | ecu, frame.data, extended=True))
+                return replies
+
+        data = bytes(range(12))
+        section = FirmwareSection(0x1000, data, section_crc16(data))
+        for addresses in ([81], [80, 81], list(range(80, 89))):
+            with self.subTest(addresses=addresses):
+                backend = Clusters()
+                log = Mock()
+                loader = CanLoader(backend, FirmwareImage(Path("test.hex"), (section,)), log,
+                                   preferred_net=0, timing=LoaderTiming(response_timeout=0.1,
+                                   final_section_timeout=0.1, reset_response_timeout=0.1))
+                loader._sleep = lambda seconds: loader._pump()
+                loader.run()
+                commands = [f.data[1] for f in backend.sent if (f.can_id >> 16) & 255 == MESSAGE_HANDLE]
+                self.assertEqual(commands, [COMMAND_ENTER_TRANSMIT, COMMAND_ENTER_LOAD, COMMAND_EXIT_LOAD,
+                                            COMMAND_EXIT_TRANSMIT, COMMAND_RESET])
+                self.assertTrue(all(f.can_id & 0xffff == 0xff for f in backend.sent
+                                    if (f.can_id >> 16) & 255 != MESSAGE_SEARCH))
+                self.assertEqual(set(addresses), {d.ecu for d in loader.devices.matching(0)})
+                log.info.assert_any_call(f"After reset: {len(addresses)}/{len(addresses)} target devices confirmed online")
+
+    def test_missing_cluster_after_exit_blocks_broadcast_reset(self):
+        backend = ScenarioBackend()
+        loader = CanLoader(backend, FirmwareImage(Path("test.hex"), ()), Mock(), preferred_net=0)
+        loader._sleep = lambda seconds: loader._pump()
+        with self.assertRaisesRegex(LoaderError, "Exit transmit: 1/2 confirmed.*81"):
+            loader._finish_upgrade(0, {80, 81})
+        self.assertFalse(any(f.data[1] == COMMAND_RESET for f in backend.sent))
+
     def test_discovery_keeps_same_address_on_both_networks_separate(self):
         class BothNetworks(ScenarioBackend):
             def send(self, frame, timeout=None):
