@@ -5,6 +5,7 @@ import csv
 from itertools import count
 import json
 import logging
+import os
 from pathlib import Path
 import re
 import shutil
@@ -97,7 +98,8 @@ def main() -> int:
             except BlockingIOError as exc:
                 raise RuntimeError("A CAN capture is already running on this PLC.") from exc
             rotate_captures(folder)
-            result = capture_frames(folder, seconds, PlcGdsCan(logging.getLogger(__name__)))
+            prefix = os.environ.get("CANLOADER_PLC_PREFIX", "Arp.Plc.Eclr/main12.")
+            result = capture_frames(folder, seconds, PlcGdsCan(logging.getLogger(__name__), prefix=prefix))
     except Exception as exc:
         print(json.dumps({"ok": False, "error": str(exc)}), flush=True)
         return 1

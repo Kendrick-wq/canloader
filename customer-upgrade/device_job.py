@@ -257,13 +257,15 @@ def matches_driver(installed, packaged):
     )
 
 
-def run_loader(release, dependencies, firmware=None, *, net=None, discover=False):
+def run_loader(release, dependencies, firmware=None, *, net=None, discover=False,
+               prefix="Arp.Plc.Eclr/main12."):
     command = [sys.executable, "-B", "-u", "-m", "canloader", "--console-log", "--storage-dir", str(ROOT),
-               "--deps", str(dependencies)]
+               "--deps", str(dependencies), "--prefix", prefix]
     command.extend(["--firmware", str(firmware)] if firmware else ["--discover" if discover else "--check"])
     if net is not None:
         command.extend(["--net", str(net)])
-    env = dict(os.environ, PYTHONPATH=str(release / "python"), PYTHONIOENCODING="utf-8")
+    env = dict(os.environ, PYTHONPATH=str(release / "python"), PYTHONIOENCODING="utf-8",
+               CANLOADER_PLC_PREFIX=prefix)
     if firmware is None:
         return subprocess.run(command, env=env, cwd=ROOT, check=False).returncode
 
@@ -288,10 +290,11 @@ def cancel_before_flashing(cancel):
     return False
 
 
-def wait_for_can(release, dependencies):
+def wait_for_can(release, dependencies, prefix="Arp.Plc.Eclr/main12."):
     until = time.monotonic() + 75
     while time.monotonic() < until:
-        if Path("/run/plcnext/grpc.sock").is_socket() and run_loader(release, dependencies) == 0:
+        if Path("/run/plcnext/grpc.sock").is_socket() and run_loader(
+                release, dependencies, prefix=prefix) == 0:
             return
         time.sleep(2)
     raise RuntimeError("The CAN interface is not ready.")
@@ -316,7 +319,7 @@ def active_project_signature(current, installed):
 
 
 def provision_driver(release, dependencies, password, job_id, *, install=True, check_running=True,
-                     project="hyper", expected=None):
+                     project="hyper", expected=None, prefix="Arp.Plc.Eclr/main12."):
     packaged = release / "PCWE"
     installed = PROJECTS / "PCWE"
     current = PROJECTS / "current"
@@ -329,7 +332,7 @@ def provision_driver(release, dependencies, password, job_id, *, install=True, c
     if expected is not None and active_project_signature(current, installed) != expected:
         raise RuntimeError("The active PLC project changed. Recheck the environment before deploying.")
     def verify():
-        wait_for_can(release, dependencies)
+        wait_for_can(release, dependencies, prefix=prefix)
     if previous == "PCWE" and matches_driver(installed, packaged):
         print("Verified that the active CAN driver matches the uploaded package.")
         if check_running:
@@ -423,7 +426,7 @@ def provision_driver(release, dependencies, password, job_id, *, install=True, c
 
 
 def upgrade(job, password, *, net=None, discover=False, install=False, prepare=False,
-            release_digest=None, expected=None):
+            release_digest=None, expected=None, prefix="Arp.Plc.Eclr/main12."):
     version = Path("/etc/plcnext/arpversion").read_text()
     if MEGA:
         if "Arpversion: 22.0." not in version or "Yocto_AXCF2152-" not in version:
@@ -489,17 +492,18 @@ def upgrade(job, password, *, net=None, discover=False, install=False, prepare=F
                 print("ENV_STAGE driver")
             provision_driver(release, dependencies, password, job.name,
                              install=not discover or install, check_running=not discover or expected is not None,
-                             expected=expected, project="mega" if MEGA else "hyper")
+                             expected=expected, project="mega" if MEGA else "hyper", prefix=prefix)
             if discover:
                 print("ENV_STAGE discovery")
                 publish_runtime(job)
-                return 0 if expected is not None else run_loader(release, dependencies, discover=True)
+                return 0 if expected is not None else run_loader(
+                    release, dependencies, discover=True, prefix=prefix)
         if cancel_before_flashing(job / "cancel"):
             return 130
         with gzip.open(packed_image, "rb") as source, image.open("xb") as output:
             shutil.copyfileobj(source, output)
         print(f"Starting firmware upgrade: {image.name}")
-        return run_loader(release, dependencies, image, net=net)
+        return run_loader(release, dependencies, image, net=net, prefix=prefix)
 
 
 def start_worker(job, arguments, *, detached=False):
@@ -551,7 +555,8 @@ def run_worker(job, args):
                 fifo.unlink()
                 code = upgrade(job, password, net=args.net, discover=args.discover, install=args.install,
                                prepare=args.prepare,
-                               release_digest=args.release, expected=args.expected_project)
+                               release_digest=args.release, expected=args.expected_project,
+                               prefix=args.prefix)
             except DriverInstallRequired as exc:
                 print(f"ERROR {exc}")
                 code = DRIVER_INSTALL_REQUIRED
@@ -580,6 +585,7 @@ def main():
     parser.add_argument("--params")
     parser.add_argument("--work-state")
     parser.add_argument("--destination", type=int)
+    parser.add_argument("--prefix", default=os.environ.get("CANLOADER_PLC_PREFIX", "Arp.Plc.Eclr/main12."))
     args = parser.parse_args()
     if args.expected_project is not None and not re.fullmatch(r"[0-9a-f]{64}", args.expected_project):
         parser.error("invalid deployment checksum")
@@ -622,7 +628,7 @@ def main():
         command = [sys.executable, "-B", "-u", "-m", "canloader.capture",
                    "--seconds", str(args.capture)]
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (release / "python", dependencies))),
-                   PYTHONIOENCODING="utf-8")
+                   PYTHONIOENCODING="utf-8", CANLOADER_PLC_PREFIX=args.prefix)
         os.execve(sys.executable, command, env)
     elif args.query:
         try:
@@ -649,7 +655,7 @@ def main():
         from canloader.telemetry import ADSC_INDICES, adsc_query_length, query_frame, read_configured_cell_layout
         layout = ""
         with exclusive(ROOT / "web-upgrade.lock"), exclusive(ROOT / "upgrade.lock"):
-            can = PlcGdsCan(logging.getLogger("active-query"))
+            can = PlcGdsCan(logging.getLogger("active-query"), prefix=args.prefix)
             try:
                 can.start()
                 if main in ADSC_INDICES:
@@ -676,7 +682,7 @@ def main():
         address = None if args.destination == BROADCAST else args.destination
         frame = work_state_frame(args.work_state, address)
         with exclusive(ROOT / "web-upgrade.lock"), exclusive(ROOT / "upgrade.lock"):
-            can = PlcGdsCan(logging.getLogger("bcmu-work-state"))
+            can = PlcGdsCan(logging.getLogger("bcmu-work-state"), prefix=args.prefix)
             try:
                 can.start()
                 can.send(frame, timeout=3.0)
@@ -702,9 +708,10 @@ def main():
             parser.error("CAN dependencies are not deployed")
         folder = ROOT / "params" / job_id
         command = [sys.executable, "-B", "-u", "-m", "canloader.params",
-                   "--job", str(folder / "job.json"), "--result", str(folder / "result.json")]
+                   "--job", str(folder / "job.json"), "--result", str(folder / "result.json"),
+                   "--prefix", args.prefix]
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (release / "python", dependencies))),
-                   PYTHONIOENCODING="utf-8")
+                   PYTHONIOENCODING="utf-8", CANLOADER_PLC_PREFIX=args.prefix)
         with exclusive(ROOT / "web-upgrade.lock") as web_lock, exclusive(ROOT / "upgrade.lock") as upgrade_lock:
             os.set_inheritable(web_lock.fileno(), True)
             os.set_inheritable(upgrade_lock.fileno(), True)
@@ -717,7 +724,8 @@ def main():
         if dependencies is None or not (release / "canloader/telemetry.py").is_file():
             parser.error("CAN runtime files are missing. Query devices again.")
         command = [sys.executable, "-B", "-u", "-m", "canloader.telemetry"]
-        env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (release, dependencies))))
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (release, dependencies))),
+                   CANLOADER_PLC_PREFIX=args.prefix)
         os.execve(sys.executable, command, env)
     else:
         start_worker(job, sys.argv[1:], detached=MEGA)

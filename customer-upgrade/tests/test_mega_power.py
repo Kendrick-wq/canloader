@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 root = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(root), str(root.parent / "python")]
 
-from app import Handler
+from app import DeviceConnection, Handler, MEGA_COUPLERS
 from live_data import decode_frame, index_fields
 from mega_power import StationReader, inspect_station
 from mega_read_pb2 import ReadResponse
@@ -56,10 +56,20 @@ class MegaTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "overrun"):
             reader.snapshot()
 
-    def test_bus_must_match_address(self):
+    def test_invalid_coupler_is_rejected(self):
         handler = Mock()
-        Handler.connect_device(handler, dict(project="mega", bus="22", address="192.168.20.21", password="demo"))
+        Handler.connect_device(handler, dict(project="mega", bus="24", address="192.168.20.12", password="demo"))
         self.assertEqual(handler.send_json.call_args.args[0], 400)
+
+    def test_coupler_selects_can_channel_prefix(self):
+        self.assertEqual(MEGA_COUPLERS["21"], ("du2", "Arp.Plc.Eclr/main12."))
+        self.assertEqual(MEGA_COUPLERS["22"], ("du3", "Arp.Plc.Eclr/main13."))
+        self.assertEqual(MEGA_COUPLERS["23"], ("du4", "Arp.Plc.Eclr/main14."))
+        for bus, (_, prefix) in MEGA_COUPLERS.items():
+            device = DeviceConnection("192.168.20.12", "demo", "mega", bus)
+            self.assertEqual(device.can_prefix, prefix)
+        self.assertEqual(DeviceConnection("192.168.1.12", "demo", "hyper").can_prefix,
+                         "Arp.Plc.Eclr/main12.")
 
     def test_only_admin_can_deploy_mega(self):
         handler = Mock(path="/environment/deploy", VIEWER_POST=Handler.VIEWER_POST)

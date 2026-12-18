@@ -1363,6 +1363,14 @@
     <div class="context-bar">
       <div class="operator-controls">
         <strong id="project-badge" hidden></strong>
+        <span id="active-coupler-wrap" hidden>
+          <span class="context-label">耦合器</span>
+          <select id="active-coupler" aria-label="当前耦合器">
+            <option value="21">21 · du2</option>
+            <option value="22">22 · du3</option>
+            <option value="23">23 · du4</option>
+          </select>
+        </span>
         <span id="operator-level" class="operator-level" role="status">1 级 · 查看</span>
         <button id="operator-login" class="outline" type="button" aria-haspopup="dialog">管理员登录</button>
         <button id="operator-password" class="outline" type="button" aria-haspopup="dialog" hidden>修改密码</button>
@@ -1451,6 +1459,15 @@
           <option value="hyper">Hyper Charger</option>
           <option value="mega">Mega Power</option>
         </select>
+      </div>
+      <div class="connection-field" id="coupler-field" hidden>
+        <label for="coupler-select">耦合器</label>
+        <select id="coupler-select">
+          <option value="21">21 · du2（192.168.20.21）</option>
+          <option value="22">22 · du3（192.168.20.22）</option>
+          <option value="23">23 · du4（192.168.20.23）</option>
+        </select>
+        <p class="hint">选择要查看的耦合器；连接后所有数据、参数和升级操作只作用于所选耦合器。</p>
       </div>
       <div class="connection-field">
         <label for="address">PLC 地址</label>
@@ -5436,12 +5453,19 @@
     const mega = value.project === 'mega' && (connected || connecting);
     const badge = byId('project-badge');
     badge.hidden = !connected;
-    badge.textContent = connected ? (mega ? 'Mega Power' : 'Hyper Charger') + ' · ' + value.address : '';
+    const couplerSuffix = mega && value.bus ? ' · 耦合器 ' + value.bus + ' (' + (couplerNames[value.bus] || '') + ')' : '';
+    badge.textContent = connected ? (mega ? 'Mega Power' : 'Hyper Charger') + ' · ' + value.address + couplerSuffix : '';
     if (connected || connecting) {
       byId('project-select').value = mega ? 'mega' : 'hyper';
       activeProject = byId('project-select').value;
     }
+    if (value.bus) byId('coupler-select').value = value.bus;
+    if (value.bus) byId('active-coupler').value = value.bus;
+    byId('active-coupler-wrap').hidden = !(value.project === 'mega' && connected);
+    byId('active-coupler').disabled = !(value.project === 'mega' && connected) || busy || connectionRequest;
+    syncCouplerField();
     byId('project-select').disabled = connected || connecting || busy || connectionRequest;
+    byId('coupler-select').disabled = connected || connecting || busy || connectionRequest;
     const scanning = scanRequest || discovery.state === 'running';
     const scanningAllowed = connected && !busy && !scanning && !submitting && !clearingHistory;
     const netOptions = byId('target-network');
@@ -6029,15 +6053,21 @@
   const projectAddresses = {hyper: plcAddress.value || '192.168.1.12', mega: '192.168.20.12'};
   let activeProject = byId('project-select').value;
   plcAddress.value = projectAddresses[activeProject];
+  const couplerNames = {'21': 'du2', '22': 'du3', '23': 'du4'};
+  function syncCouplerField() {
+    byId('coupler-field').hidden = byId('project-select').value !== 'mega';
+  }
   function changeProject() {
     projectAddresses[activeProject] = plcAddress.value;
     activeProject = byId('project-select').value;
     plcAddress.value = projectAddresses[activeProject];
+    syncCouplerField();
     byId('password').value = '';
     byId('connection-error').hidden = true;
     updateDebugPassword();
   }
   byId('project-select').addEventListener('change', changeProject);
+  syncCouplerField();
   function openConnection() {
     const dialog = byId('connection-dialog');
     updateDebugPassword();
@@ -6078,6 +6108,40 @@
     event.preventDefault();
     changeConnection(false);
   });
+  byId('active-coupler').addEventListener('change', async () => {
+    const bus = byId('active-coupler').value;
+    if (!connection || connection.project !== 'mega' || connection.state !== 'connected') return;
+    try {
+      const response = await fetch('/coupler', {
+        method: 'POST', headers: {...headers, 'Content-Type': 'application/json'},
+        body: JSON.stringify({bus})
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '切换耦合器失败。');
+      generation++;
+      overviewQueryActive = false;
+      overviewQueryRevision++;
+      setLiveStatus('待采集');
+      cellLayouts.clear();
+      retainedMeasurements.clear();
+      applyLiveValues({});
+      discovery = {state: 'idle', devices: []};
+      renderedDevices = '';
+      currentDevices = [];
+      selectedDeviceKey = null;
+      renderDeviceTree([]);
+      renderCurrentDevice();
+      byId('firmware').value = '';
+      displayFirmwareName();
+      renderDiscoveryCount();
+      closeTerminal();
+      renderConnection(result);
+      showToast('已选择耦合器 ' + bus + '（' + (couplerNames[bus] || '') + '），后续操作只作用于该耦合器。');
+    } catch (error) {
+      byId('active-coupler').value = connection && connection.bus ? connection.bus : '21';
+      showToast(error.message || '切换耦合器失败。', 'error');
+    }
+  });
   async function changeConnection(disconnect) {
     connectionRequest = true;
     renderConnection({...connection, error:''});
@@ -6086,7 +6150,8 @@
         method:'POST', headers:{...headers, 'Content-Type':'application/json'},
         body:disconnect ? undefined : JSON.stringify({
           address:byId('address').value, password:byId('password').value,
-          project:byId('project-select').value
+          project:byId('project-select').value,
+          bus:byId('project-select').value === 'mega' ? byId('coupler-select').value : undefined
         })
       });
       const result = await response.json();
