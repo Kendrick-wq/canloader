@@ -1518,7 +1518,7 @@
           <div class="data-view-tabs" role="tablist" aria-label="数据查看页面">
             <button id="data-view-overview" class="data-view-tab" type="button" role="tab" aria-selected="true" aria-controls="data-overview-panel" data-view="overview">状态概览</button>
             <button id="data-view-detail" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-detail-panel" data-view="detail">详细状态</button>
-            <button id="data-view-command" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-command-panel" data-view="command" data-level-two hidden>指令下发</button>
+            <button id="data-view-command" class="data-view-tab" type="button" role="tab" aria-selected="false" aria-controls="data-command-panel" data-view="command" data-level-two data-maintenance-only hidden>指令下发</button>
           </div>
           <label class="cluster-switch"><span>电池簇</span><select id="data-cluster"></select></label>
         </div>
@@ -3165,6 +3165,7 @@
   function selectDataView(name, rerender = true) {
     if (!['overview', 'detail', 'command'].includes(name)) name = 'overview';
     if (operatorLevel !== 2 && name === 'command') return;
+    if (!maintenanceMode && name === 'command') return;
     dataView = name;
     for (const tab of document.querySelectorAll('.data-view-tab')) {
       tab.setAttribute('aria-selected', String(tab.dataset.view === name));
@@ -4017,6 +4018,12 @@
       byId(`tab-${name}`).hidden = !allowed;
       if (!allowed) byId(`module-${name}`).hidden = true;
     }
+    byId('data-view-command').hidden = !allowed;
+    if (!allowed) {
+      byId('data-command-panel').hidden = true;
+      if (dataView === 'command') selectDataView('overview');
+    }
+    if (dataView === 'detail') renderMainDetail();
     if (!allowed && ['parameters', 'upgrade'].includes(activeModule)) selectModule('data');
   }
   function resetParameterReview() {
@@ -4804,6 +4811,10 @@
     updateOverview();
   }
   async function queryMainData(mainIndex, button) {
+    if (!maintenanceMode) {
+      showToast('当前为 PMS 只读监控模式，不能执行主动查询。', 'error');
+      return;
+    }
     const queryIndex = mainIndex === 162 ? 160 : mainIndex;
     const isMeasurement = Boolean(measurementKind(queryIndex));
     if (isMeasurement && measurementQuery) return;
@@ -4900,7 +4911,8 @@
       ? '先清空当前数据，再向 BCMU 发起主动查询'
       : '该主索引不需要主动查询，点击后清空当前数据';
     queryButton.addEventListener('click', () => queryMainData(Number(main.index), queryButton));
-    actions.append(access, queryButton);
+    if (maintenanceMode && operatorLevel === 2) actions.append(access, queryButton);
+    else actions.append(access);
     if (kind) {
       const rulesButton = document.createElement('button');
       rulesButton.type = 'button';
