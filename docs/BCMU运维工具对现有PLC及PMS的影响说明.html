@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BCMU 运维工具对现有 PLC 及 PMS 的影响说明</title>
+  <style>
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      padding: 28px 16px;
+      color: #222;
+      background: #f2f2f0;
+      font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+      font-size: 15.5px;
+      line-height: 1.8;
+    }
+    .page {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 48px 56px 44px;
+      background: #fff;
+      border: 1px solid #d9d9d5;
+    }
+    h1 {
+      margin: 0 0 8px;
+      color: #111;
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1.45;
+      letter-spacing: 0.01em;
+    }
+    .scope {
+      margin: 0 0 24px;
+      padding-bottom: 16px;
+      border-bottom: 2px solid #333;
+      color: #555;
+      font-size: 13.5px;
+      line-height: 1.7;
+    }
+    p { margin: 0 0 10px; }
+    strong { font-weight: 700; color: #111; }
+    .summary {
+      margin: 0 0 30px;
+      padding: 13px 18px;
+      background: #f8f8f6;
+      border: 1px solid #d4d4cf;
+      border-left: 4px solid #333;
+    }
+    .summary p { margin: 0; }
+    .summary p + p { margin-top: 4px; }
+    h2 {
+      margin: 30px 0 12px;
+      padding-bottom: 6px;
+      color: #111;
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.5;
+      border-bottom: 1px solid #d4d4cf;
+    }
+    table {
+      width: 100%;
+      margin: 0 0 10px;
+      border-collapse: collapse;
+      font-size: 14.5px;
+      line-height: 1.75;
+    }
+    th, td {
+      padding: 9px 11px;
+      text-align: left;
+      vertical-align: top;
+      border: 1px solid #cfcfca;
+    }
+    th { background: #f3f3f0; color: #111; font-weight: 700; }
+    td:first-child { color: #111; font-weight: 600; }
+    .col-op { width: 22%; }
+    .col-first { width: 23%; }
+    .run { color: #17634f; font-weight: 600; }
+    .stop { color: #9b3b27; font-weight: 600; }
+    .steps { margin: 0 0 12px; padding-left: 22px; }
+    .steps li { margin-bottom: 3px; padding-left: 2px; }
+    .steps li::marker { color: #555; font-weight: 700; }
+    .note {
+      margin: 12px 0 0;
+      padding: 10px 14px;
+      background: #faf8f5;
+      border-left: 3px solid #8a4b20;
+      font-size: 14.5px;
+      line-height: 1.8;
+    }
+    .note strong { color: #713815; }
+    .small {
+      margin: 8px 0 0;
+      color: #555;
+      font-size: 13px;
+      line-height: 1.75;
+    }
+    code {
+      padding: 1px 4px;
+      color: #222;
+      background: #f3f3f0;
+      border-radius: 2px;
+      font-family: Consolas, "Cascadia Code", monospace;
+      font-size: 0.93em;
+    }
+
+    @media (max-width: 700px) {
+      body { padding: 0; background: #fff; font-size: 15px; }
+      .page { max-width: none; padding: 24px 18px 28px; border: 0; }
+      h1 { font-size: 22px; line-height: 1.5; }
+      .scope { margin-bottom: 18px; padding-bottom: 12px; font-size: 12.5px; }
+      .summary { margin-bottom: 23px; padding: 11px 13px; }
+      h2 { margin-top: 25px; font-size: 17.5px; }
+      table, thead, tbody, tr, th, td { display: block; width: 100%; }
+      thead { display: none; }
+      table { margin-bottom: 6px; font-size: 14px; }
+      tr { margin-bottom: 8px; border: 1px solid #cfcfca; }
+      td { padding: 6px 10px; border: 0; }
+      td:first-child { padding-top: 8px; color: #111; }
+      td:last-child { padding-bottom: 8px; }
+      td::before {
+        content: attr(data-label);
+        display: block;
+        margin-bottom: 1px;
+        color: #666;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.6;
+      }
+      td:first-child::before { display: none; }
+      .steps { padding-left: 20px; }
+      .note { padding: 9px 11px; font-size: 14px; }
+      .small { font-size: 12.5px; }
+    }
+
+    @media print {
+      @page { size: A4; margin: 15mm 14mm; }
+      html, body { background: #fff; }
+      body { padding: 0; color: #111; font-size: 10pt; line-height: 1.65; }
+      .page { max-width: none; margin: 0; padding: 0; border: 0; }
+      h1 { margin-bottom: 5px; font-size: 21pt; line-height: 1.35; }
+      .scope { margin-bottom: 15px; padding-bottom: 9px; font-size: 8.5pt; }
+      .summary { margin-bottom: 18px; padding: 8px 12px; background: #f7f7f5; break-inside: avoid; }
+      h2 { margin: 19px 0 8px; padding-bottom: 4px; font-size: 13pt; break-after: avoid; }
+      table { margin-bottom: 7px; font-size: 9.2pt; line-height: 1.6; }
+      th, td { padding: 5px 7px; }
+      tr { break-inside: avoid; }
+      .steps { margin-bottom: 8px; }
+      .steps li { margin-bottom: 1px; }
+      .note { margin-top: 8px; padding: 6px 9px; font-size: 9.2pt; break-inside: avoid; }
+      .small { margin-top: 5px; font-size: 8.5pt; }
+      .run, .stop { color: #111; }
+      a { color: inherit; text-decoration: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <h1>BCMU 运维工具对现有 PLC 及 PMS 的影响说明</h1>
+    <p class="scope">
+      适用范围：使用 AXC F 3152 控制器、第 7 槽 CAN 模块，且原有 PMS 已提供兼容数据接口的项目。
+    </p>
+
+    <div class="summary">
+      <p><strong>日常查看数据和采集报文时，PMS 可以继续运行。</strong></p>
+      <p>配置参数或升级固件时，需安排停机维护。维护后须点击“退出 CAN 维护模式”，确认 PMS 正常，再恢复现场运行。</p>
+    </div>
+
+    <h2>一、操作影响</h2>
+    <table>
+      <thead>
+        <tr>
+          <th class="col-op">操作</th>
+          <th>PLC 上发生什么</th>
+          <th>对现场的影响</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>查看实时数据</td>
+          <td data-label="PLC 上发生什么">工具读取 PMS 已采集的数据。</td>
+          <td data-label="对现场的影响"><span class="run">PMS 继续运行</span>，增加部分计算和通信负载。</td>
+        </tr>
+        <tr>
+          <td>采集 CAN 报文</td>
+          <td data-label="PLC 上发生什么">PLC 将采集结果压缩保存，供电脑下载。</td>
+          <td data-label="对现场的影响"><span class="run">PMS 继续运行</span>，采集期间增加计算和存储开销。</td>
+        </tr>
+        <tr>
+          <td>进入 CAN 维护模式</td>
+          <td data-label="PLC 上发生什么">备份 PMS 工程，切换到 CAN 维护工程，并重启 PLC 运行环境。</td>
+          <td data-label="对现场的影响"><span class="stop">PMS 监控和控制暂停</span>，现场 I/O 状态可能变化。</td>
+        </tr>
+        <tr>
+          <td>配置参数、升级 BCMU / BMU</td>
+          <td data-label="PLC 上发生什么">PLC 通过 CAN 下发参数或传输固件。</td>
+          <td data-label="对现场的影响"><span class="stop">设备可能重启</span>，期间应保持现场停机。</td>
+        </tr>
+        <tr>
+          <td>退出 CAN 维护模式</td>
+          <td data-label="PLC 上发生什么">恢复原 PMS 工程，并重启 PLC 运行环境。</td>
+          <td data-label="对现场的影响">等待 PMS 启动，核对通信、控制和告警状态。</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>二、一次维护的流程</h2>
+    <ol class="steps">
+      <li><strong>停机确认：</strong>确认设备已停止充放电，允许暂停 PMS 控制并切换现场 I/O 状态。</li>
+      <li><strong>进入维护：</strong>点击“进入 CAN 维护模式”，等待 PMS 备份和工程切换完成。</li>
+      <li><strong>执行操作：</strong>改参后核对回读值；升级后核对在线设备数量和各簇版本。</li>
+      <li><strong>恢复 PMS：</strong>点击“退出 CAN 维护模式”，等待原 PMS 工程恢复并启动。</li>
+      <li><strong>现场验收：</strong>确认 PMS 数据正常刷新、设备通信和控制状态正常，检查告警后，再按现场流程恢复运行。</li>
+    </ol>
+    <p class="note">
+      <strong>注意：</strong>升级进度到 100% 时，PLC 仍可能处于维护模式。关闭工具或断开连接不会自动恢复 PMS。维护中途断线、断电或切换失败时，应先确认 PLC 当前运行的工程和 PMS 状态，再决定是否恢复生产。
+    </p>
+
+    <h2>三、首次部署和以后使用</h2>
+    <p>现有硬件、CAN 接线可继续使用，无需修改 PMS 源码。首次使用前，需确认 PMS 数据接口与工具匹配，并准备对应的通信组件。</p>
+    <table>
+      <thead>
+        <tr>
+          <th class="col-first">项目</th>
+          <th>首次使用</th>
+          <th>以后使用</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>升级运行环境</td>
+          <td data-label="首次使用">部署运行包、通信组件、执行脚本和校验清单，约 <strong>5.83 MiB</strong>。</td>
+          <td data-label="以后使用">已校验的组件可复用；运行包有更新时重新部署。</td>
+        </tr>
+        <tr>
+          <td>PMS 数据查看</td>
+          <td data-label="首次使用">增加读取脚本和专用通信组件，约 <strong>5.61 MiB</strong>。</td>
+          <td data-label="以后使用">通信组件可复用；启动读取时更新小型脚本。</td>
+        </tr>
+        <tr>
+          <td>切换维护模式</td>
+          <td data-label="首次使用">备份原 PMS 工程，上传 CAN 维护工程。</td>
+          <td data-label="以后使用">每次仍须备份和上传，<strong>仍需停机</strong>。</td>
+        </tr>
+        <tr>
+          <td>固件升级</td>
+          <td data-label="首次使用">上传压缩后的固件和任务文件。</td>
+          <td data-label="以后使用">每次上传所选固件、执行脚本和校验清单。</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="small">
+      首次完整部署合计约 <strong>11.44 MiB</strong>，这是当前配置下的文件传输量，另需计入切换时单独上传的 CAN 维护工程和每次所选固件。PLC 实际占用还包括解压文件、工程备份和运行记录。
+    </p>
+
+    <h2>四、PLC 上的目录</h2>
+    <table>
+      <thead>
+        <tr>
+          <th class="col-first">目录</th>
+          <th>说明</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>/opt/canloader/</code><br>新增运维目录</td>
+          <td data-label="说明">存放运维程序、通信组件、任务文件、参数和采集记录。正常退出维护后，这些文件仍保留在 PLC 上，供下次使用。</td>
+        </tr>
+        <tr>
+          <td><code>/opt/plcnext/projects/</code><br>原有工程目录</td>
+          <td data-label="说明">日常运行客户的 PMS 工程；进入维护时切换为 CAN 维护工程，原 PMS 工程临时备份在本机；正常退出后恢复原 PMS 工程。</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="small">
+      切换期间的 PMS 备份只临时保存在同一台 PLC 上，客户仍需独立保存原始 PMS 工程。进入维护失败时，工具会尝试恢复 PMS。
+    </p>
+  </main>
+</body>
+</html>
