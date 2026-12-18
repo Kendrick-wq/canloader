@@ -2083,7 +2083,6 @@
     '项目': 'Project',
     '检测 CAN': 'Check CAN',
     '需要部署运行环境。': 'The runtime environment needs deployment.',
-    '当前工程未启用第 5 槽。确认部署后将重新激活本地总线并核对模块顺序。': 'The current project has not enabled slot 5. Confirming deployment will reactivate the local bus and verify module order.',
     '本机已选工程': 'Selected local project',
     '已找到对应的 CAN 驱动和离线依赖，可以部署。': 'The matching CAN driver and offline dependencies are ready to deploy.',
     '部署 CAN 驱动会重启 PLC Runtime，并可能改变现场 I/O 状态。请确认当前处于维护窗口。是否继续？': 'Deploying the CAN driver restarts PLC Runtime and can change field I/O states. Continue in the maintenance window?',
@@ -2091,11 +2090,7 @@
     '正在部署 CAN 驱动并验证接收接口…': 'Deploying the CAN driver and checking the receive interface…',
     'PLC 工程与所选工程一致。': 'PLC project matches the selection.',
     'PLC 未运行此版本，已保留原工程。': 'This version is not active. The existing PLC project has been preserved.',
-    '当前站点与 AXC F 2152（固件 2022.0）不匹配。': 'This station does not match AXC F 2152 (firmware 2022.0).',
-    '未能读取第 5 槽，请检查本地总线配置。': 'Cannot read slot 5. Check the local bus configuration.',
-    '正在检查第 5 槽模块和 CAN 接收接口…': 'Checking slot 5 and the CAN receive interface…',
-    '第 5 槽需要 AXL F IF CAN 1H（2702668），当前模块无法接收 CAN 报文。': 'Slot 5 requires an AXL F IF CAN 1H (2702668). The detected module cannot receive CAN frames.',
-    '未能读取 2152 的 main12.CanRxHistory 接收接口。': 'Could not read main12.CanRxHistory on the 2152.',
+    '正在检查 3152 的 PROFINET 工程和 CAN 依赖…': 'Checking the 3152 PROFINET project and CAN dependencies…',
     'CAN 接收未就绪，请检查驱动状态和总线连接。': 'CAN reception is offline. Check the driver and bus connection.',
     'CAN 接收接口已就绪。': 'CAN receive interface ready.',
     '连接 PLC': 'Connect PLC',
@@ -5218,7 +5213,7 @@
     status.textContent = preflight
       ? '正在检测 CAN 维护模式运行环境…'
       : connection.project === 'mega'
-        ? '正在检查第 5 槽模块和 CAN 接收接口…' : '正在检查 PLC 上的升级和报文采集依赖…';
+        ? '正在检查 3152 的 PROFINET 工程和 CAN 依赖…' : '正在检查 PLC 上的升级和报文采集依赖…';
     missing.hidden = true;
     deploy.hidden = true;
     deploy.disabled = false;
@@ -5272,29 +5267,6 @@
       byId('can-driver-match').textContent = result.driverMatch == null ? '' :
         result.driverMatch ? 'PLC 工程与所选工程一致。' :
           result.deployable ? '已找到对应的 CAN 驱动和离线依赖，可以部署。' : 'PLC 未运行此版本，已保留原工程。';
-      if (connection.project === 'mega') {
-        status.textContent = {
-          controller: '当前站点与 AXC F 2152（固件 2022.0）不匹配。',
-          slot: '未能读取第 5 槽，请检查本地总线配置。',
-          module: '第 5 槽需要 AXL F IF CAN 1H（2702668），当前模块无法接收 CAN 报文。',
-          interface: '未能读取 2152 的 main12.CanRxHistory 接收接口。',
-          offline: 'CAN 接收未就绪，请检查驱动状态和总线连接。',
-          ready: 'CAN 接收接口已就绪。'
-        }[result.reason];
-        if (result.needsScan && result.deployable) {
-          status.textContent = '当前工程未启用第 5 槽。确认部署后将重新激活本地总线并核对模块顺序。';
-        }
-        if (result.missing?.includes('CAN 运行库') || result.missing?.includes('Python 依赖')) {
-          if (result.reason === 'ready') status.textContent = '需要部署运行环境。';
-          missing.textContent = result.missing.join(' · ');
-          missing.hidden = false;
-        }
-        byId('open-required-environment').hidden = !result.deployable;
-        deploy.hidden = !result.deployable;
-        if (result.deployable) renderEnvironmentSizes(result.sizes);
-        if (!result.ready && !dialog.open) dialog.showModal();
-        return;
-      }
       byId('open-required-environment').hidden = result.ready;
       if (result.ready) {
         status.textContent = '运行环境已就绪。';
@@ -6054,7 +6026,7 @@
     password.required = !saved;
   }
   const plcAddress = byId('address');
-  const projectAddresses = {hyper: plcAddress.value || '192.168.1.12', mega: '192.168.20.21'};
+  const projectAddresses = {hyper: plcAddress.value || '192.168.1.12', mega: '192.168.20.12'};
   let activeProject = byId('project-select').value;
   plcAddress.value = projectAddresses[activeProject];
   function changeProject() {

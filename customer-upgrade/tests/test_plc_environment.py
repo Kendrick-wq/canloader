@@ -14,24 +14,25 @@ class EnvironmentTests(unittest.TestCase):
     def test_mega_package_and_existing_project(self):
         assets = Path(__file__).resolve().parents[1]
         archive, name = env.select_driver(assets, "mega")
-        self.assertEqual(name, "MegaPower-AXCF2152-Slot5-500k")
+        self.assertIn("du2", name)
         project = env.driver_manifest(archive)
         self.assertIn("Plc/Eclr/eCLR.img", project)
-        self.assertNotIn("Io/Arp.Io.AxlC/7.tic", project)
-        remote = dict(entry="PCWE", model="AXC F 2152", machine="armv7l", runtime="22.0.4.144",
-                      project=project)
-        with patch.object(env, "read_environment", return_value=remote):
-            self.assertTrue(env.mega_driver_status(self.client, assets)["driverMatch"])
-            remote["project"] = {"Plc/Eclr/eCLR.img": "different"}
-            status = env.mega_driver_status(self.client, assets)
-            self.assertFalse(status["driverMatch"])
-            self.assertTrue(status["targetMatch"])
-            remote["model"] = "AXC F 3152"
-            self.assertFalse(env.mega_driver_status(self.client, assets)["targetMatch"])
+        self.assertIn("Io/Arp.Io.PnC/device-aruid-1.tic", project)
+        self.assertNotIn("Io/Arp.Io.PnC/device-aruid-2.tic", project)
+        deps = self.prepare("cp310")
+        (self.assets / archive.name).write_bytes(archive.read_bytes())
+        info = dict(self.info, runtime="24.0.9.163", entry="PCWE", project=project)
+        profile = env.detect_environment(self.client, self.assets, info=info, project="mega")
+        self.assertEqual((profile[0], profile[2]), (deps, True))
+        info["project"] = {"old": "changed"}
+        self.assertFalse(env.detect_environment(self.client, self.assets, info=info,
+                                               allow_mismatch=True, project="mega")[2])
+        with self.assertRaises(RuntimeError):
+            env.select_runtime(dict(info, model="AXC F 2152", machine="armv7l"), self.assets, "mega")
         self.client.open_sftp.assert_not_called()
 
     def test_no_mega_package_as_hyper(self):
-        package = Path(__file__).resolve().parents[1] / "mega-2152.tar.gz"
+        package = Path(__file__).resolve().parents[1] / "mega-3152-du2.tar.gz"
         (self.assets / "release.tar.gz").write_bytes(package.read_bytes())
         with self.assertRaisesRegex(RuntimeError, "Incorrect CAN driver"):
             env.select_driver(self.assets, "hyper")

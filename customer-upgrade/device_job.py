@@ -341,7 +341,8 @@ def provision_driver(release, dependencies, password, job_id, *, install=True, c
         raise DriverInstallRequired("Install the CAN driver before querying devices.")
 
     def service(action):
-        command = ["/etc/init.d/plcnext", action] if project == "mega" else ["/bin/systemctl", action, "plcnext"]
+        use_sysv = project == "mega" or not Path("/bin/systemctl").exists()
+        command = ["/etc/init.d/plcnext", action] if use_sysv else ["/bin/systemctl", action, "plcnext"]
         result = subprocess.run(["sudo", "-S", "-p", "", *command],
                                 input=password + "\n", text=True, timeout=110)
         if project == "mega" and action == "stop":

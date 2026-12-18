@@ -20,9 +20,8 @@ from pathlib import Path
 import re
 import secrets
 from shlex import quote
-from plc_environment import (detect_environment, mega_driver_status, project_signature,
+from plc_environment import (detect_environment, project_signature,
                              read_environment, select_driver, select_runtime)
-from mega_power import STATIONS, inspect_station, verify_install_slots
 import socket
 import stat
 import sys
@@ -857,7 +856,7 @@ class MaintenanceJob:
         self.command(f"rm -rf {quote(self.stage)}", timeout=30)
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
-            with tarfile.open(ASSETS / "release.tar.gz") as archive:
+            with tarfile.open(select_driver(ASSETS, self.device.project)[0]) as archive:
                 archive.extractall(root)
             package = root / "PCWE"
             if not package.is_dir():
@@ -1288,9 +1287,7 @@ class LocalServer(ThreadingHTTPServer):
             except OSError:
                 missing.append("CAN 运行库")
             try:
-                native = ("mega_power.py" if device.project == "mega" else
-                          next(k for k in json.loads((deps / "dependencies.json").read_bytes())
-                               if k.endswith(".so")))
+                native = next(k for k in json.loads((deps / "dependencies.json").read_bytes()) if k.endswith(".so"))
                 files.stat(f"{REMOTE}/dependencies/{deps_hash}/{native}")
             except OSError:
                 missing.append("Python 依赖")
@@ -1323,16 +1320,6 @@ class LocalServer(ThreadingHTTPServer):
                 return self.can_environment_status(prepare_runtime=prepare_runtime)
             return {"ready": True, "missing": [], "mode": "pms", "driver": "PMS CAN",
                     "platform": "PMS GDS process image", "release": ""}
-        station = {}
-        needs_scan = False
-        if device.project == "mega":
-            driver = mega_driver_status(device.client, ASSETS)
-            if not driver["targetMatch"]:
-                return dict(**driver, ready=False, reason="controller",
-                            platform=f"{driver['controller']} · Runtime {driver['runtime']}")
-            station = inspect_station(device.client, device.bus or device.address)
-            needs_scan = station["reason"] == "slot" and "0x0F11" in station["platform"]
-            station["driverMatch"] = driver["driverMatch"]
         archive, driver_name = select_driver(ASSETS, device.project)
         release_hash = hashlib.sha256(archive.read_bytes()).hexdigest()
         if prepare_runtime:
@@ -1353,21 +1340,15 @@ class LocalServer(ThreadingHTTPServer):
             except OSError:
                 missing.append("CAN 运行库")
             try:
-                native = ("mega_power.py" if device.project == "mega" else
-                          next(k for k in json.loads((deps / "dependencies.json").read_bytes()) if k.endswith(".so")))
+                native = next(k for k in json.loads((deps / "dependencies.json").read_bytes()) if k.endswith(".so"))
                 files.stat(f"{REMOTE}/dependencies/{deps_hash}/{native}")
             except OSError:
                 missing.append("Python 依赖")
             if prepare_runtime:
                 files.put(str(ASSETS / "device_job.py"), f"{REMOTE}/runtime/device_job.py")
                 files.put(str(deps / "dependencies.json"), f"{REMOTE}/runtime/dependencies.json")
-        if station and not station["ready"]:
-            missing.append("CAN 接收接口")
-        deployable = bool(missing) and (not station or needs_scan or station["reason"] in {"interface", "offline", "ready"})
-        driver_ready = bool(active) and (not station or bool(station.get("ready")))
-        return {**station, "driver": driver_name, "platform": station.get("platform", platform_label),
-                "driverReady": driver_ready,
-                "deployable": deployable, "needsScan": needs_scan,
+        return {"driver": driver_name, "platform": platform_label,
+                "driverReady": active, "driverMatch": active, "deployable": bool(missing),
                 "sizes": {"maxUpload": environment_sizes(ASSETS, deps, archive)["maxUpload"]},
                 "ready": not missing, "missing": missing, "release": release_hash, "dependencies": deps_hash}
 
@@ -1383,13 +1364,9 @@ class LocalServer(ThreadingHTTPServer):
             return
         status = self.environment_status(prepare_runtime=False)
         if not status["ready"]:
-            if device and device.project == "mega":
-                raise RuntimeError(status["platform"] + " · CAN RX unavailable")
             raise RuntimeError("PLC 缺少采集运行环境，请由管理员部署后再查看。")
         paths = (f"{REMOTE}/releases/{status['release']}/python", f"{REMOTE}/dependencies/{status['dependencies']}")
-        transport = ("CANLOADER_GDS_TRANSPORT=http2 PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION=python "
-                     if device.project == "mega" else "")
-        command = f"{transport}PYTHONPATH={quote(':'.join(paths))} python3 -B -u -m canloader.telemetry"
+        command = f"PYTHONPATH={quote(':'.join(paths))} python3 -B -u -m canloader.telemetry"
         with self.lock:
             if self.device is not device or not device or not device.connected():
                 raise RuntimeError("PLC 连接已变化，请重试。")
@@ -1416,8 +1393,6 @@ class LocalServer(ThreadingHTTPServer):
             status = self.environment_status(prepare_runtime=False)
             if not status.get("deployable"):
                 raise RuntimeError("No compatible CAN driver deployment is available for this PLC.")
-            if device.project == "mega" and status.get("needsScan"):
-                verify_install_slots(device.client)
             signature = project_signature(info["entry"], info["project"])
             job = self.discovery = Job(discover=True, install=True, expected_project=signature)
             self.stop_capture()
@@ -1615,7 +1590,7 @@ class Handler(BaseHTTPRequestHandler):
             profile = device.profile if device else None
             project = device.project if device else "hyper"
             archive, _ = select_driver(ASSETS, project)
-            deps = (ASSETS / "runtimes" / "armv7l" if project == "mega" else profile[1][0] if profile else None)
+            deps = profile[1][0] if profile else None
             return self.send_json(200, environment_sizes(ASSETS, deps, archive))
         if self.path in ("/environment", "/environment?target=can"):
             try:
@@ -2011,9 +1986,7 @@ class Handler(BaseHTTPRequestHandler):
             address = host if port == 22 else f"{host}:{port}"
             project = data.get("project", "hyper")
             bus = None
-            if project == "mega":
-                bus = data.get("bus") or next((i for i, ip in STATIONS.items() if ip == host), None)
-            if project not in ("mega", "hyper") or (bus is not None and STATIONS.get(bus) != host):
+            if project not in ("mega", "hyper") or data.get("bus"):
                 raise ValueError()
             password = data["password"]
             saved = self.server.debug_login if project == "hyper" else None
@@ -2047,7 +2020,7 @@ def main():
     args = parser.parse_args()
     if getattr(sys, "frozen", False) or args.startup_check:
         logging.info("Checking application and PLC release files.")
-        for name in ("index.html", "device_job.py", "mega-2152.tar.gz", *RELEASE_FILES):
+        for name in ("index.html", "device_job.py", "mega-3152-du2.tar.gz", *RELEASE_FILES):
             path = ASSETS / name
             with path.open("rb") as source:
                 if not source.read(1):
@@ -2055,8 +2028,6 @@ def main():
         logging.info("Application and PLC release files are readable.")
         for project in ("hyper", "mega"):
             select_driver(ASSETS, project)
-        for name in ("dependencies.tar.gz", "dependencies.json"):
-            (ASSETS / "runtimes" / "armv7l" / name).stat()
     with LocalServer() as server:
         url = f"http://{server.host}"
         logging.info("Local web server listening at %s.", url)

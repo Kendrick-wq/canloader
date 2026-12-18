@@ -114,15 +114,20 @@ tail -n 10 /opt/plcnext/canlog/can.log
 ```text
 AXC F 3152（IO Controller）
   └─ PROFINET
-      ├─ axl-f-bk-pn-1：AXL F BK PN → can-master-1：AXL F IF CAN 1H（500 kbit/s）
-      └─ axl-f-bk-pn-2：AXL F BK PN → can-master-1：AXL F IF CAN 1H（500 kbit/s）
+      └─ du2（AXL F BK PN TPS，192.168.20.21/24）
+          ├─ 1  AXL SE DO16/1
+          ├─ 2  AXL SE DI16/1
+          ├─ 3  AXL SE RS485
+          ├─ 4  AXL SE SC-A
+          └─ 5  AXL F IF CAN 1H（500 kbit/s）
 ```
 
-工程从本地 CAN 的 Slot7 工程适配而来，复用 `main` 程序和 `main12` 的 `CanRx*` 读取接口；把远程总线耦合器下的第一个 `AXL F IF CAN 1H` 的 `IN64byte`/`OUT64byte` 映射到 `main12.CanInputPD`/`main12.CanOutputPD`。两个远程 CAN 模块均配置为 500 kbit/s，接收过滤为 receive_all。
+工程复用 `main12` 的 `CanRx*` 读取接口。第 5 槽的 `Arp.Io.PnC/14.CAN_IN` 和 `Arp.Io.PnC/14.CAN_OUT` 分别连接 `main12.CanInputPD` 和 `main12.CanOutputPD`。前四槽按实际硬件组态，未增加业务控制逻辑。
 
 注意：
 
-- 两个总线耦合器的默认站名分别为 `axl-f-bk-pn-1`、`axl-f-bk-pn-2`；上电前必须确认现场 PROFINET 设备名与此一致，否则控制器不会建立 IO 连接。
+- 控制器按站名 `du2` 通过 DCP 分配地址。部署前确认同一二层网络内站名唯一，原 2152 没有占用 `192.168.20.21`，并核对工程网关 `192.168.20.254`。离线修改工程不会改变设备当前地址。
+- PLCnext Engineer 2026.0.5 重建时会提示 DO16/1 和 DO16 两条设备描述弃用警告。替换描述后需核对生成的 `device-aruid-1.tic` 包含第 1 至 5 槽，第 5 槽 ModuleId 为 177。
 - 本工程当前仍保留原工程中的本地 Axioline F 节点，仅用于沿用 Slot7 程序；若现场没有本地模块，诊断中可能出现本地模块缺失，不影响先验证 PROFINET 远程 CAN。
 - 20.12 的启动/停止开关必须处于 RUN 位置。若 PLC 状态为 `Stop|SuspendedBySwitch`，RSC 的 Start 会被 `Arp.Hardware.DeviceHmi` 拒绝，日志会记录 `Start/Stop switch is not in position 'Run'`。
 - 编译输出位于 `Binaries/MegaPower-PN-24@binary/RES_*/Configuration/Projects/PCWE`，按 `PCWE` 目录打包后提取到 `/opt/plcnext/projects/PCWE`。

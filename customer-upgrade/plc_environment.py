@@ -4,6 +4,7 @@ import json
 import shlex
 import tarfile
 from functools import lru_cache
+from xml.etree import ElementTree as ET
 
 PROBE = """
 import os, sys, struct, json, hashlib
@@ -57,15 +58,8 @@ def driver_manifest(archive):
 def select_runtime(info, assets, project="hyper"):
     version = info["python"]
     label = f"{info['model']} / Runtime {info['runtime']} / {info['machine']} / {info['impl']} {version} {info['bits']}-bit / {info['libc']}"
-    if project == "mega":
-        deps = assets / "runtimes" / "armv7l"
-        if (info["model"] != "AXC F 2152" or not info["runtime"].startswith("22.0.")
-                or info["machine"] != "armv7l" or info["impl"] != "cpython"
-                or tuple(map(int, version.split(".")[:2])) < (3, 8)):
-            raise RuntimeError(f"{label}. Requires AXC F 2152 Runtime 22.0 and Python 3.8 or later.")
-        if not all((deps / name).is_file() for name in ("dependencies.json", "dependencies.tar.gz")):
-            raise RuntimeError("The AXC F 2152 dependency package is missing.")
-        return deps, label
+    if project == "mega" and info["runtime"] != "24.0.9.163":
+        raise RuntimeError(f"{label}. Mega Power du2 requires AXC F 3152 Runtime 24.0.9.163.")
     tag = 'cp' + ''.join(version.split('.')[:2])
     if (info['impl'] != 'cpython' or info['flags'] or tag not in ('cp39','cp310','cp311','cp312','cp313')
             or info['machine'] != 'x86_64' or info['bits'] != 64 or info['platform'] != 'linux'):
@@ -98,28 +92,41 @@ def read_environment(client):
 
 @lru_cache(maxsize=4)
 def select_driver(assets, project):
-    archive, product, slot = {
-        "mega": ("mega-2152.tar.gz", "2404267", 5),
-        "hyper": ("release.tar.gz", "1069208", 7),
-    }[project]
+    archive = {"mega": "mega-3152-du2.tar.gz", "hyper": "release.tar.gz"}[project]
     path = assets / archive
     with tarfile.open(path) as package:
-        metadata = package.extractfile("PCWE/PCWE.software-package-manifest.json")
-        ident = json.loads(metadata.read())["identification"]
-        if (ident["targetProductCodes"] != [product]
-                or f"PCWE/Io/Arp.Io.AxlC/{slot}.tic" not in package.getnames()):
+        def data(name):
+            return package.extractfile("PCWE/" + name).read()
+        ident = json.loads(data("PCWE.software-package-manifest.json"))["identification"]
+        links = ET.fromstring(data("Plc/Gds/PCWE.gds.config"))
+        connections = {(c.get("startPort"), c.get("endPort")) for c in links.findall(".//{*}Connector")}
+        valid = ident["targetProductCodes"] == ["1069208"]
+        if project == "mega":
+            valid = valid and ident["targetFirmwareRevision"] == "24.0.0"
+            valid = valid and valid_du2(data("Io/Arp.Io.PnC/device-aruid-1.tic"))
+            valid = valid and "PCWE/Io/Arp.Io.PnC/device-aruid-2.tic" not in package.getnames()
+            rx, tx = "Arp.Io.PnC/14.CAN_IN", "Arp.Io.PnC/14.CAN_OUT"
+        else:
+            valid = valid and "PCWE/Io/Arp.Io.AxlC/7.tic" in package.getnames()
+            rx, tx = "Arp.Io.AxlC/0.IN64byte", "Arp.Io.AxlC/0.OUT64byte"
+        if not valid or not {(rx, "Arp.Plc.Eclr/main12.CanInputPD"),
+                             ("Arp.Plc.Eclr/main12.CanOutputPD", tx)} <= connections:
             raise RuntimeError(f"Incorrect CAN driver package: {archive}")
     return path, ident["name"]
 
 
-def mega_driver_status(client, assets):
-    archive, name = select_driver(assets, "mega")
-    info = read_environment(client)
-    matches = (info["entry"] == "PCWE" and info["project"] == driver_manifest(archive))
-    compatible = (info["model"] == "AXC F 2152" and info["machine"] == "armv7l"
-                  and info["runtime"].startswith("22.0."))
-    return dict(driver=name, driverMatch=matches, targetMatch=compatible,
-                controller=info["model"], runtime=info["runtime"])
+def valid_du2(raw):
+    doc = ET.fromstring(raw)
+    slots = [(a.findtext("A[@n='Slot']/V"), a.findtext("A[@n='ModuleId']/V"))
+             for a in doc.iter("AL") if a.find("A[@n='ModuleId']") is not None]
+    values = {v.text for v in doc.iter("V")}
+    return (slots == list(enumerate_du2()) and {"du2", "192.168.20.21", "DCP_ADDRESS"} <= values
+            and b"0562040007A120" in raw)
+
+
+def enumerate_du2():
+    for i, code in enumerate((1, 7449, 7448, 7169, 5443589, 177)):
+        yield str(i), str(code)
 
 
 def detect_environment(client, assets, *, allow_mismatch=False, info=None, project="hyper"):

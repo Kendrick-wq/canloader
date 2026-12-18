@@ -7,11 +7,11 @@
 ## 登录前选择项目
 
 - **Hyper Charger** 使用 3152 本地第 7 槽的 BMS CAN，保留原有的采集、参数配置和升级流程。PLC 地址可修改。
-- **Mega Power** 输入 2152 的 IP 或主机名，可附加 SSH 端口，例如 192.168.20.21:22。电脑通过 SSH 直连对应的 2152。使用所选站的密码，切换站点前先断开连接。无需登录主控 192.168.20.12。一次查看一条总线。
+- **Mega Power** 通过 SSH 连接 AXC F 3152（默认 `192.168.20.12`，支持主机名和端口）。远程耦合器 `du2` 使用 `192.168.20.21`，CAN 位于远程第 5 槽。
 
-选择 Mega Power 会在电脑上自动加载 [2152 第 5 槽运行包](mega-2152.tar.gz)，检测控制器与运行版本，比较 PLC 当前工程与包内文件的摘要。运行环境检测会显示所选工程及匹配结果。切换回 Hyper Charger 会使用 3152 第 7 槽部署包。连接后打开“运行环境检测”，可用管理员权限启动对应驱动的部署。确认后工具会上传离线文件、备份原工程、重启 PLC Runtime 并检查 CAN 接收接口。接口验证失败会尝试恢复原工程。
+Mega Power 使用 [3152 单站运行包](mega-3152-du2.tar.gz)，适配 Runtime 24.0.9.163。Hyper Charger 继续使用本地第 7 槽工程。两者均按 PLC 的 Python 版本选择 x86_64 依赖。管理员部署前请核对项目和接线，切换工程会重启 PLC Runtime。
 
-两个项目共用数据监控、采集、指令下发、参数配置和固件升级界面。需要管理员权限的功能使用同一套登录规则。Mega Power 连接后自动读取第 5 槽电子铭牌。需要 AXL F IF CAN 1H（2702668）、系统 Python 3、PLCnext 本地 gRPC 接口，以及将该槽报文写入 GDS 的 2152 程序。接收接口沿用 `Arp.Plc.Eclr/main12.` 下的 `CanRxReady`、`CanRxBusOff`、`CanRxCount`、`CanRxLastIndex` 和 `CanRxHistory`。若旧工程导致第 5 槽返回 0x0F11，管理员确认部署后，工具会重新激活本地总线并检查五槽顺序。
+两个项目共用数据查看、采集、指令下发、参数配置和固件升级。数据查看和参数配置需加载 Excel 模板。已匹配的工程会复用，遇到 PMS 工程仍保留维护模式保护。
 
 检测通过后加载 Excel 模板，在状态概览点击“开始查询”。电脑每约 200 ms 读取接收缓冲区的新增报文，按所选簇地址和模板解析。只能显示设备主动上报的数据。网络延迟或流量过大造成缓冲区覆盖时可能丢帧。
 
@@ -137,12 +137,11 @@
 
 ```powershell
 python -m pip install -r customer-upgrade/requirements.txt pyinstaller==6.22.3
-# 2152 工程改动后，先在 Engineer 离线重建，再用以下两行重新生成运行包
-$mega = (Get-Item "$env:USERPROFILE\Documents\PLCnext Engineer\Binaries\MegaPower-AXCF2152-Slot5-500k@binary\RES_*\Configuration\Projects\PCWE").FullName
-python -m pip install --only-binary=:all: --target build/mega-py38 h2==4.1.0 hpack==4.0.0 hyperframe==6.0.1 protobuf==5.29.5
-python customer-upgrade/build_mega_driver.py "$mega" --py38-deps build/mega-py38 --grpc-stubs build/plc-can-rx/grpc/stubs --runtime-output build/customer-web-assets/runtimes/armv7l
+# 用 PLCnext Engineer 重建单站工程后导出运行包
+$mega = (Get-Item "$env:USERPROFILE\Documents\PLCnext Engineer\Binaries\MegaPower-PN-24@binary\RES_*\Configuration\Projects\PCWE").FullName
+python customer-upgrade/build_mega_driver.py "$mega"
 python customer-upgrade/build_release.py --driver build/customer-web-assets/PCWE --grpc-assets build/plc-can-rx/grpc --output build/customer-web-assets/release.tar.gz
-$data = @(foreach ($file in @('customer-upgrade/index.html', 'customer-upgrade/mega-2152.tar.gz', 'customer-upgrade/device_job.py', 'build/customer-web-assets/release.tar.gz', 'build/customer-web-assets/dependencies.tar.gz', 'build/customer-web-assets/dependencies.json')) {
+$data = @(foreach ($file in @('customer-upgrade/index.html', 'customer-upgrade/mega-3152-du2.tar.gz', 'customer-upgrade/device_job.py', 'customer-upgrade/pms_reader.py', 'customer-upgrade/pms_stubs.tar.gz', 'customer-upgrade/pms_grpc_cp310.whl', 'build/customer-web-assets/release.tar.gz', 'build/customer-web-assets/dependencies.tar.gz', 'build/customer-web-assets/dependencies.json')) {
     '--add-data'
     "$((Resolve-Path $file).Path):."
 })
