@@ -106,3 +106,23 @@ tail -n 10 /opt/plcnext/canlog/can.log
 日志中的时间是 PLC 读到快照时的 UTC 时间，同一批帧可能具有相同时间。`plc_rx_overrun=1` 表示 PLC 端曾发生溢出，`logger_missed_frames` 表示采集端从序号判断缺失的帧数。
 
 脚本的 Python 依赖为 `grpcio==1.71.2`、`protobuf==5.29.5` 和 [PLCnext 官方 gRPC 定义](https://github.com/PLCnext/gRPC/tree/64e9e97c515e6f55e83b102ece962b46bac563c8/protobuf)生成的 Python 存根。设备上已放在 `/opt/plcnext/canlog/deps`。重新运行时，在该目录执行 `PYTHONPATH=deps python3 log-plc-can.py`。脚本使用本地锁防止多个实例同时覆盖同一个日志。
+
+## Mega Power · PROFINET 远程 CAN（AXC F 3152）
+
+[MegaPower-PN-24.pcwex](MegaPower-PN-24.pcwex)（同内容归档为 `.pcweax`）面向 `192.168.20.12` 的 AXC F 3152 / Runtime 24.0.9.163，用于验证 PROFINET 远程 CAN 架构：
+
+```text
+AXC F 3152（IO Controller）
+  └─ PROFINET
+      ├─ axl-f-bk-pn-1：AXL F BK PN → can-master-1：AXL F IF CAN 1H（500 kbit/s）
+      └─ axl-f-bk-pn-2：AXL F BK PN → can-master-1：AXL F IF CAN 1H（500 kbit/s）
+```
+
+工程从本地 CAN 的 Slot7 工程适配而来，复用 `main` 程序和 `main12` 的 `CanRx*` 读取接口；把远程总线耦合器下的第一个 `AXL F IF CAN 1H` 的 `IN64byte`/`OUT64byte` 映射到 `main12.CanInputPD`/`main12.CanOutputPD`。两个远程 CAN 模块均配置为 500 kbit/s，接收过滤为 receive_all。
+
+注意：
+
+- 两个总线耦合器的默认站名分别为 `axl-f-bk-pn-1`、`axl-f-bk-pn-2`；上电前必须确认现场 PROFINET 设备名与此一致，否则控制器不会建立 IO 连接。
+- 本工程当前仍保留原工程中的本地 Axioline F 节点，仅用于沿用 Slot7 程序；若现场没有本地模块，诊断中可能出现本地模块缺失，不影响先验证 PROFINET 远程 CAN。
+- 20.12 的启动/停止开关必须处于 RUN 位置。若 PLC 状态为 `Stop|SuspendedBySwitch`，RSC 的 Start 会被 `Arp.Hardware.DeviceHmi` 拒绝，日志会记录 `Start/Stop switch is not in position 'Run'`。
+- 编译输出位于 `Binaries/MegaPower-PN-24@binary/RES_*/Configuration/Projects/PCWE`，按 `PCWE` 目录打包后提取到 `/opt/plcnext/projects/PCWE`。
