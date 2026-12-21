@@ -13,7 +13,7 @@ Windows 客户端通过 SSH 连接 PLC。PLC 上的 Python 程序通过本机 GD
 | [`customer-upgrade/`](customer-upgrade/README.md) | Windows 客户端，支持设备查询、固件升级、取消任务和下载日志 |
 | [`hypercharger-analysis/`](hypercharger-analysis/README.md) | 离线批量分析 CSV 和 XLSX，支持曲线查看、规则识别和导出结果 |
 | [`scripts/`](scripts/) | 命令行启动和 CAN 循环采集脚本 |
-| [`canbus/`](canbus/) | CANbus 库、官方文档及 PLCnext Engineer 例程 |
+| [`canbus/`](canbus/) | CANbus 库及官方文档（示例工程已清理，仅保留库和手册） |
 | [`docs/`](docs/plc-can-gateway.md) | PLC 与 Python 的接口和部署配置 |
 
 ## 快速开始

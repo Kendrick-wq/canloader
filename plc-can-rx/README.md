@@ -3,7 +3,7 @@
 当前部署使用以下两个 AXC F 3152（Runtime 24.0.9 LTS）工程：
 
 - **Hyper Charger**：[CanDuplex-Slot7-500k-LTS-24.0.9.pcwex](CanDuplex-Slot7-500k-LTS-24.0.9.pcwex)，已编译输出位于 `CanDuplex-Slot7-500k-LTS-24.0.9/`。
-- **Mega Power**：[MegaPower-PN-24.pcwex](MegaPower-PN-24.pcwex)（同内容归档为 `.pcweax`），面向 `192.168.20.12` 的 PROFINET 远程 CAN 架构。
+- **Mega Power**：[MegaPower-PN-24.pcwex](MegaPower-PN-24.pcwex)，面向 `192.168.20.12` 的 PROFINET 远程 CAN 架构。
 
 旧的 AXC F 2152 工程和早期 CanDuplex 归档已清理；需要历史版本时从 Git 历史恢复。
 
@@ -27,7 +27,7 @@ python customer-upgrade/build_release.py `
 
 ## CAN 模块与任务
 
-`CanReceive.st` 和 `CanReceive.var` 包含 IEC 61131-3 收发代码和变量。收发共用 `AXL_CAN_COMM_4` 实例，按 `CAN_11_EXA_AXL.pcwex` 的 E_1000 例程接入。接收模式 2 为每帧使用独立槽位，保留重复 ID 的报文。`IN64byte` 映射至 `main12.CanInputPD`，`main12.CanOutputPD` 映射至 `OUT64byte`，用于模块收发握手。启动时没有待发送帧。
+`CanReceive.st` 和 `CanReceive.var` 包含 IEC 61131-3 收发代码和变量。收发共用 `AXL_CAN_COMM_4` 实例，按 CANbus_11 库的 E_1000 例程接入。接收模式 2 为每帧使用独立槽位，保留重复 ID 的报文。`IN64byte` 映射至 `main12.CanInputPD`，`main12.CanOutputPD` 映射至 `OUT64byte`，用于模块收发握手。启动时没有待发送帧。
 
 ## 脚本发送接口
 
@@ -99,7 +99,7 @@ tail -n 10 /opt/plcnext/canlog/can.log
 
 ## Mega Power · PROFINET 远程 CAN（AXC F 3152）
 
-[MegaPower-PN-24.pcwex](MegaPower-PN-24.pcwex)（同内容归档为 `.pcweax`）面向 `192.168.20.12` 的 AXC F 3152 / Runtime 24.0.9.163，用于验证 PROFINET 远程 CAN 架构：
+[MegaPower-PN-24.pcwex](MegaPower-PN-24.pcwex)面向 `192.168.20.12` 的 AXC F 3152 / Runtime 24.0.9.163，用于验证 PROFINET 远程 CAN 架构：
 
 ```text
 AXC F 3152（IO Controller）
