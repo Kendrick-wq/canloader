@@ -14,7 +14,7 @@ class EnvironmentTests(unittest.TestCase):
     def test_mega_package_and_existing_project(self):
         assets = Path(__file__).resolve().parents[1]
         archive, name = env.select_driver(assets, "mega")
-        self.assertIn("bess", name)
+        self.assertEqual(name, "MegaPower-PN-24")
         project = env.driver_manifest(archive)
         self.assertIn("Plc/Eclr/eCLR.img", project)
         self.assertIn("Io/Arp.Io.PnC/device-aruid-1.tic", project)

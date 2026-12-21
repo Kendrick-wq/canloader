@@ -117,7 +117,7 @@
   .pms-readonly-banner[data-mode="switching"] { border-color: #479bc9; background: #eaf6ff; }
   .pms-readonly-banner[data-mode="switching"] strong { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
   .pms-readonly-banner[data-mode="switching"] strong::before { content: ""; width: 14px; height: 14px; border: 2px solid #a4d3ee; border-top-color: #075985; border-radius: 50%; animation: switch-spin .8s linear infinite; }
-  .pms-readonly-banner[data-mode="switching"] #plc-program-name { display: none; }
+  .pms-readonly-banner[data-mode="switching"] .plc-program-name { display: none; }
   @keyframes switch-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .pms-readonly-banner[data-mode="switching"] strong::before { animation: none; } }
   .pms-readonly-banner strong { font-size: 12px; letter-spacing: .02em; }
@@ -125,7 +125,8 @@
   .pms-readonly-banner[data-mode="can"] { border-color: #e8b768; background: #fff0d4; color: #734a13; }
   .pms-readonly-banner[data-mode="can"] span { color: #7c4a0d; }
   .plc-program-name { padding-left: 10px; border-left: 1px solid currentColor; font-variant-numeric: tabular-nums; }
-  .plc-program-name code { padding: 2px 6px; border-radius: 5px; background: #ffffffb3; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+  .plc-program-name { max-width: 100%; overflow-wrap: anywhere; }
+  .plc-program-name code { overflow-wrap: anywhere; padding: 2px 6px; border-radius: 5px; background: #ffffffb3; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
   .banner-maintenance-actions { display: inline-flex; align-items: center; gap: 8px; margin-left: 4px; }
   .banner-environment-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; flex-wrap: wrap; }
   .banner-environment-state { padding: 4px 8px; border-radius: 6px; background: #ffffff99; color: #294c64; font-size: 12px; font-weight: 700; white-space: nowrap; }
@@ -1552,7 +1553,7 @@
   .coupler-dialog .coupler-card { padding: 12px 11px 10px; }
   .coupler-dialog .coupler-card-top strong { font-size: 18px; }
   .coupler-dialog .coupler-card-ip { font-size: 11px; }
-  .user-dialog { width: min(400px, calc(100% - 24px)); }
+  .user-dialog { width: min(460px, calc(100% - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; }
   .user-dialog-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
   .user-dialog-head h2 { margin: 0; font-size: 19px; }
   .user-dialog-head .hint { margin: 3px 0 0; }
@@ -1571,6 +1572,27 @@
   .user-dialog-version strong { color: #0b6b57; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
   .user-dialog-actions { display: grid; gap: 8px; margin-top: 14px; }
   .user-dialog-actions button { width: 100%; }
+  .user-dialog-project {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin: 8px 0;
+    padding: 8px 10px;
+    border: 1px solid #e0e9f0;
+    border-radius: 8px;
+    background: #f8fbfd;
+    color: #526174;
+    font-size: 12px;
+  }
+  .user-dialog-project strong { color: #1e4b5f; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; text-align: right; overflow-wrap: anywhere; }
+  .user-dialog-admin { margin-top: 14px; padding-top: 14px; border-top: 1px solid #e2edf2; }
+  .user-dialog-admin h3 { margin: 0 0 9px; color: #23495d; font-size: 13px; }
+  .user-dialog-env { display: flex; flex-direction: column; gap: 9px; }
+  .user-dialog-env .banner-environment-actions { margin-left: 0; flex-wrap: wrap; }
+  .user-dialog-env .banner-environment-state { white-space: normal; }
+  .user-dialog-env .banner-maintenance-actions { margin-left: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .user-dialog-env .banner-maintenance-btn { width: 100%; min-height: 36px; padding: 7px 10px; font-size: 12px; }
   #footer-version { font-variant-numeric: tabular-nums; }
   .header-inner > .brand { flex: 1 1 auto; }
   .header-inner > .context-bar { flex: 0 0 auto; }
@@ -1595,21 +1617,13 @@
         </svg>
       </span>
       <div class="brand-copy">
-        <h1>PLC BMS 数据监控工具 <span class="brand-version" id="brand-version">v1.0.13</span></h1>
+        <h1>PLC BMS 数据监控工具 <span class="brand-version" id="brand-version">v1.0.14</span></h1>
         <p>数据监控 · 参数配置 · 软件升级</p>
       </div>
       <div id="pms-readonly-banner" class="pms-readonly-banner" role="status" data-mode="pms" hidden>
         <strong id="plc-program-mode">PMS 只读监控模式</strong>
         <span id="plc-program-description">仅读取 PMS GDS 过程数据</span>
-        <div id="banner-environment-actions" class="banner-environment-actions" data-level-two hidden>
-          <span id="banner-environment-state" class="banner-environment-state" data-state="unchecked" role="status">维护环境：未检测</span>
-          <button id="banner-environment-check" class="banner-maintenance-btn banner-environment-btn" type="button">检测环境</button>
-          <button id="banner-environment-deploy" class="banner-maintenance-btn banner-environment-btn" type="button">部署环境</button>
-        </div>
-        <div class="banner-maintenance-actions" data-level-two hidden>
-          <button id="banner-maintenance-enter" class="banner-maintenance-btn banner-maintenance-enter" type="button" data-level-two hidden>进入 CAN 维护</button>
-          <button id="banner-maintenance-exit" class="banner-maintenance-btn banner-maintenance-exit" type="button" data-level-two hidden>退出 CAN 维护</button>
-        </div>
+        <span class="plc-program-name">当前 PLC 工程：<code id="plc-program-name"></code></span>
       </div>
     </div>
     <div class="context-bar">
@@ -1624,7 +1638,6 @@
             <option value="23">23 · bess3</option>
           </select>
         </label>
-        <button id="open-required-environment" class="outline" type="button" aria-haspopup="dialog" aria-controls="environment-dialog" hidden>部署运行环境</button>
         <button id="user-menu-button" class="user-chip" type="button" aria-haspopup="dialog" aria-controls="user-dialog" title="用户管理 / 管理员登录">
           <span id="user-avatar" class="user-avatar" aria-hidden="true">user</span>
           <span class="user-chip-copy"><strong id="user-chip-name">普通用户</strong><small id="user-chip-role">管理员登录</small></span>
@@ -1724,7 +1737,22 @@
     <span id="user-dialog-avatar" class="user-avatar user-avatar-lg" aria-hidden="true">user</span>
     <div><h2 id="user-dialog-title">用户管理</h2><p id="user-dialog-role" class="hint">普通用户</p></div>
   </div>
-  <p class="user-dialog-version"><span>工具版本</span><strong id="user-dialog-version">v1.0.13</strong></p>
+  <p class="user-dialog-version"><span>工具版本</span><strong id="user-dialog-version">v1.0.14</strong></p>
+  <p class="user-dialog-project"><span>当前 PLC 工程</span><strong id="user-dialog-program">—</strong></p>
+  <section id="user-dialog-admin" class="user-dialog-admin" data-level-two hidden>
+    <h3>运行环境与维护</h3>
+    <div class="user-dialog-env">
+      <div id="banner-environment-actions" class="banner-environment-actions" data-level-two hidden>
+        <span id="banner-environment-state" class="banner-environment-state" data-state="unchecked" role="status">维护环境：未检测</span>
+        <button id="banner-environment-check" class="banner-maintenance-btn banner-environment-btn" type="button">检测环境</button>
+        <button id="banner-environment-deploy" class="banner-maintenance-btn banner-environment-btn" type="button">部署环境</button>
+      </div>
+      <div class="banner-maintenance-actions" data-level-two hidden>
+        <button id="banner-maintenance-enter" class="banner-maintenance-btn banner-maintenance-enter" type="button" data-level-two hidden>进入 CAN 维护</button>
+        <button id="banner-maintenance-exit" class="banner-maintenance-btn banner-maintenance-exit" type="button" data-level-two hidden>退出 CAN 维护</button>
+      </div>
+    </div>
+  </section>
   <div class="user-dialog-actions">
     <button id="user-dialog-login" type="button">管理员登录</button>
     <button id="user-dialog-password" type="button">修改密码</button>
@@ -2151,7 +2179,7 @@
         <option value="en">English</option>
       </select>
     </label>
-    <span class="status-item" id="footer-version-item"><span class="status-label">版本</span><strong id="footer-version">v1.0.13</strong></span>
+    <span class="status-item" id="footer-version-item"><span class="status-label">版本</span><strong id="footer-version">v1.0.14</strong></span>
     <span class="status-item"><span id="footer-connection-dot" class="status-dot" data-state="disconnected" aria-hidden="true"></span><strong id="footer-connection">未连接</strong></span>
     <span class="status-item" id="footer-device-item"><span class="status-label">设备</span><strong id="footer-device">未选择</strong></span>
     <span class="status-item" id="footer-template-item"><span class="status-label">模板</span><strong id="footer-template">未加载</strong></span>
@@ -2414,6 +2442,8 @@
     '点击登录': 'Click to sign in',
     '用户': 'User',
     '打开用户管理': 'Open user management',
+    '运行环境与维护': 'Runtime & Maintenance',
+    '当前 PLC 工程': 'Current PLC project',
     '工具版本': 'Tool version',
     '版本': 'Version',
     '退出登录': 'Sign out',
@@ -5695,7 +5725,6 @@
         byId('can-driver-match').textContent = result.prepared
           ? 'CAN 运行库和 Python 依赖已就绪，进入 CAN 维护模式后启用。'
           : '进入 CAN 维护模式前，需要先部署 CAN 运行库和 Python 依赖。';
-        byId('open-required-environment').hidden = result.ready;
         renderBannerEnvironment();
         if (result.ready) {
           status.textContent = 'CAN 维护环境已就绪，可以进入 CAN 维护模式。';
@@ -5728,7 +5757,6 @@
       byId('can-driver-match').textContent = result.driverMatch == null ? '' :
         result.driverMatch ? 'PLC 工程与所选工程一致。' :
           result.deployable ? '已找到对应的 CAN 驱动和离线依赖，可以部署。' : 'PLC 未运行此版本，已保留原工程。';
-      byId('open-required-environment').hidden = result.ready;
       if (result.ready) {
         status.textContent = '运行环境已就绪。';
         if (dialog.open) dialog.close();
@@ -5864,15 +5892,13 @@
         status.textContent = '环境部署完成。';
         byId('environment-deploy').hidden = true;
         checkEnvironment(true, connection.pms_mode === true);
-        byId('open-required-environment').hidden = true;
-        return;
+          return;
       }
       if (scan.state === 'install-required') {
         finishEnvironmentDeployment();
         status.textContent = '依赖已部署，但 CAN 驱动尚未安装。请到软件升级页安装 CAN 驱动后重新检测。';
         byId('environment-deploy').hidden = true;
-        byId('open-required-environment').hidden = true;
-        return;
+          return;
       }
       if (['failed', 'unknown', 'cancelled'].includes(scan.state)) {
         finishEnvironmentDeployment();
@@ -5971,6 +5997,14 @@
       pms: '仅读取 PMS GDS 过程数据',
       can: 'PMS 已暂停，当前使用 CanDuplex CAN 驱动',
     }[programMode]);
+    const runningProgram = value.program_name || '';
+    for (const id of ['plc-program-name', 'user-dialog-program']) {
+      const element = byId(id);
+      if (element) {
+        element.textContent = runningProgram || '—';
+        element.title = runningProgram;
+      }
+    }
     if (value.state === 'connected' && value.address) rememberConnectionAddress(value.address);
     if (value.address && (connected || connecting)) byId('address').value = value.address;
     byId('connected-address').hidden = !(value.address && (connected || connecting));
@@ -6019,7 +6053,6 @@
       environmentCheckedAddress = null;
       canEnvironment = {checked: false, ready: false, missing: [], platform: '', error: ''};
       ++environmentCheckRequest;
-      byId('open-required-environment').hidden = true;
       if (!environmentDeploymentId && byId('environment-dialog').open) byId('environment-dialog').close();
       if (storage.recording) stopStorage();
       if (parameterJobRunning) renderBulkRead('failed', null, 'PLC 连接已断开。');
@@ -6749,6 +6782,7 @@
     byId('user-dialog-login').hidden = admin;
     byId('user-dialog-password').hidden = !admin;
     byId('user-dialog-logout').hidden = !admin;
+    byId('user-dialog-admin').hidden = !admin;
     byId('user-menu-button').title = t(admin ? '打开用户管理' : '管理员登录');
   }
   function openUserDialog() {
@@ -6757,6 +6791,7 @@
       return;
     }
     renderUserChip();
+    updateParameterButtons();
     byId('user-dialog').showModal();
   }
   function setOperatorLevel(level, token = '') {
@@ -6944,11 +6979,21 @@
   wideParameterLayout.addEventListener('change', layoutParameterRows);
   byId('params-enter-config').addEventListener('click', () => startParameterConfig('enter'));
   byId('params-exit-config').addEventListener('click', () => startParameterConfig('exit'));
-  byId('banner-maintenance-enter').addEventListener('click', () => toggleMaintenanceMode('enter'));
-  byId('banner-maintenance-exit').addEventListener('click', () => toggleMaintenanceMode('exit'));
-  byId('banner-environment-check').addEventListener('click', () => checkEnvironment(true, true));
+  byId('banner-maintenance-enter').addEventListener('click', () => {
+    byId('user-dialog').close();
+    toggleMaintenanceMode('enter');
+  });
+  byId('banner-maintenance-exit').addEventListener('click', () => {
+    byId('user-dialog').close();
+    toggleMaintenanceMode('exit');
+  });
+  byId('banner-environment-check').addEventListener('click', () => {
+    byId('user-dialog').close();
+    checkEnvironment(true, true);
+  });
   byId('banner-environment-deploy').addEventListener('click', async () => {
     if (operatorLevel !== 2 || maintenanceJobRunning || maintenanceChecking || environmentDeploymentId) return;
+    byId('user-dialog').close();
     const result = await checkEnvironment(true, true);
     if (result?.ready) {
       showToast('CAN 运行环境已就绪，无需重复部署。');
@@ -6965,7 +7010,6 @@
   });
   byId('storage-toggle').addEventListener('click', toggleStorage);
   byId('environment-deploy').addEventListener('click', requestEnvironmentDeployment);
-  byId('open-required-environment').addEventListener('click', () => checkEnvironment(true, connection.pms_mode === true));
   byId('open-environment').addEventListener('click', () => checkEnvironment(true));
   byId('environment-retry').addEventListener('click', () => checkEnvironment(true, environmentScope === 'maintenance'));
   byId('environment-close').addEventListener('click', () => byId('environment-dialog').close());
