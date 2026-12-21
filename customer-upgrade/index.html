@@ -114,6 +114,12 @@
   #connection-state[data-state=connected] { color: #16634f; }
   #connection-state[data-state=failed], #connection-state[data-state=dropped] { color: #942d25; }
   .pms-readonly-banner { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex-wrap: wrap; padding: 7px 11px; border: 1px solid #7cc4e8; border-radius: 8px; background: #e0f2fe; color: #075985; font-size: 12px; }
+  .pms-readonly-banner[data-mode="switching"] { border-color: #479bc9; background: #eaf6ff; }
+  .pms-readonly-banner[data-mode="switching"] strong { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
+  .pms-readonly-banner[data-mode="switching"] strong::before { content: ""; width: 14px; height: 14px; border: 2px solid #a4d3ee; border-top-color: #075985; border-radius: 50%; animation: switch-spin .8s linear infinite; }
+  .pms-readonly-banner[data-mode="switching"] #plc-program-name { display: none; }
+  @keyframes switch-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .pms-readonly-banner[data-mode="switching"] strong::before { animation: none; } }
   .pms-readonly-banner strong { font-size: 12px; letter-spacing: .02em; }
   .pms-readonly-banner span { color: #0c4a6e; }
   .pms-readonly-banner[data-mode="can"] { border-color: #e8b768; background: #fff0d4; color: #734a13; }
@@ -1482,7 +1488,7 @@
       </div>
       <div id="pms-readonly-banner" class="pms-readonly-banner" role="status" data-mode="pms" hidden>
         <strong id="plc-program-mode">PMS 只读监控模式</strong>
-        <span id="plc-program-description">仅读取 PMS GDS 过程数据，不启动、不修改、不影响 PMS 正常运行</span>
+        <span id="plc-program-description">仅读取 PMS GDS 过程数据</span>
         <span class="plc-program-name">当前 PLC 程序：<code id="plc-program-name"></code></span>
         <div id="banner-environment-actions" class="banner-environment-actions" data-level-two hidden>
           <span id="banner-environment-state" class="banner-environment-state" data-state="unchecked" role="status">维护环境：未检测</span>
@@ -1704,8 +1710,8 @@
           <label class="data-control" id="data-refresh-control" title="设置数据自动刷新间隔，间隔越大越省流量"><span>刷新间隔</span>
             <select id="data-refresh" disabled>
               <option value="1000">1 s</option>
-              <option value="2000" selected>2 s</option>
-              <option value="5000">5 s</option>
+              <option value="2000">2 s</option>
+              <option value="5000" selected>5 s</option>
               <option value="10000">10 s</option>
               <option value="30000">30 s</option>
             </select>
@@ -2029,7 +2035,7 @@
     <span class="status-item" id="footer-device-item"><span class="status-label">设备</span><strong id="footer-device">未选择</strong></span>
     <span class="status-item" id="footer-template-item"><span class="status-label">模板</span><strong id="footer-template">未加载</strong></span>
     <span class="status-item" id="footer-data-item"><span class="status-label">数据</span><strong id="footer-data">待采集</strong></span>
-    <span class="status-item" id="footer-refresh-item"><span class="status-label">刷新</span><strong id="footer-refresh">2 s</strong></span>
+    <span class="status-item" id="footer-refresh-item"><span class="status-label">刷新</span><strong id="footer-refresh">5 s</strong></span>
     <span class="status-actions">
       <button id="connection-action" type="button">连接 PLC</button>
       <button id="template-button" class="template-button" type="button" title="选择 Excel 模板">选择模板</button>
@@ -2231,9 +2237,13 @@
     'PMS 只读监控模式': 'PMS read-only monitoring mode',
     '当前 PLC 程序：': 'Current PLC program:',
     'PMS 已暂停，当前使用 CanDuplex CAN 驱动': 'PMS is stopped; the CanDuplex CAN driver is running',
+    '正在切换至 CAN 维护模式…': 'Switching to CAN maintenance…',
+    '正在切换至 PMS 监控模式…': 'Switching to PMS monitoring…',
+    '正在核对工程并恢复数据采集…': 'Verifying the project and restoring data acquisition…',
+    '正在启动 PLC 运行环境…': 'Starting PLC Runtime…',
     '正在切换 PLC 程序…': 'Switching the PLC program…',
-    '仅读取 PMS GDS 过程数据，不启动、不修改、不影响 PMS 正常运行':
-      'Reads PMS GDS process data only; does not start, modify, or affect PMS operation',
+    '仅读取 PMS GDS 过程数据':
+      'Reads PMS GDS process data only',
     'CAN 维护模式': 'CAN maintenance mode',
     '进入 CAN 维护模式': 'Enter CAN maintenance mode',
     '退出并恢复 PMS': 'Exit and restore PMS',
@@ -2731,6 +2741,105 @@
     '实时升级日志': 'Live upgrade log',
     '等待 PLC 连接…': 'Waiting for PLC connection…',
     '已免登录进入，可加载 Excel 模板查看数据结构。': 'Entered without login. Load an Excel template to view the data structure.',
+    '维护环境：未检测': 'Maintenance environment: not checked',
+    '检测环境': 'Check environment',
+    '部署环境': 'Deploy environment',
+    '进入 CAN 维护': 'Enter CAN maintenance',
+    '退出 CAN 维护': 'Exit CAN maintenance',
+    '切换耦合器': 'Switch coupler',
+    '耦合器': 'Coupler',
+    '选择后连接主 PLC，所有数据、参数和升级操作只作用于所选耦合器。': 'Connect to the main PLC after selecting. All data, parameter, and upgrade operations apply only to the selected coupler.',
+    'CAN 采集': 'CAN acquisition',
+    '刷新间隔': 'Refresh interval',
+    '加载 Excel 模板后显示配置参数。': 'Load an Excel template to display configuration parameters.',
+    'HEX 固件上传': 'HEX firmware upload',
+    '等待上传': 'Waiting to upload',
+    '确认': 'Confirm',
+    '终端': 'Terminal',
+    '选择要查看的耦合器': 'Select the coupler to view',
+    '数据查看页面': 'Data view page',
+    '设置数据自动刷新间隔，间隔越大越省流量': 'Set the automatic data refresh interval; longer intervals use less traffic',
+    '电池簇概览': 'Battery cluster overview',
+    '关键参数': 'Key parameters',
+    '配置参数': 'Configuration parameters',
+    '配置参数（续）': 'Configuration parameters (continued)',
+    '升级流程': 'Upgrade workflow',
+    '模板中没有配置参数。': 'No configuration parameters in this template.',
+    '故障告警信息表为空': 'Alarm information table is empty',
+    '取消中': 'Cancelling',
+    '解析中…': 'Parsing…',
+    '未分类': 'Uncategorized',
+    '维护环境：正在部署…': 'Maintenance environment: deploying…',
+    '维护环境：检测失败': 'Maintenance environment: check failed',
+    '维护环境：已就绪': 'Maintenance environment: ready',
+    '维护环境：缺少运行库或依赖': 'Maintenance environment: missing runtime or dependencies',
+    '界面已就绪，参数下发和回读逻辑将在下一步接入。': 'UI is ready; parameter write and readback will be connected in the next step.',
+    '配置失败': 'Configuration failed',
+    '配置成功': 'Configuration succeeded',
+    '回读一致，3 秒后自动隐藏该段。': 'Readback matches; this segment will hide in 3 seconds.',
+    '回读一致，弹窗将在 2 秒后自动关闭。': 'Readback matches; the dialog will close in 2 seconds.',
+    '回读值与模板不一致。': 'Readback differs from the template value.',
+    '回读数据不完整，请重新查询该段。': 'Readback data is incomplete; query this segment again.',
+    '无法读取参数任务状态。': 'Could not read the parameter job status.',
+    'PLC 未确认所选簇进入参数配置模式。': 'The PLC did not confirm entering parameter configuration mode for the selected cluster.',
+    '请先进入 CAN 维护模式。': 'Enter CAN maintenance mode first.',
+    '参数配置命令发送失败。': 'Failed to send the parameter configuration command.',
+    '无法读取维护模式状态。': 'Could not read maintenance mode status.',
+    'CAN 维护模式已启用，可以进入参数配置。': 'CAN maintenance mode is active; parameter configuration is available.',
+    'PMS 已恢复，当前为 PMS 监控模式。': 'PMS restored; currently in PMS monitoring mode.',
+    '请先退出参数配置模式。': 'Exit parameter configuration mode first.',
+    'CAN 运行环境正在部署，请等待完成后再进入 CAN 维护模式。': 'The CAN runtime environment is being deployed; wait for completion before entering CAN maintenance mode.',
+    '请先检测并部署 CAN 维护环境，再进入 CAN 维护模式。': 'Check and deploy the CAN maintenance environment before entering CAN maintenance mode.',
+    '维护模式切换失败。': 'Failed to switch maintenance mode.',
+    'CAN 模块未确认接收指令。': 'The CAN module did not confirm receiving the command.',
+    '请先进入参数配置模式。': 'Enter parameter configuration mode first.',
+    '请先点击一行参数，再执行单段操作。': 'Select a parameter row before running a single-segment operation.',
+    '没有可执行的参数。': 'No parameters to process.',
+    'PLC 连接或目标簇已变化，请重新选择操作。': 'The PLC connection or target cluster changed; select the operation again.',
+    '无法启动参数任务。': 'Could not start the parameter job.',
+    '当前没有可导出的解析数据。': 'No parsed data is available to export.',
+    '导出失败。': 'Export failed.',
+    '写入存储文件失败。': 'Failed to write the storage file.',
+    '无法开始存储。': 'Could not start storage.',
+    '无法结束存储。': 'Could not stop storage.',
+    '当前为 PMS 只读监控模式，不能执行主动查询。': 'Currently in PMS read-only monitoring mode; active queries are unavailable.',
+    '主动查询失败。': 'Active query failed.',
+    '正在检测 CAN 维护模式运行环境…': 'Checking the CAN maintenance runtime environment…',
+    '部署 CAN 维护环境': 'Deploy CAN maintenance environment',
+    '环境检测失败。': 'Environment check failed.',
+    'CAN 运行库和 Python 依赖已就绪，进入 CAN 维护模式后启用。': 'CAN runtime and Python dependencies are ready; they will be enabled after entering CAN maintenance mode.',
+    '进入 CAN 维护模式前，需要先部署 CAN 运行库和 Python 依赖。': 'Deploy the CAN runtime and Python dependencies before entering CAN maintenance mode.',
+    'CAN 维护环境已就绪，可以进入 CAN 维护模式。': 'CAN maintenance environment is ready; you can enter CAN maintenance mode.',
+    'CAN 维护环境缺少以下组件，请先部署环境再进入 CAN 维护模式。': 'The CAN maintenance environment is missing components; deploy it before entering CAN maintenance mode.',
+    '部署 CAN 维护环境只会向 PLC 上传 CAN 运行库和 Python 依赖，不会停止 PMS 或切换当前 PLC 工程。是否继续？': 'Deploying CAN maintenance environment only uploads the CAN runtime and Python dependencies; it does not stop PMS or switch the PLC project. Continue?',
+    '正在上传 CAN 运行库和 Python 依赖，PMS 保持运行…': 'Uploading the CAN runtime and Python dependencies; PMS remains running…',
+    '部署失败。': 'Deployment failed.',
+    'CAN 运行环境已准备完成…': 'CAN runtime environment prepared…',
+    'PLC 连接已断开。': 'PLC connection lost.',
+    'Boot 版本': 'Boot version',
+    'App 版本': 'App version',
+    '阶段': 'Phase',
+    '已上传': 'Uploaded',
+    '上传中': 'Uploading',
+    '正在取消…': 'Cancelling…',
+    'PLC 在返回查询结果前停止响应。': 'The PLC stopped responding before returning query results.',
+    '无法读取本地状态': 'Could not read local status',
+    '本地状态不可用': 'Local status unavailable',
+    '无法清除升级历史。': 'Could not clear upgrade history.',
+    '暂无升级活动。': 'No upgrade activity.',
+    '任务日志和状态已清除。': 'Task logs and status cleared.',
+    '安装 CAN 驱动？PLC Runtime 将短暂重启。': 'Install CAN driver? PLC Runtime will restart briefly.',
+    '无法开始查询。': 'Could not start the query.',
+    '正在准备 PMS 只读数据…': 'Preparing PMS read-only data…',
+    '切换耦合器失败。': 'Failed to switch couplers.',
+    '连接请求失败。': 'Connection request failed.',
+    '无法发送取消请求。': 'Could not send cancel request.',
+    '请先连接 PLC。': 'Connect to the PLC first.',
+    '请先查询设备并选择可用的升级目标。': 'Query devices first and select an available upgrade target.',
+    '请选择不超过 4 MiB 的 HEX 文件。': 'Select a HEX file no larger than 4 MiB.',
+    '无法开始升级。': 'Could not start the upgrade.',
+    '正在提交升级…': 'Submitting upgrade…',
+    'CAN 运行环境已就绪，无需重复部署。': 'The CAN runtime environment is ready; no need to deploy again.',
   });
   const LANGUAGE_KEY = 'canloader-language';
   let language = 'zh';
@@ -2747,11 +2856,24 @@
     if (!text) return source;
     if (I18N_EN[text]) return I18N_EN[text];
     const rules = [
+      [/^已选择耦合器 (\d+)（(du\d)），后续操作只作用于该耦合器。$/, 'Selected coupler $1 ($2); subsequent operations apply only to this coupler.'],
+      [/^删除历史 IP (.+)$/, 'Delete saved IP $1'],
+      [/^已导出 (\d+) 个 CSV 文件。$/, 'Exported $1 CSV file(s).'],
+      [/^已读 (\d+) \/ (\d+) 段$/, 'Read $1 / $2 segments'],
+      [/^最近完成第 (\d+) 段$/, 'Last completed segment: $1'],
+      [/^已查询 (\d+) \/ (\d+) 段$/, 'Read $1 / $2 segments'],
+      [/^维护模式切换失败：(.+)$/, 'Failed to switch maintenance mode: $1'],
+      [/^正在查询 Net 0 和 Net 1… 已发现 (\d+) 台设备。$/, 'Querying Net 0 and Net 1… $1 devices discovered.'],
+      [/^主索引 (\d+) 已发起主动查询，正在等待数据更新。$/, 'Active query started for main index $1; waiting for updated data.'],
+      [/^主索引 (\d+) 不需要主动查询，已清空当前数据。$/, 'Main index $1 does not need an active query; current data has been cleared.'],
+      [/^等待 (.+) 的 CAN 数据。$/, 'Waiting for CAN data from $1.'],
+      [/^(\d+) 台设备$/, (match, count) => `${count} device${count === '1' ? '' : 's'}`],
+      [/^(\d+) 台$/, (match, count) => `${count} device${count === '1' ? '' : 's'}`],
       [/^(\d+) \/ (\d+) 个参数$/, '$1 / $2 parameters'],
       [/^模板值 (.+)，回读值 (.+)$/, 'Template: $1, readback: $2'],
       [/^已查询 (\d+) \/ (\d+) 段 · 最近完成第 (\d+) 段$/, 'Read $1 / $2 segments · Last segment: $3'],
-      [/^正在下载 (\d+) 段参数…$/, 'Writing $1 segment…'],
-      [/^正在查询 (\d+) 段参数…$/, 'Reading segments: $1…'],
+      [/^正在下载 (\d+) 段参数…$/, (match, count) => `Writing ${count} segment${count === '1' ? '' : 's'}…`],
+      [/^正在查询 (\d+) 段参数…$/, (match, count) => `Reading ${count} segment${count === '1' ? '' : 's'}…`],
       [/^参数任务失败：(.+)$/, 'Parameter operation failed: $1'],
       [/^异常 (\d+) \/ 已读 (\d+)$/, 'Flagged $1 / Read $2'],
       [/^(\d+) · 首节$/, '$1 · First'],
@@ -4045,7 +4167,7 @@
   }
   function refreshInterval() {
     const value = Number(byId('data-refresh')?.value);
-    return Number.isFinite(value) && value >= 1000 ? value : 2000;
+    return Number.isFinite(value) && value >= 1000 ? value : 5000;
   }
   function scheduleLive(delay) {
     clearTimeout(liveTimer);
@@ -4054,6 +4176,7 @@
   }
   async function pollLive() {
     if (!canPollLive()) return;
+    if (maintenanceJobRunning) return scheduleLive(1000);
     if (connection.state !== 'connected') {
       applyLiveValues({});
       setLiveStatus('连接 PLC 并查询设备后开始读取 CAN 报文。');
@@ -4070,7 +4193,7 @@
       && template.data?.token === token && session === generation && refresh === measurementRefresh
       && queryRevision === overviewQueryRevision;
     try {
-      livePollRequest = fetch(`/can-data?${address}&${token}`, {headers, signal: AbortSignal.timeout(5000)});
+      livePollRequest = fetch(`/can-data?${address}&${token}&interval=${refreshInterval()/1000}`, {headers, signal: AbortSignal.timeout(5000)});
       const response = await livePollRequest;
       if (!response.ok) throw new Error('本地采集接口暂不可用。');
       const result = await response.json();
@@ -4607,6 +4730,22 @@
       byId('params-status').textContent = `参数任务失败：${error.message}`;
     }
   }
+  function displayMaintenanceSwitch(phase) {
+    const banner = byId('pms-readonly-banner');
+    banner.hidden = false;
+    banner.dataset.mode = 'switching';
+    const local = text => language === 'en' ? translateTextValue(text) : text;
+    const entering = maintenanceAction === 'enter';
+    const detail = {
+      reconnecting: '正在重连 SSH',
+      verifying: '正在核对工程并恢复数据采集…',
+      starting: '正在启动 PLC 运行环境…',
+    }[phase] || (entering ? '正在停止 PMS 并部署 CAN 驱动…' : '正在停止 CAN 驱动并恢复 PMS…');
+    byId('plc-program-mode').textContent = local(entering ? '正在切换至 CAN 维护模式…' : '正在切换至 PMS 监控模式…');
+    byId('plc-program-description').textContent = local(detail);
+    byId('params-status').textContent = local(detail);
+    byId('connection-state').textContent = local(phase === 'reconnecting' ? '正在重连 SSH' : '正在切换 PLC 程序…');
+  }
   async function pollMaintenance() {
     if (!maintenanceJobRunning) return;
     try {
@@ -4614,18 +4753,20 @@
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '无法读取维护模式状态。');
       if (result.state === 'starting' || result.state === 'running') {
+        displayMaintenanceSwitch(result.phase);
         maintenanceTimer = setTimeout(pollMaintenance, 700);
         return;
       }
       clearTimeout(maintenanceTimer);
       maintenanceJobRunning = false;
+      const status = await fetch('/status?0', {headers});
+      renderConnection(status.ok ? (await status.json()).connection : connection);
       if (result.state === 'completed') {
         maintenanceMode = maintenanceAction === 'enter';
         parameterConfigEntered = false;
         parameterConfigFailed = false;
         parameterJobRunning = false;
-        const status = await fetch('/status?0', {headers});
-        if (status.ok) renderConnection(await status.json());
+        scheduleLive(0);
         byId('params-status').textContent = maintenanceMode
           ? 'CAN 维护模式已启用，可以进入参数配置。' : 'PMS 已恢复，当前为 PMS 监控模式。';
       } else {
@@ -4635,6 +4776,7 @@
     } catch (error) {
       clearTimeout(maintenanceTimer);
       maintenanceJobRunning = false;
+      renderConnection(connection);
       updateParameterButtons();
       byId('params-status').textContent = `维护模式切换失败：${error.message}`;
     }
@@ -4672,6 +4814,7 @@
       }
     }
     maintenanceJobRunning = true;
+    displayMaintenanceSwitch("checking");
     updateParameterButtons();
     try {
       const response = await fetch(`/maintenance/${maintenanceAction}`, {method: 'POST', headers});
@@ -4680,6 +4823,7 @@
       maintenanceTimer = setTimeout(pollMaintenance, 500);
     } catch (error) {
       maintenanceJobRunning = false;
+      renderConnection(connection);
       updateParameterButtons();
       byId('params-status').textContent = `维护模式切换失败：${error.message}`;
     }
@@ -5381,7 +5525,6 @@
     const problem = byId('environment-error');
     const preflight = maintenance && connection.pms_mode === true;
     environmentScope = preflight ? 'maintenance' : 'monitor';
-    if (interactive && !dialog.open) dialog.showModal();
     if (environmentDeploymentId) return;
     byId('environment-deployment').hidden = true;
     byId('environment-platform').hidden = true;
@@ -5420,6 +5563,8 @@
           missing.hidden = true;
           deploy.hidden = true;
           deploy.disabled = false;
+          if (dialog.open) dialog.close();
+          if (interactive) showToast('CAN 维护环境已就绪，可以进入 CAN 维护模式。');
           return result;
         }
         renderEnvironmentSizes(result.sizes);
@@ -5434,7 +5579,7 @@
         missing.hidden = false;
         deploy.hidden = !result.deployable;
         deploy.disabled = false;
-        if (!interactive && !dialog.open) dialog.showModal();
+        if (!dialog.open) dialog.showModal();
         return result;
       }
       byId('environment-platform').textContent = result.platform || '';
@@ -5447,7 +5592,9 @@
       byId('open-required-environment').hidden = result.ready;
       if (result.ready) {
         status.textContent = '运行环境已就绪。';
-        return;
+        if (dialog.open) dialog.close();
+        if (interactive) showToast('运行环境已就绪。');
+        return result;
       }
       renderEnvironmentSizes(result.sizes);
       status.textContent = '运行环境缺少以下组件，需要下载依赖后才能使用。';
@@ -5460,7 +5607,7 @@
       });
       missing.hidden = false;
       deploy.hidden = false;
-      if (!interactive && !dialog.open) dialog.showModal();
+      if (!dialog.open) dialog.showModal();
     } catch (error) {
       if (!current()) return;
       if (preflight) {
@@ -5470,7 +5617,7 @@
       status.textContent = '无法完成运行环境检测。';
       problem.textContent = error.message;
       problem.hidden = false;
-      if (!interactive && !dialog.open) dialog.showModal();
+      if (!dialog.open) dialog.showModal();
     }
   }
   function requestEnvironmentDeployment() {
@@ -5606,6 +5753,11 @@
     }
   }
   function renderConnection(value) {
+    if (maintenanceJobRunning && !connectionRequest) {
+      byId('connection-action').disabled = true;
+      byId('active-coupler').disabled = true;
+      return;
+    }
     connection = value;
     const busy = ['running','cancelling','unknown'].includes(upgradeState);
     const connected = value.state === 'connected';
@@ -5682,7 +5834,7 @@
     }[programMode]);
     byId('plc-program-description').textContent = localize({
       switching: '正在切换 PLC 程序…',
-      pms: '仅读取 PMS GDS 过程数据，不启动、不修改、不影响 PMS 正常运行',
+      pms: '仅读取 PMS GDS 过程数据',
       can: 'PMS 已暂停，当前使用 CanDuplex CAN 驱动',
     }[programMode]);
     byId('plc-program-name').textContent = value.program_name || (value.pms_mode ? 'PMS' : 'CanDuplex');

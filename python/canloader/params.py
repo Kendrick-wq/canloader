@@ -29,6 +29,8 @@ The result file has a matching segment/item structure with `readback`,
 from __future__ import annotations
 
 import argparse
+from collections import deque
+from datetime import datetime
 from dataclasses import dataclass, field
 import json
 import logging
@@ -54,6 +56,7 @@ ENTER_CONFIG = b"\xC1\x00\xFF\x00"
 CONFIG_IDLE = b"\xC1\x00\x01"
 READ_READY = b"\xC1\x00\x03"
 CONFIG_TIMEOUT = 3.0
+READ_RETRIES = 4
 READ_OVERHEAD = 5  # Address and data length, followed by the two-byte CRC.
 
 
@@ -166,8 +169,43 @@ def read_blocks(items: list[Item]):
         yield block, size
 
 
+class ReadFrameError(ValueError):
+    """Invalid response from the BCMU, safe to retry during reads only."""
+
+
+class ReadHeaderError(ReadFrameError):
+    pass
+
+
+def save_trace(path: Path, lines: deque) -> None:
+    if not lines:
+        return
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.parent.parent == Path("/opt/canloader/params"):
+            path = path.parent.parent / "can-read.log"
+            if path.exists():
+                path.replace(path.with_name("can-read.previous.log"))
+        else:
+            path = path.with_suffix(".can.log")
+        path.write_text("".join(lines), encoding="ascii")
+    except OSError as exc:
+        logging.warning("Cannot save CAN trace: %s", exc)
+
+
+class ReadBusy(TimeoutError):
+    pass
+
+
+class ReadModeExited(RuntimeError):
+    pass
+
+
 class ParamChannel:
     def __init__(self, cluster: int, prefix: str, timeout: float, dry_run: bool = False):
+        self.trace = deque(maxlen=2048)
+        self.read_retries = []
+        self.allow_read_recovery = True
         self.cluster = int(cluster)
         self.prefix = prefix
         self.timeout = float(timeout)
@@ -185,12 +223,26 @@ class ParamChannel:
     def frame_id(self, function: int, mindex: int) -> int:
         return ((function & 0xF) << 25) | ((SADDR & 0xFF) << 16) | ((self.cluster & 0xFF) << 8) | (mindex & 0xFF)
 
+    def _record(self, message: str) -> None:
+        stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")
+        self.trace.append(f"{stamp} {message[:100]}\n")
+
+    def _frame(self, direction: str, frame: CanFrame) -> None:
+        if direction == "TX" or (self.is_reply(frame) and (frame.can_id & 255) in
+                                 {M_INDEX_REQUEST, M_INDEX_STATUS, M_INDEX_QUERY, M_INDEX_DATA}):
+            self._record(f"{direction} {frame.can_id:08X} [{len(frame.data)}] {frame.data.hex().upper()}")
+
+    def _discard(self) -> None:
+        for frame in self.can.drain_frames():
+            self._frame("RX-drain", frame)
+
     def send(self, function: int, mindex: int, data: bytes) -> None:
         frame = CanFrame(self.frame_id(function, mindex), bytes(data), extended=True)
         if self.dry_run:
             print(f"TX {frame.can_id:08X} {frame.data.hex().upper()}")
             return
         self.can.send(frame, timeout=max(1.0, self.timeout))
+        self._frame("TX", frame)
 
     def is_reply(self, frame: CanFrame) -> bool:
         source = (frame.can_id >> 16) & 0xFF
@@ -220,7 +272,7 @@ class ParamChannel:
         time.sleep(0.01)
 
     def request_ready(self, request: bytes, status: bytes) -> tuple[bool, bool]:
-        self.can.drain_frames()
+        self._discard()
         self.send(RUP_FUN, M_INDEX_REQUEST, request)
         deadline = time.monotonic() + CONFIG_TIMEOUT
         acknowledged = False
@@ -229,10 +281,13 @@ class ParamChannel:
             frame = self.can.wait_for_frame(remaining)
             if frame is None:
                 break
+            self._frame("RX", frame)
             if not self.is_reply(frame):
                 continue
             function = (frame.can_id >> 25) & 0xF
             mindex = frame.can_id & 0xFF
+            if status == READ_READY and function in {UPD_FUN, ARQ_FUN} and mindex == M_INDEX_STATUS:
+                self._check_read_status(frame.data)
             if (not acknowledged and function == AUP_FUN and mindex == M_INDEX_REQUEST
                     and frame.data.startswith(request)):
                 acknowledged = True
@@ -258,16 +313,76 @@ class ParamChannel:
         self.send(RUP_FUN, M_INDEX_REQUEST, bytes((0xC1, 0x00, 0x00, 0xFF)))
         self.receive(M_INDEX_REQUEST, lambda data: data[:4] == b"\xC1\x00\x00\xFF", timeout=3.0)
 
+    @staticmethod
+    def _check_read_status(data: bytes) -> None:
+        if data in (b"\xc1\x00\x00", b"\xc1\x01\x00", b"\xc1\x01\x04"):
+            raise ReadModeExited("BCMU reported parameter mode inactive")
+        if data == b"\xc1\x01\x02":
+            raise ReadBusy("BCMU busy during parameter read")
+
     def read_segment(self, base: int, size: int) -> bytes:
         total = size + READ_OVERHEAD
         if not 0 <= base < 0x10000 or not 1 <= size or total > 0xFF or base + size > 0x10000:
             raise ValueError("invalid BCMU parameter segment range")
         header = base.to_bytes(2, "little") + bytes((size,))
-        acknowledged, ready = self.request_ready(b"\xC3\x01\x01\x00" + header + b"\x00", READ_READY)
-        if not acknowledged or not ready:
-            detail = "did not acknowledge the read request" if not acknowledged else "did not report ready to read"
-            raise TimeoutError(f"BCMU {detail} at address {base}")
+        request = b"\xC3\x01\x01\x00" + header + b"\x00"
+        stage = "C3"
+        reentered = False
+        c3_timed_out = False
+        probed = False
+        for attempt in range(READ_RETRIES + 1):
+            self._record(f"address={base} stage={stage} attempt={attempt + 1}")
+            try:
+                if stage == "C3":
+                    try:
+                        acknowledged, ready = self.request_ready(request, READ_READY)
+                    except ReadBusy:
+                        if not self.allow_read_recovery or not c3_timed_out or probed:
+                            raise
+                        # A lost READY can leave the BCMU waiting for E0. Validate the
+                        # complete response before accepting this prepared buffer.
+                        probed = True
+                        stage = "E0-probe"
+                        self._record("C3 busy after timeout: probing prepared buffer")
+                        self.read_retries.append({"address": base, "stage": stage, "retry": attempt,
+                                                  "reason": "C3 busy after timeout"})
+                        values = self._read_response(base, total, header)
+                        self._record("E0 probe verified; continuing")
+                        return values
+                    if not acknowledged or not ready:
+                        detail = "did not acknowledge the read request" if not acknowledged else "did not report ready to read"
+                        raise TimeoutError(f"BCMU {detail} at address {base}")
+                    stage = "E0"
+                return self._read_response(base, total, header)
+            except ReadModeExited as exc:
+                if reentered or attempt == READ_RETRIES:
+                    raise
+                self.read_retries.append({"address": base, "stage": "enter", "retry": attempt + 1, "reason": str(exc)})
+                self.enter_config()
+                reentered = True
+                stage = "C3"
+            except (TimeoutError, ReadFrameError) as exc:
+                self._record(f"{stage} error: {exc}")
+                if attempt == READ_RETRIES:
+                    raise type(exc)(f"{exc} ({stage}, {attempt} retries exhausted)") from exc
+                self.read_retries.append({"address": base, "stage": stage, "retry": attempt + 1, "reason": str(exc)})
+                if stage == "E0-probe" and not reentered:
+                    self._record("Recovery: exit configuration before re-entering")
+                    ack, exited = self.request_ready(b"\xc1\x00\x00\xff", b"\xc1\x00\x00")
+                    if not (ack and exited):
+                        raise TimeoutError(f"BCMU did not confirm recovery exit at address {base}") from exc
+                    self.enter_config()
+                    reentered = True
+                    stage = "C3"
+                    self._record("Recovery: configuration idle; retrying current address")
+                elif stage == "C3" and isinstance(exc, TimeoutError) and not isinstance(exc, ReadBusy):
+                    c3_timed_out = True
+                elif isinstance(exc, ReadHeaderError):
+                    stage = "C3"  # Refresh the buffer for the requested address and length.
+                # E0 reads the prepared buffer. Never repeat a write or combine partial replies.
+                self._discard()
 
+    def _read_response(self, base: int, total: int, header: bytes) -> bytes:
         self.send(REQ_FUN, M_INDEX_QUERY, bytes((0xE0, 0, total)))
         payload = bytearray()
         idle = False
@@ -276,12 +391,15 @@ class ParamChannel:
             frame = self.can.wait_for_frame(remaining)
             if frame is None:
                 break
+            self._frame("RX", frame)
             if not self.is_reply(frame):
                 continue
             function = (frame.can_id >> 25) & 0xF
             mindex = frame.can_id & 0xFF
             if (frame.data.startswith(b"\xC1") and function in {UPD_FUN, ARQ_FUN}
                     and mindex in {M_INDEX_STATUS, M_INDEX_QUERY}):
+                if mindex == M_INDEX_STATUS:
+                    self._check_read_status(frame.data)
                 if len(payload) == total and frame.data.startswith(CONFIG_IDLE):
                     idle = True
                     break
@@ -296,20 +414,20 @@ class ParamChannel:
             chunk = frame.data[2:]
             end = position + length
             if not 1 <= length <= 6 or length != len(chunk) or end > total:
-                raise ValueError(f"invalid BCMU read frame at offset {position}")
+                raise ReadFrameError(f"invalid BCMU read frame at offset {position}")
             if position == len(payload):
                 payload.extend(chunk)
                 deadline = time.monotonic() + CONFIG_TIMEOUT
             elif end > len(payload) or payload[position:end] != chunk:
-                raise ValueError(f"unexpected BCMU read frame at offset {position}")
+                raise ReadFrameError(f"unexpected BCMU read frame at offset {position}, expected {len(payload)}")
             if query_reply:
                 self.send(CON_FUN, M_INDEX_QUERY, frame.data)
         if len(payload) != total:
             raise TimeoutError(f"BCMU returned {len(payload)} of {total} read bytes at address {base}")
         if payload[:3] != header:
-            raise ValueError(f"BCMU read response address or length does not match address {base}")
+            raise ReadHeaderError(f"BCMU read response address or length does not match address {base}")
         if parameter_crc(payload[:-2]) != int.from_bytes(payload[-2:], "little"):
-            raise ValueError(f"BCMU read CRC does not match at address {base}")
+            raise ReadFrameError(f"BCMU read CRC does not match at address {base}")
         if not idle:
             raise TimeoutError(f"BCMU did not return to idle after reading address {base}")
         return bytes(payload[3:-2])
@@ -347,6 +465,9 @@ def run(job_path: Path, result_path: Path, prefix: str, timeout: float, dry_run:
         cluster, action, segments, config_ready = load_job(job_path)
         result.update(cluster=cluster, action=action)
         channel = ParamChannel(cluster, prefix, timeout, dry_run)
+        trace = deque(maxlen=2048)
+        channel.trace = trace
+        channel.allow_read_recovery = action == "read"
         if action in {"enter", "exit"}:
             if not dry_run:
                 if action == "enter":
@@ -361,6 +482,8 @@ def run(job_path: Path, result_path: Path, prefix: str, timeout: float, dry_run:
             for count, segment in enumerate(segments, 1):
                 result_segment = {"segment": segment.segment, "state": "completed", "items": []}
                 result["segments"].append(result_segment)
+                channel.read_retries = []
+                trace.append(f"job={job_path.parent.name[:48]} cluster={cluster} segment={segment.segment}\n")
                 try:
                     if action == "write":
                         raw = b"".join(encode_value(item.value, item.type_name, item.size) for item in segment.items)
@@ -392,6 +515,9 @@ def run(job_path: Path, result_path: Path, prefix: str, timeout: float, dry_run:
                 except Exception as exc:
                     result_segment.update(state="failed", error=str(exc))
                     raise RuntimeError(f"segment {segment.segment}: {exc}") from exc
+                finally:
+                    if channel.read_retries:
+                        result_segment["read_retries"] = channel.read_retries
                 if progress is not None and action == "read":
                     progress(count, len(segments), segment.segment)
         result["state"] = "completed"
@@ -406,6 +532,8 @@ def run(job_path: Path, result_path: Path, prefix: str, timeout: float, dry_run:
             except Exception:
                 pass
             channel.close()
+            if action in {"read", "write"} and not dry_run:
+                save_trace(result_path, trace)
     result_path.parent.mkdir(parents=True, exist_ok=True)
     result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     return result

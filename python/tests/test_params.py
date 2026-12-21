@@ -122,7 +122,114 @@ class SegmentReadTests(unittest.TestCase):
         channel = self.channel([], self.fragments)
         with self.assertRaisesRegex(TimeoutError, "ready to read"):
             channel.read_segment(952, 12)
-        self.assertEqual(channel.can.sent, [self.request])
+        self.assertEqual(channel.can.sent, [self.request] * 5)
+
+    def test_timeout_repeats_only_query_and_discards_partial_data(self):
+        for partial in ([], self.fragments[:1]):
+            channel = self.channel([self.ready], self.fragments)
+            send = channel.can.send
+            def drop(frame, timeout):
+                if frame == self.query and frame not in channel.can.sent:
+                    channel.can.sent.append(frame)
+                    channel.can.incoming.extend(partial)
+                else:
+                    send(frame, timeout)
+            channel.can.send = drop
+            self.assertEqual(channel.read_segment(952, 12), b"\x50" + bytes(11))
+            self.assertEqual(channel.can.sent.count(self.request), 1)
+            self.assertEqual(channel.can.sent.count(self.query), 2)
+            self.assertEqual(channel.read_retries[0]["stage"], "E0")
+
+    def test_repeated_empty_query_stops_after_four_retries(self):
+        channel = self.channel([self.ready], [])
+        with self.assertRaisesRegex(TimeoutError, "4 retries exhausted"):
+            channel.read_segment(952, 12)
+        self.assertEqual(channel.can.sent, [self.request] + [self.query] * 5)
+
+    def test_explicit_exit_reenters_once(self):
+        channel = self.channel([reply(0x1250C80C, "C1 01 00")], [])
+        with patch.object(channel, "enter_config") as enter:
+            with self.assertRaisesRegex(RuntimeError, "mode inactive"):
+                channel.read_segment(952, 12)
+            enter.assert_called_once_with()
+
+    def test_bad_frames_retry_without_combining_attempts(self):
+        first, middle, last = self.fragments
+        for issue, frames in {
+            "offset6": [middle],
+            "gap": [first, last],
+            "conflict": [first, reply(0x1250C80D, "46 00 B8 03 0C 51 00 00")],
+            "length": [reply(0x1250C80D, "46 00 B8 03")],
+            "header": [reply(0x1250C80D, "46 00 B9 03 0C 50 00 00"), middle, last],
+            "crc": [first, middle, reply(0x1250C80D, "85 0C 00 00 00 FF 10")],
+        }.items():
+            with self.subTest(issue=issue):
+                channel = self.channel([self.ready], self.fragments)
+                send = channel.can.send
+                def inject(frame, timeout):
+                    if frame == self.query and frame not in channel.can.sent:
+                        channel.can.sent.append(frame)
+                        channel.can.incoming.extend(frames + [self.idle])
+                    else:
+                        send(frame, timeout)
+                channel.can.send = inject
+                self.assertEqual(channel.read_segment(952, 12), b"\x50" + bytes(11))
+                self.assertEqual(channel.can.sent.count(self.query), 2)
+                self.assertEqual(channel.can.sent.count(self.request), 2 if issue == "header" else 1)
+                self.assertEqual(len(channel.read_retries), 1)
+                trace = "".join(channel.trace)
+                self.assertIn("TX 10C8500D [3] E00011", trace)
+                self.assertIn("RX 1250C80D", trace)
+                self.assertIn("E0 error", trace)
+
+    def test_busy_after_lost_ready(self):
+        enter = reply(0x04C8500B, "C1 00 FF 00")
+        leave = reply(0x04C8500B, "C1 00 00 FF")
+        busy = reply(0x1250C80C, "C1 01 02")
+        for scenario in ("valid", "wrong_address", "no_data", "exit_missing", "write_back"):
+            with self.subTest(scenario=scenario):
+                channel = self.channel([self.ready], self.fragments)
+                channel.allow_read_recovery = scenario != "write_back"
+                can = channel.can
+                send = can.send
+                def simulate(frame, timeout):
+                    if frame == self.request and can.sent.count(frame) < 2:
+                        if frame in can.sent:
+                            can.incoming.extend([self.ack, busy])
+                    elif frame == self.query and frame not in can.sent and scenario not in ("valid", "write_back"):
+                        if scenario == "wrong_address":
+                            can.incoming.extend([reply(0x1250C80D, "46 00 B9 03 0C 50 00 00"),
+                                                 *self.fragments[1:], self.idle])
+                    elif frame == leave:
+                        if scenario != "exit_missing":
+                            can.incoming.extend([reply(0x0650C80B, "C1 00 00 FF"),
+                                                 reply(0x1250C80C, "C1 00 00")])
+                    elif frame == enter:
+                        can.incoming.extend([reply(0x0650C80B, "C1 00 FF 00"), self.idle])
+                    else:
+                        return send(frame, timeout)
+                    can.sent.append(frame)
+                can.send = simulate
+                if scenario == "exit_missing":
+                    with self.assertRaisesRegex(TimeoutError, "confirm recovery exit"):
+                        channel.read_segment(952, 12)
+                    self.assertNotIn(enter, can.sent)
+                    continue
+                self.assertEqual(channel.read_segment(952, 12), b"\x50" + bytes(11))
+                control = [f for f in can.sent if f in (enter, leave, self.request, self.query)]
+                expected = [self.request, self.request]
+                if scenario == "write_back":
+                    expected += [self.request]
+                elif scenario != "valid":
+                    expected += [self.query, leave, enter, self.request]
+                self.assertEqual(control, expected + [self.query])
+
+    def test_trace_window(self):
+        channel = self.channel([], [])
+        for i in range(2100):
+            channel._record(str(i))
+        self.assertEqual(len(channel.trace), 2048)
+        self.assertTrue(channel.trace[-1].endswith(" 2099\n"))
 
     def test_rejects_corrupt_read_crc(self):
         fragments = [*self.fragments[:2], reply(0x1250C80D, "85 0C 00 00 00 FF 10")]

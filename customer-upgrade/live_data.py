@@ -14,7 +14,7 @@ from canloader.telemetry import ADSC_INDICES, telemetry_key
 INTEGER_TYPE = re.compile(r"([USiI])(8|16|32|64)(?:R)?", re.I)
 SUB_INDEX = re.compile(r"(\d+)(?:\s*[-–~～]\s*(\d+))?")
 UNIT = re.compile(r"单位\s*[:：]\s*(?:(\d+(?:\.\d+)?)\s*)?([^\s，。；;,）)(（]+)", re.I)
-MAX_BATCH_LINE = 256 * 1024
+MAX_BATCH_LINE = 1024 * 1024
 
 
 def index_fields(workbook):
@@ -81,7 +81,11 @@ def decode_frame(index, can_id, payload):
 
 
 class CanFeed:
-    def __init__(self, client, command, index):
+    def __init__(self, client, command, index, interval=5):
+        if interval not in (1, 2, 5, 10, 30):
+            raise ValueError("Invalid refresh interval")
+        self.interval = int(interval)
+        command = f"CANLOADER_REFRESH={self.interval} " + command
         self.client = client
         self.index = index
         self.lock = Lock()
@@ -100,6 +104,7 @@ class CanFeed:
         self.stopped.set()
         with self.lock:
             channel = self.channel
+            self.values.clear()
         if channel is not None:
             channel.close()
 
@@ -107,6 +112,13 @@ class CanFeed:
         now = time.monotonic()
         with self.lock:
             self.last_request = now
+            if self.channel and not self.channel.closed:
+                try:
+                    self.channel.sendall(b".")
+                except OSError:
+                    self.stopped.set()
+                    self.values.clear()
+                    return {"state": "disconnected"}
             result = {"state": self.state, "error": self.error, "clusters": sorted(self.values),
                       "values": {key: {"text": text}
                                  for key, (text, received) in self.values.get(address, {}).items()}}
@@ -135,12 +147,13 @@ class CanFeed:
     def run(self, command):
         channel = None
         try:
-            _, stdout, stderr = self.client.exec_command(command, timeout=12)
+            stdin, stdout, stderr = self.client.exec_command(command, timeout=self.interval + 15)
             channel = stdout.channel
-            channel.shutdown_write()
             batches = self.read_batches(stdout, stderr)
             with self.lock:
                 self.channel = channel
+                if self.stopped.is_set():
+                    return
             for batch in batches:
                 if self.stopped.is_set():
                     break
@@ -153,9 +166,15 @@ class CanFeed:
                     if result is not None:
                         updated.append(result)
                 with self.lock:
-                    if now - self.last_request > 20:
+                    if now - self.last_request > 2 * self.interval + 15:
                         self.stopped.set()
                         break
+                    for address, main, start, count in batch.get("expired", []):
+                        fields = self.values.get(address, {})
+                        for sub in range(start, start + count):
+                            fields.pop(f"{main}:{sub}", None)
+                        if not fields:
+                            self.values.pop(address, None)
                     self.last_batch = now
                     self.state = "ready" if batch["ready"] else "unavailable"
                     for address, values in updated:
@@ -171,5 +190,8 @@ class CanFeed:
                     self.error = str(exc)
                     self.retry_after = time.monotonic() + 6
         finally:
+            with self.lock:
+                self.values.clear()
+                self.channel = None
             if channel is not None:
                 channel.close()

@@ -1,10 +1,16 @@
 # PLCnext CAN 收发工程
 
-用 Windows 上的 PLCnext Engineer 2026.0.5 打开 [CanDuplex-500k.pcweax](CanDuplex-500k.pcweax)，解包工程及内置库 `AsynCom_9.pcwlx` 和 `CANbus_11.pcwlx`。归档包含 AXC F 3152（固件 2026.0.0）、AXL F IF CAN 1H（料号 2702668）的 500 kbps 模块配置和 5 ms 收发任务。解包后可打开 `CanDuplex-500k.pcwex` 编辑，再通过 Engineer 下载至控制器。
+当前部署使用以下两个 AXC F 3152（Runtime 24.0.9 LTS）工程：
+
+- **Hyper Charger**：[CanDuplex-Slot7-500k-LTS-24.0.9.pcwex](CanDuplex-Slot7-500k-LTS-24.0.9.pcwex)，已编译输出位于 `CanDuplex-Slot7-500k-LTS-24.0.9/`。
+- **Mega Power**：[MegaPower-PN-24.pcwex](MegaPower-PN-24.pcwex)（同内容归档为 `.pcweax`），面向 `192.168.20.12` 的 PROFINET 远程 CAN 架构。
+
+旧的 AXC F 2152 工程和早期 CanDuplex 归档已清理；需要历史版本时从 Git 历史恢复。
+
 
 ## Runtime 24.0.9 LTS（AXC F 3152）
 
-当前现场 Runtime 为 `24.0.9.163`（Firmware 2024.0.9 LTS），使用 [CanDuplex-Slot7-500k-LTS-24.0.9.pcwex](CanDuplex-Slot7-500k-LTS-24.0.9.pcwex)。这是由 `CanDuplex-Slot7-500k.pcwex` 转换并重新编译的工程：控制器的目标固件为 `04/2024.0.0`，编译产物 `PCWE.software-package-manifest.json` 中为 `targetFirmwareRevision: 24.0.0`。
+当前现场 Runtime 为 `24.0.9.163`（Firmware 2024.0.9 LTS），使用 [CanDuplex-Slot7-500k-LTS-24.0.9.pcwex](CanDuplex-Slot7-500k-LTS-24.0.9.pcwex)。工程沿用 Slot7、500 kbps、5 ms 的收发配置；控制器的目标固件为 `04/2024.0.0`，编译产物 `PCWE.software-package-manifest.json` 中为 `targetFirmwareRevision: 24.0.0`。
 
 用 PLCnext Engineer 2026.0.5 打开该工程，执行“项目 → 重建”。编译完成后，在 `Binaries/CanDuplex-Slot7-500k-LTS@binary/.../Configuration/Projects/PCWE` 取得 PCWE；本仓库也保存了一份已编译输出：[CanDuplex-Slot7-500k-LTS-24.0.9](CanDuplex-Slot7-500k-LTS-24.0.9)。
 
@@ -18,22 +24,6 @@ python customer-upgrade/build_release.py `
 ```
 
 运行时 Python 是 3.10，因此重新构建 EXE 时必须同时加入 `build/customer-web-assets/runtimes`（尤其 `runtimes/cp310`）；只打包根的 `dependencies.tar.gz` 会提示 `Offline package cp310 is missing`。
-
-## Mega Power · AXC F 2152
-
-用 PLCnext Engineer 2026.0.5 打开 [MegaPower-AXCF2152-Slot5-500k.pcweax](MegaPower-AXCF2152-Slot5-500k.pcweax)。归档内有工程和两份依赖库。目标为 AXC F 2152（2404267），工程固件 2022.0.0，调试目标为 192.168.20.21。运行包位于 [mega-2152.tar.gz](../customer-upgrade/mega-2152.tar.gz)，只包含编译后的 PCWE 文件。
-
-| 物理槽位 | 模块 | 订货号 |
-| --- | --- | --- |
-| 1 | AXL SE DO16/1 | 1088129 |
-| 2 | AXL SE DI16/1 | 1088127 |
-| 3 | AXL SE RS485 | 1088128 |
-| 4 | AXL SE SC-A | 1088134 |
-| 5 | AXL F IF CAN 1H | 2702668 |
-
-物理第 5 槽对应从 0 编号的 GDS 节点 4。程序仅连接该节点的 IN64byte 和 OUT64byte，沿用下文的 main12 接收、单帧发送和批量发送接口。周期 5 ms，波特率 500 kbit/s。没有主动发送任务，未集成 Aux3 的 Modbus 或客户的 PROFINET 逻辑。替换原工程会中断这些业务，并可能改变其他 I/O 的输出状态。
-
-在 22 或 23 上使用前，先核对控制器、固件和全部槽位顺序。在 Engineer 中分别设置实际站点的网络参数，避免将 21 的地址或名称写到其他站。下载前需备份原工程、确认停机条件，并单独授权。离线编译不能代替实机收发验证。
 
 ## CAN 模块与任务
 

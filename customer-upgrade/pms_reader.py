@@ -71,25 +71,15 @@ class Reader:
 
 
 def telemetry(reader):
-    pending = {}
-    deadline = time.monotonic() + 0.5
-    previous = set()
+    from telemetry_cache import DeltaStream
+    stream = DeltaStream()
     while True:
         try:
-            # The overview only decodes BCMU telemetry.  Reading the other
-            # process images as well makes each GDS round-trip noticeably slower.
-            current = reader.read((INPUTS[0],))
-            keys = set()
-            for can_id, extended, payload in current:
-                key = (can_id, extended, payload)
-                keys.add(key)
-                pending[(can_id, extended, payload)] = [can_id, payload.hex()]
-            previous = keys
-            if time.monotonic() >= deadline:
-                print(json.dumps({"frames": list(pending.values()), "ready": True},
-                                 separators=(",", ":")), flush=True)
-                pending.clear()
-                deadline = time.monotonic() + 0.5
+            for can_id, extended, payload in reader.read((INPUTS[0],)):
+                if extended:
+                    stream.put(can_id, payload)
+            if not stream.tick(True):
+                return
         except BrokenPipeError:
             return
         except Exception as exc:

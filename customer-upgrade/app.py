@@ -38,6 +38,7 @@ from canloader.capture import CAPTURE_ARCHIVE, CAPTURE_LIMIT
 from canloader.firmware import parse_firmware
 from canloader.log import UPGRADE_LOG_LIMIT
 from canloader.params import type_size
+from canloader import telemetry_cache
 from canloader.telemetry import ADSC_INDICES
 from canloader.work_state import work_state_frame
 from debug_login import load_debug_login
@@ -346,6 +347,7 @@ def ensure_pms_reader(device):
             if stdout.channel.recv_exit_status() != 0:
                 raise RuntimeError("PMS GDS stubs extraction failed: " + stderr.read().decode(errors="replace"))
         files.put(str(ASSETS / "pms_reader.py"), f"{REMOTE}/runtime/pms_reader.py")
+        files.put(str(ASSETS / "telemetry_cache.py" if getattr(sys, "frozen", False) else Path(telemetry_cache.__file__)), f"{REMOTE}/runtime/telemetry_cache.py")
     return grpc_dir, grpc_dir
 
 
@@ -802,6 +804,8 @@ class MaintenanceJob:
         self.phase = "checking"
         self.error = ""
         self.restored = False
+        self.recovery_deadline = None
+        self.switched = False
         self.stage = f"{REMOTE}/runtime/maintenance-stage"
         self.backup = "/opt/plcnext/projects/.canloader-pms-backup"
         self.failed = "/opt/plcnext/projects/.canloader-failed-maintenance"
@@ -823,27 +827,109 @@ class MaintenanceJob:
         code = stdout.channel.recv_exit_status()
         return code, output, error
 
-    def stop_runtime(self):
-        self.command("sudo -S -p '' /etc/init.d/plcnext stop", password=True, timeout=120)
-        deadline = time.monotonic() + 90
-        while time.monotonic() < deadline:
-            code, output, _ = self.command("ps -ef | grep '[A]rp.System.Application'", timeout=10)
-            if not output.strip():
-                time.sleep(0.5)
+    def recover_ssh(self):
+        # Keep the same web session, credentials, project and selected coupler.
+        self.phase = "reconnecting"
+        device = self.device
+        device.state = "reconnecting"
+        if self.recovery_deadline is None:
+            self.recovery_deadline = time.monotonic() + 60
+        logging.warning("Maintenance %s: SSH interrupted; reconnecting", self.action)
+        while self.server.device is device and time.monotonic() < self.recovery_deadline:
+            try:
+                client = connect(device.address, device.password)
+                if self.server.device is not device or time.monotonic() >= self.recovery_deadline:
+                    client.close()
+                    break
+                old, device.client = device.client, client
+                if old is not None:
+                    old.close()
+                device.state = "connected"
+                device.error = ""
+                logging.info("Maintenance %s: SSH restored", self.action)
                 return
-            time.sleep(0.4)
-        raise RuntimeError("PLC Runtime 未在超时前停止。")
+            except (paramiko.AuthenticationException, paramiko.BadHostKeyException):
+                device.state = "dropped"
+                raise
+            except (OSError, EOFError, paramiko.SSHException) as exc:
+                logging.warning("Maintenance SSH retry: %s", exc)
+                time.sleep(min(2, max(0, self.recovery_deadline - time.monotonic())))
+        device.state = "dropped"
+        device.error = "SSH reconnect failed. Please reconnect manually."
+        raise RuntimeError(device.error)
+
+    def runtime_transition(self, start):
+        # A lost command response does not mean the action failed. Never replay it.
+        action = "start" if start else "stop"
+        try:
+            code, _, error = self.command("sudo -S -p '' /etc/init.d/plcnext " + action,
+                                          password=True, timeout=120)
+            if code == -1:
+                self.recover_ssh()
+            elif code and error:
+                logging.warning("Runtime %s: %s", action, error[:180])
+        except (OSError, EOFError, paramiko.SSHException):
+            self.recover_ssh()
+        deadline = time.monotonic() + (120 if start else 90)
+        while time.monotonic() < deadline:
+            self.phase = "starting" if start else "stopping"
+            try:
+                probe = ("test -S /run/plcnext/grpc.sock && test -d /opt/plcnext/projects/PCWE"
+                         if start else "ps -ef | grep '[A]rp.System.Application'")
+                code, output, _ = self.command(probe, timeout=5)
+                if code == -1 or not self.device.connected():
+                    self.recover_ssh()
+                    continue
+                if (start and code == 0) or (not start and code == 1 and not output.strip()):
+                    time.sleep(0.5)
+                    return
+            except (OSError, EOFError, paramiko.SSHException):
+                self.recover_ssh()
+            time.sleep(0.5)
+        raise RuntimeError("PLC Runtime " + action + " timed out")
+
+    def stop_runtime(self):
+        self.runtime_transition(False)
 
     def start_runtime(self):
-        self.command("sudo -S -p '' /etc/init.d/plcnext start", password=True, timeout=120)
-        deadline = time.monotonic() + 120
-        while time.monotonic() < deadline:
-            code, output, _ = self.command("test -S /run/plcnext/grpc.sock && test -d /opt/plcnext/projects/PCWE", timeout=10)
-            if code == 0:
-                time.sleep(1.5)
+        self.runtime_transition(True)
+
+    def verify_switch(self):
+        # LAN can reset several seconds AFTER Runtime reports Running.
+        pms = self.action == "exit"
+        if not pms:
+            _, expected = select_driver(ASSETS, self.device.project)
+        stable_after = time.monotonic() + 15
+        while True:
+            self.phase = "verifying"
+            try:
+                if not self.device.connected() or self.command("true", timeout=4)[0] != 0:
+                    raise EOFError("SSH probe failed")
+                if time.monotonic() < stable_after:
+                    time.sleep(1)
+                    continue
+                name = active_project_name(self.device.client)
+                if not (name.lower().startswith("pms") if pms else name == expected):
+                    raise RuntimeError("Unexpected PLC project: " + name)
+                self.device.pms_mode = pms
+                self.device.program_name = name
+                self.server.stop_can_feed()
+                self.server.viewer_reader = None
+                self.server.discovery = None
+                self.server.start_viewer_reader()
+                if not self.device.connected():
+                    raise EOFError("SSH lost during reader initialization")
+                logging.info("Maintenance %s verified: %s", self.action, name)
                 return
-            time.sleep(0.5)
-        raise RuntimeError("PLC Runtime 未在超时前启动。")
+            except (paramiko.AuthenticationException, paramiko.BadHostKeyException):
+                raise
+            except (OSError, EOFError, paramiko.SSHException, RuntimeError) as exc:
+                if isinstance(exc, RuntimeError) and self.device.connected():
+                    raise
+                if isinstance(exc, FileNotFoundError) and self.device.connected():
+                    raise
+            self.recover_ssh()
+            stable_after = max(stable_after, time.monotonic() + 2)
 
     def move(self, source, target):
         code, output, error = self.command(
@@ -898,6 +984,7 @@ class MaintenanceJob:
             self.error += "；恢复 PMS 失败: " + str(restore_error)
 
     def run(self):
+        self.state = "running"
         try:
             if self.action == "enter":
                 self.enter()
@@ -909,13 +996,13 @@ class MaintenanceJob:
             self.phase = "completed"
         except Exception as exc:
             self.error = str(exc)
-            if self.action == "enter":
+            logging.exception("Maintenance %s failed at %s", self.action, self.phase)
+            if (self.action == "enter" and self.switched and self.device.connected()
+                    and self.phase != "reconnecting"):
                 self.phase = "restoring"
                 self.restore_after_failure()
             self.state = "failed"
             self.phase = "failed"
-        finally:
-            pass
 
     def enter(self):
         self.phase = "checking"
@@ -930,27 +1017,15 @@ class MaintenanceJob:
             raise RuntimeError("已存在 PMS 工程备份，请先恢复 PMS 或清理旧备份。")
         self.phase = "backing-up"
         self.move("/opt/plcnext/projects/PCWE", self.backup)
+        self.switched = True
         self.phase = "stopping"
         self.stop_runtime()
-        try:
-            self.phase = "deploying"
-            self.upload_driver()
-            self.move(self.stage, "/opt/plcnext/projects/PCWE")
-            self.phase = "starting"
-            self.start_runtime()
-            self.device.pms_mode = False
-            self.device.program_name = active_project_name(self.device.client)
-            # The PMS reader was built for a different project.  Drop its
-            # process and cached command before verifying the CAN project;
-            # otherwise its main12 retry loop survives the project switch.
-            self.server.stop_can_feed()
-            self.server.viewer_reader = None
-            self.phase = "verifying"
-            status = self.server.environment_status()
-            if not status.get("ready"):
-                raise RuntimeError("CAN 驱动环境未就绪: " + "、".join(status.get("missing", [])))
-        except Exception:
-            raise
+        self.phase = "deploying"
+        self.upload_driver()
+        self.move(self.stage, "/opt/plcnext/projects/PCWE")
+        self.phase = "starting"
+        self.start_runtime()
+        self.verify_switch()
 
     def exit_pms(self):
         self.phase = "checking"
@@ -964,17 +1039,7 @@ class MaintenanceJob:
         self.move(self.backup, "/opt/plcnext/projects/PCWE")
         self.phase = "starting"
         self.start_runtime()
-        self.device.pms_mode = True
-        self.device.program_name = active_project_name(self.device.client)
-        # Switch the live viewer back to the PMS GDS reader.  Without this the
-        # old CAN telemetry process keeps polling main12 on a PMS project and
-        # reports "CAN 采集暂不可用" until the tool reconnects.
-        self.server.stop_can_feed()
-        self.server.viewer_reader = None
-        try:
-            self.server.start_viewer_reader()
-        except Exception:
-            self.server.viewer_reader = None
+        self.verify_switch()
 
 
 class CaptureJob:
@@ -1494,7 +1559,7 @@ class LocalServer(ThreadingHTTPServer):
             self.can_feed.close()
             self.can_feed = None
 
-    def can_data(self, address, token, *, administrator=True):
+    def can_data(self, address, token, *, administrator=True, interval=5):
         with self.lock:
             if self.template_token != token:
                 return {"state": "template-required"}
@@ -1511,10 +1576,10 @@ class LocalServer(ThreadingHTTPServer):
             if not command:
                 return {"state": "query-required"}
             feed = self.can_feed
-            if feed is None or feed.stopped.is_set() or (
+            if feed is None or feed.interval != interval or feed.stopped.is_set() or (
                     feed.retry_after is not None and feed.retry_after <= time.monotonic()):
                 self.stop_can_feed()
-                feed = self.can_feed = CanFeed(self.device.client, command, self.template_index)
+                feed = self.can_feed = CanFeed(self.device.client, command, self.template_index, interval)
             return feed.snapshot(address)
 
 
@@ -1595,7 +1660,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.permitted():
             return self.send_error(403)
         admin = self.server.operator.authorized(self.headers.get("X-Operator-Token", ""))
-        data_poll = re.fullmatch(r"/can-data\?(8[0-8])&([0-9a-f]{32})", self.path)
+        data_poll = re.fullmatch(r"/can-data\?(8[0-8])&([0-9a-f]{32})(?:&interval=(1|2|5|10|30))?", self.path)
         status_poll = re.fullmatch(r"/status\?(\d{1,8})", self.path)
         capture_download = CAPTURE_DOWNLOAD.fullmatch(self.path)
         if not admin and self.path not in self.VIEWER_GET and not data_poll and not status_poll and not capture_download:
@@ -1603,7 +1668,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/measurement-rules":
             return self.send_json(200, load_measurement_rules())
         if data_poll:
-            return self.send_json(200, self.server.can_data(int(data_poll[1]), data_poll[2], administrator=admin))
+            return self.send_json(200, self.server.can_data(int(data_poll[1]), data_poll[2], administrator=admin, interval=int(data_poll[3] or 5)))
         if self.path == "/capture/status":
             return self.send_json(200, self.server.capture_status())
         if self.path == "/deployment-package":

@@ -22,7 +22,7 @@ Windows 客户端通过 SSH 连接 PLC。PLC 上的 Python 程序通过本机 GD
 
 **PLC 命令行调试。** 部署 PLC 收发工程、Python 程序和 GDS 依赖后，在 PLC 的 `/opt/canloader` 中运行 `python3 canloader --check` 检查接口。把单个固件文件放在该目录后，可用 `python3 canloader --dry-run` 检查固件解析。正式升级的命令和日志位置见 [Python 说明](python/README.md)。
 
-**修改 PLC 收发程序。** 使用 PLCnext Engineer 2026.0.5 打开并解包 [CanDuplex-500k.pcweax](plc-can-rx/CanDuplex-500k.pcweax)。工程结构、接口变量和收发验证步骤见 [PLC 工程说明](plc-can-rx/README.md)。
+**修改 PLC 收发程序。** 使用 PLCnext Engineer 2026.0.5 打开当前工程：Hyper Charger 使用 [CanDuplex-Slot7-500k-LTS-24.0.9.pcwex](plc-can-rx/CanDuplex-Slot7-500k-LTS-24.0.9.pcwex)，Mega Power 使用 [MegaPower-PN-24.pcwex](plc-can-rx/MegaPower-PN-24.pcwex)。工程结构、接口变量和收发验证步骤见 [PLC 工程说明](plc-can-rx/README.md)。
 
 **离线分析站点数据。** 双击 [Hypercharger 分析工具](hypercharger-analysis/index.html)，导入 CSV 或 XLSX 文件，查看曲线和规则识别结果。
 

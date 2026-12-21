@@ -27,7 +27,7 @@ def main():
         for name in ("dependencies.tar.gz", "dependencies.json"):
             key = f"runtimes/{tag}/{name}"
             files[key] = args.assets / key
-    for name in ("__init__.py", "firmware.py", "loader.py", "models.py", "protocol.py", "telemetry.py",
+    for name in ("__init__.py", "firmware.py", "loader.py", "models.py", "protocol.py", "telemetry.py", "telemetry_cache.py",
                  "capture.py", "params.py", "work_state.py"):
         files[f"canloader/{name}"] = canloader / name
     files["README.md"] = source / "python-package-readme.md"
