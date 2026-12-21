@@ -16,7 +16,7 @@ def main():
     canloader = source.parent / "python" / "canloader"
     files = {
         name: source / name
-        for name in ("Start-PLC-Upgrader.cmd", "launcher.py", "app.py", "plc_environment.py", "mega_power.py", "mega_read_pb2.py", "mega-3152-du2.tar.gz", "template_parser.py",
+        for name in ("Start-PLC-Upgrader.cmd", "launcher.py", "app.py", "plc_environment.py", "mega_power.py", "mega_read_pb2.py", "mega-3152-bess.tar.gz", "template_parser.py",
                      "index.html", "live_data.py", "debug_login.py", "operator_access.py", "plc_address.py",
                      "i18n/s3g_bcmu_v315_px.en.json",
                      "device_job.py", "requirements.txt")

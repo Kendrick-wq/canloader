@@ -62,9 +62,9 @@ class MegaTests(unittest.TestCase):
         self.assertEqual(handler.send_json.call_args.args[0], 400)
 
     def test_coupler_selects_can_channel_prefix(self):
-        self.assertEqual(MEGA_COUPLERS["21"], ("du2", "Arp.Plc.Eclr/main12."))
-        self.assertEqual(MEGA_COUPLERS["22"], ("du3", "Arp.Plc.Eclr/main13."))
-        self.assertEqual(MEGA_COUPLERS["23"], ("du4", "Arp.Plc.Eclr/main14."))
+        self.assertEqual(MEGA_COUPLERS["21"], ("bess1", "Arp.Plc.Eclr/main12."))
+        self.assertEqual(MEGA_COUPLERS["22"], ("bess2", "Arp.Plc.Eclr/main13."))
+        self.assertEqual(MEGA_COUPLERS["23"], ("bess3", "Arp.Plc.Eclr/main14."))
         for bus, (_, prefix) in MEGA_COUPLERS.items():
             device = DeviceConnection("192.168.20.12", "demo", "mega", bus)
             self.assertEqual(device.can_prefix, prefix)

@@ -104,7 +104,8 @@ tail -n 10 /opt/plcnext/canlog/can.log
 ```text
 AXC F 3152（IO Controller）
   └─ PROFINET
-      └─ du2（AXL F BK PN TPS，192.168.20.21/24）
+      └─ bess1（AXL F BK PN TPS，192.168.20.21/24）
+          └─ 另两站 bess2（192.168.20.22）、bess3（192.168.20.23）使用相同五槽组态
           ├─ 1  AXL SE DO16/1
           ├─ 2  AXL SE DI16/1
           ├─ 3  AXL SE RS485
@@ -116,8 +117,9 @@ AXC F 3152（IO Controller）
 
 注意：
 
-- 控制器按站名 `du2` 通过 DCP 分配地址。部署前确认同一二层网络内站名唯一，原 2152 没有占用 `192.168.20.21`，并核对工程网关 `192.168.20.254`。离线修改工程不会改变设备当前地址。
+- 三站站名与地址为 `bess1=192.168.20.21`、`bess2=192.168.20.22`、`bess3=192.168.20.23`，网关为 `192.168.20.1`。部署前确认同一二层网络内站名唯一且没有被其他设备占用。离线修改工程不会改变设备当前地址。
+- 三个站分别使用 `main12`、`main13`、`main14` 三套程序实例；CAN 过程映像对应 `Arp.Io.PnC/14`、`/34`、`/54`，CRInputFrameID 分别为 `36864`、`36865`、`36866`。CAN 参数按客户 PMS 的 bess1 配置（0x560=0、0x561=0、0x562=500000）。
 - PLCnext Engineer 2026.0.5 重建时会提示 DO16/1 和 DO16 两条设备描述弃用警告。替换描述后需核对生成的 `device-aruid-1.tic` 包含第 1 至 5 槽，第 5 槽 ModuleId 为 177。
-- 本工程当前仍保留原工程中的本地 Axioline F 节点，仅用于沿用 Slot7 程序；若现场没有本地模块，诊断中可能出现本地模块缺失，不影响先验证 PROFINET 远程 CAN。
+- 本工程当前仍保留原工程中的本地 Axioline F 节点，仅用于沿用原程序；若现场没有本地模块，诊断中可能出现本地模块缺失，不影响 PROFINET 远程 CAN 收发。
 - 20.12 的启动/停止开关必须处于 RUN 位置。若 PLC 状态为 `Stop|SuspendedBySwitch`，RSC 的 Start 会被 `Arp.Hardware.DeviceHmi` 拒绝，日志会记录 `Start/Stop switch is not in position 'Run'`。
 - 编译输出位于 `Binaries/MegaPower-PN-24@binary/RES_*/Configuration/Projects/PCWE`，按 `PCWE` 目录打包后提取到 `/opt/plcnext/projects/PCWE`。

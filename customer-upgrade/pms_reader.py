@@ -50,14 +50,32 @@ def decode_pd(raw: bytes, header: int = 6):
 
 
 class Reader:
-    def __init__(self):
+    def __init__(self, station=None):
+        self.station = station
         self.channel = grpc.insecure_channel("unix:/run/plcnext/grpc.sock")
         self.stub = data_access_grpc.IDataAccessServiceStub(self.channel)
 
     def read(self, names=INPUTS):
+        if self.station:
+            index = self.station[-1]
+            names = (f"Arp.Plc.Eclr/MainProgram.arrInputPD_BSMU{index}",
+                     f"Arp.Plc.Eclr/Bess{index}_AR_Valid",
+                     f"Arp.Plc.Eclr/Bess{index}_CanMaster1_SM_IOPS")
         reply = self.stub.Read(
             data_access.IDataAccessServiceReadRequest(portNames=list(names)), timeout=5
         )
+        if self.station:
+            items = reply._ReturnValue
+            if len(items) != 3 or any(item.Error for item in items):
+                raise RuntimeError(f"{self.station}: PMS GDS mapping unavailable")
+            data, valid, iops = (item.Value for item in items)
+            if not valid.BoolValue or not (iops.Uint16Value & 0x80):
+                raise RuntimeError(f"{self.station}: PROFINET CAN input invalid")
+            raw = bytes(e.Uint8Value & 255 for e in data.ArrayValue.ArrayElements)
+            if len(raw) != 64:
+                raise RuntimeError(f"{self.station}: expected 64-byte CAN input")
+            # Bytes past the current frame count can contain old PDO data.
+            return decode_pd(raw, 6)[:raw[2]]
         frames = []
         for name, item in zip(names, reply._ReturnValue):
             if item.Error != 0 or not item.Value.HasField("ArrayValue"):
@@ -147,10 +165,11 @@ class _TextWriter:
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--station", choices=("bess1", "bess2", "bess3"))
     parser.add_argument("--capture", type=float)
     parser.add_argument("--seconds", type=float, default=0)
     args = parser.parse_args()
-    reader = Reader()
+    reader = Reader(args.station)
     try:
         if args.capture is not None:
             seconds = max(0.5, min(60.0, args.capture))

@@ -14,11 +14,12 @@ class EnvironmentTests(unittest.TestCase):
     def test_mega_package_and_existing_project(self):
         assets = Path(__file__).resolve().parents[1]
         archive, name = env.select_driver(assets, "mega")
-        self.assertIn("du2", name)
+        self.assertIn("bess", name)
         project = env.driver_manifest(archive)
         self.assertIn("Plc/Eclr/eCLR.img", project)
         self.assertIn("Io/Arp.Io.PnC/device-aruid-1.tic", project)
-        self.assertNotIn("Io/Arp.Io.PnC/device-aruid-2.tic", project)
+        self.assertIn("Io/Arp.Io.PnC/device-aruid-2.tic", project)
+        self.assertIn("Io/Arp.Io.PnC/device-aruid-3.tic", project)
         deps = self.prepare("cp310")
         (self.assets / archive.name).write_bytes(archive.read_bytes())
         info = dict(self.info, runtime="24.0.9.163", entry="PCWE", project=project)
@@ -32,7 +33,7 @@ class EnvironmentTests(unittest.TestCase):
         self.client.open_sftp.assert_not_called()
 
     def test_no_mega_package_as_hyper(self):
-        package = Path(__file__).resolve().parents[1] / "mega-3152-du2.tar.gz"
+        package = Path(__file__).resolve().parents[1] / "mega-3152-bess.tar.gz"
         (self.assets / "release.tar.gz").write_bytes(package.read_bytes())
         with self.assertRaisesRegex(RuntimeError, "Incorrect CAN driver"):
             env.select_driver(self.assets, "hyper")

@@ -1507,14 +1507,14 @@
         <div id="active-coupler-wrap" class="coupler-switcher" hidden>
           <span class="coupler-title"><span class="coupler-dot" aria-hidden="true"></span>切换耦合器</span>
           <div class="coupler-segments" role="group" aria-label="选择要查看的耦合器">
-            <button type="button" class="coupler-segment" data-bus="21" aria-pressed="false" title="du2 · 192.168.20.21"><strong>21</strong><span>du2</span></button>
-            <button type="button" class="coupler-segment" data-bus="22" aria-pressed="false" title="du3 · 192.168.20.22"><strong>22</strong><span>du3</span></button>
-            <button type="button" class="coupler-segment" data-bus="23" aria-pressed="false" title="du4 · 192.168.20.23"><strong>23</strong><span>du4</span></button>
+            <button type="button" class="coupler-segment" data-bus="21" aria-pressed="false" title="bess1 · 192.168.20.21"><strong>21</strong><span>bess1</span></button>
+            <button type="button" class="coupler-segment" data-bus="22" aria-pressed="false" title="bess2 · 192.168.20.22"><strong>22</strong><span>bess2</span></button>
+            <button type="button" class="coupler-segment" data-bus="23" aria-pressed="false" title="bess3 · 192.168.20.23"><strong>23</strong><span>bess3</span></button>
           </div>
           <select id="active-coupler" hidden aria-hidden="true" tabindex="-1">
-            <option value="21">21 · du2</option>
-            <option value="22">22 · du3</option>
-            <option value="23">23 · du4</option>
+            <option value="21">21 · bess1</option>
+            <option value="22">22 · bess2</option>
+            <option value="23">23 · bess3</option>
           </select>
         </div>
         <span id="operator-level" class="operator-level" role="status">1 级 · 查看</span>
@@ -1609,23 +1609,23 @@
       <div class="connection-field" id="coupler-field" hidden>
         <label id="coupler-label">耦合器</label>
         <div class="coupler-cards" role="radiogroup" aria-labelledby="coupler-label">
-          <button type="button" class="coupler-card" data-bus="21" role="radio" aria-checked="false" title="du2 · 192.168.20.21">
-            <span class="coupler-card-top"><strong>21</strong><span class="coupler-card-name">du2</span></span>
+          <button type="button" class="coupler-card" data-bus="21" role="radio" aria-checked="false" title="bess1 · 192.168.20.21">
+            <span class="coupler-card-top"><strong>21</strong><span class="coupler-card-name">bess1</span></span>
             <span class="coupler-card-ip">192.168.20.21</span>
           </button>
-          <button type="button" class="coupler-card" data-bus="22" role="radio" aria-checked="false" title="du3 · 192.168.20.22">
-            <span class="coupler-card-top"><strong>22</strong><span class="coupler-card-name">du3</span></span>
+          <button type="button" class="coupler-card" data-bus="22" role="radio" aria-checked="false" title="bess2 · 192.168.20.22">
+            <span class="coupler-card-top"><strong>22</strong><span class="coupler-card-name">bess2</span></span>
             <span class="coupler-card-ip">192.168.20.22</span>
           </button>
-          <button type="button" class="coupler-card" data-bus="23" role="radio" aria-checked="false" title="du4 · 192.168.20.23">
-            <span class="coupler-card-top"><strong>23</strong><span class="coupler-card-name">du4</span></span>
+          <button type="button" class="coupler-card" data-bus="23" role="radio" aria-checked="false" title="bess3 · 192.168.20.23">
+            <span class="coupler-card-top"><strong>23</strong><span class="coupler-card-name">bess3</span></span>
             <span class="coupler-card-ip">192.168.20.23</span>
           </button>
         </div>
         <select id="coupler-select" hidden aria-hidden="true" tabindex="-1">
-          <option value="21">21 · du2</option>
-          <option value="22">22 · du3</option>
-          <option value="23">23 · du4</option>
+          <option value="21">21 · bess1</option>
+          <option value="22">22 · bess2</option>
+          <option value="23">23 · bess3</option>
         </select>
         <p class="hint">选择后连接主 PLC，所有数据、参数和升级操作只作用于所选耦合器。</p>
       </div>
@@ -6366,7 +6366,7 @@
   const projectAddresses = {hyper: plcAddress.value || '192.168.1.12', mega: '192.168.20.12'};
   let activeProject = byId('project-select').value;
   plcAddress.value = projectAddresses[activeProject];
-  const couplerNames = {'21': 'du2', '22': 'du3', '23': 'du4'};
+  const couplerNames = {'21': 'bess1', '22': 'bess2', '23': 'bess3'};
   function syncCouplerField() {
     byId('coupler-field').hidden = byId('project-select').value !== 'mega';
   }

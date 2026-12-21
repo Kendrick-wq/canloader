@@ -59,7 +59,7 @@ def select_runtime(info, assets, project="hyper"):
     version = info["python"]
     label = f"{info['model']} / Runtime {info['runtime']} / {info['machine']} / {info['impl']} {version} {info['bits']}-bit / {info['libc']}"
     if project == "mega" and info["runtime"] != "24.0.9.163":
-        raise RuntimeError(f"{label}. Mega Power du2 requires AXC F 3152 Runtime 24.0.9.163.")
+        raise RuntimeError(f"{label}. Mega Power bess1/2/3 requires AXC F 3152 Runtime 24.0.9.163.")
     tag = 'cp' + ''.join(version.split('.')[:2])
     if (info['impl'] != 'cpython' or info['flags'] or tag not in ('cp39','cp310','cp311','cp312','cp313')
             or info['machine'] != 'x86_64' or info['bits'] != 64 or info['platform'] != 'linux'):
@@ -92,7 +92,7 @@ def read_environment(client):
 
 @lru_cache(maxsize=4)
 def select_driver(assets, project):
-    archive = {"mega": "mega-3152-du2.tar.gz", "hyper": "release.tar.gz"}[project]
+    archive = {"mega": "mega-3152-bess.tar.gz", "hyper": "release.tar.gz"}[project]
     path = assets / archive
     with tarfile.open(path) as package:
         def data(name):
@@ -103,28 +103,69 @@ def select_driver(assets, project):
         valid = ident["targetProductCodes"] == ["1069208"]
         if project == "mega":
             valid = valid and ident["targetFirmwareRevision"] == "24.0.0"
-            valid = valid and valid_du2(data("Io/Arp.Io.PnC/device-aruid-1.tic"))
-            valid = valid and "PCWE/Io/Arp.Io.PnC/device-aruid-2.tic" not in package.getnames()
-            rx, tx = "Arp.Io.PnC/14.CAN_IN", "Arp.Io.PnC/14.CAN_OUT"
+            valid = valid and valid_mega_package(package, data, connections)
         else:
             valid = valid and "PCWE/Io/Arp.Io.AxlC/7.tic" in package.getnames()
             rx, tx = "Arp.Io.AxlC/0.IN64byte", "Arp.Io.AxlC/0.OUT64byte"
-        if not valid or not {(rx, "Arp.Plc.Eclr/main12.CanInputPD"),
-                             ("Arp.Plc.Eclr/main12.CanOutputPD", tx)} <= connections:
+            valid = valid and {(rx, "Arp.Plc.Eclr/main12.CanInputPD"),
+                               ("Arp.Plc.Eclr/main12.CanOutputPD", tx)} <= connections
+        if not valid:
             raise RuntimeError(f"Incorrect CAN driver package: {archive}")
     return path, ident["name"]
 
 
-def valid_du2(raw):
+def valid_bess(raw, station, ip, aruid, can_node, frame_id):
     doc = ET.fromstring(raw)
     slots = [(a.findtext("A[@n='Slot']/V"), a.findtext("A[@n='ModuleId']/V"))
              for a in doc.iter("AL") if a.find("A[@n='ModuleId']") is not None]
     values = {v.text for v in doc.iter("V")}
-    return (slots == list(enumerate_du2()) and {"du2", "192.168.20.21", "DCP_ADDRESS"} <= values
-            and b"0562040007A120" in raw)
+    def top(name):
+        for a in doc.iter("A"):
+            if a.get("n") == name:
+                v = a.find("V")
+                return v.text if v is not None else None
+        return None
+    frame_ids = {a.findtext("V") for a in doc.iter("A") if a.get("n") == "PN:FrameId"}
+    if not (slots == list(enumerate_mega_slots()) and {"DCP_ADDRESS"} <= values
+            and top("DnsName") == station and top("IP") == ip and top("ARUID") == aruid
+            and frame_id in frame_ids):
+        return False
+    can_ok = False
+    for mod in doc.iter("E"):
+        if mod.get("n") == "PN:M" and any(a.get("n") == "ModuleId" and a.findtext("V") == "177"
+                                           for a in mod.findall("AL/A")):
+            for sm in mod.iter("E"):
+                if sm.get("n") == "PN:SM" and any(a.get("n") == "NodeId" and a.findtext("V") == can_node
+                                                   for a in sm.findall("AL/A")):
+                    can_ok = True
+    # Customer PMS bess1 CAN parameters: 0x560=0, 0x561=0, 0x562=500000.
+    return can_ok and b"05600100056101000562040007A120" in raw
 
 
-def enumerate_du2():
+def valid_mega_package(package, data, connections):
+    names = package.getnames()
+    expected_tic = {f"PCWE/Io/Arp.Io.PnC/device-aruid-{i}.tic" for i in (1, 2, 3)}
+    if not expected_tic <= set(names) or any(
+            n.startswith("PCWE/Io/Arp.Io.PnC/device-aruid-") and n not in expected_tic for n in names):
+        return False
+    devices = (
+        ("bess1", "192.168.20.21", "1", "14", "36864"),
+        ("bess2", "192.168.20.22", "2", "34", "36865"),
+        ("bess3", "192.168.20.23", "3", "54", "36866"),
+    )
+    for i, (station, ip, aruid, can_node, frame_id) in enumerate(devices, 1):
+        raw = data(f"Io/Arp.Io.PnC/device-aruid-{i}.tic")
+        if not valid_bess(raw, station, ip, aruid, can_node, frame_id):
+            return False
+    for i, can_node in ((12, "14"), (13, "34"), (14, "54")):
+        if (f"Arp.Io.PnC/{can_node}.CAN_IN", f"Arp.Plc.Eclr/main{i}.CanInputPD") not in connections:
+            return False
+        if (f"Arp.Plc.Eclr/main{i}.CanOutputPD", f"Arp.Io.PnC/{can_node}.CAN_OUT") not in connections:
+            return False
+    return True
+
+
+def enumerate_mega_slots():
     for i, code in enumerate((1, 7449, 7448, 7169, 5443589, 177)):
         yield str(i), str(code)
 

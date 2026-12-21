@@ -75,9 +75,9 @@ ENVIRONMENT_TRANSFERS = (
 )
 ENVIRONMENT_PHASES = {"dependencies", "runtime", "driver", "discovery", "prepared"}
 MEGA_COUPLERS = {
-    "21": ("du2", "Arp.Plc.Eclr/main12."),
-    "22": ("du3", "Arp.Plc.Eclr/main13."),
-    "23": ("du4", "Arp.Plc.Eclr/main14."),
+    "21": ("bess1", "Arp.Plc.Eclr/main12."),
+    "22": ("bess2", "Arp.Plc.Eclr/main13."),
+    "23": ("bess3", "Arp.Plc.Eclr/main14."),
 }
 DEFAULT_CAN_PREFIX = "Arp.Plc.Eclr/main12."
 
@@ -217,6 +217,12 @@ class DeviceConnection:
         self.error = ""
         self.pms_mode = False
         self.program_name = ""
+
+    @property
+    def pms_station_arg(self):
+        if self.project != "mega":
+            return ""
+        return " --station " + MEGA_COUPLERS[self.bus or "21"][0]
 
     @property
     def can_prefix(self):
@@ -1444,7 +1450,7 @@ class LocalServer(ThreadingHTTPServer):
                 if self.device is not device or not device.connected():
                     raise RuntimeError("PLC 连接已变化，请重试。")
                 self.viewer_reader = (device, f"PYTHONPATH={quote(grpc_dir + ':' + dependencies)} "
-                                              f"python3 -B -u {quote(REMOTE + '/runtime/pms_reader.py')}")
+                                              f"python3 -B -u {quote(REMOTE + '/runtime/pms_reader.py')}{device.pms_station_arg}")
             return
         status = self.environment_status(prepare_runtime=False)
         if not status["ready"]:
@@ -1497,7 +1503,7 @@ class LocalServer(ThreadingHTTPServer):
                     raise RuntimeError("PLC 正在执行其他操作。")
                 self.stop_can_feed()
                 command = (f"PYTHONPATH={quote(grpc_dir + ':' + dependencies)} python3 -B -u "
-                           f"{quote(REMOTE + '/runtime/pms_reader.py')} --capture {int(seconds)}")
+                           f"{quote(REMOTE + '/runtime/pms_reader.py')}{self.device.pms_station_arg} --capture {int(seconds)}")
                 self.capture = CaptureJob(self.device.client, command, seconds)
                 return self.capture.snapshot()
         status = self.environment_status() if prepare_runtime else self.environment_status(prepare_runtime=False)
@@ -2138,7 +2144,7 @@ def main():
     args = parser.parse_args()
     if getattr(sys, "frozen", False) or args.startup_check:
         logging.info("Checking application and PLC release files.")
-        for name in ("index.html", "device_job.py", "mega-3152-du2.tar.gz", *RELEASE_FILES):
+        for name in ("index.html", "device_job.py", "mega-3152-bess.tar.gz", *RELEASE_FILES):
             path = ASSETS / name
             with path.open("rb") as source:
                 if not source.read(1):

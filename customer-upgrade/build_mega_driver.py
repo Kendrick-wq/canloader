@@ -1,4 +1,4 @@
-"""Pack the offline Engineer output for the Mega Power 3152 PROFINET station du2."""
+"""Pack the offline Engineer output for the Mega Power 3152 PROFINET stations bess1/2/3."""
 import argparse
 import hashlib
 import json
@@ -7,7 +7,7 @@ import tarfile
 from xml.etree import ElementTree as ET
 
 
-from plc_environment import select_driver, valid_du2
+from plc_environment import select_driver, valid_bess
 
 
 def verify(pcwe):
@@ -21,8 +21,15 @@ def verify(pcwe):
     target = json.loads(metadata.read_text("utf-8-sig"))["identification"]
     if target["targetProductCodes"] != ["1069208"] or target["targetFirmwareRevision"] != "24.0.0":
         raise ValueError("Expected AXC F 3152 / firmware 2024.0.0")
-    if not valid_du2((pcwe / "Io/Arp.Io.PnC/device-aruid-1.tic").read_bytes()):
-        raise ValueError("Expected du2 remote slot 5 CAN at 500 kbit/s")
+    devices = (
+        ("bess1", "192.168.20.21", "1", "14", "36864"),
+        ("bess2", "192.168.20.22", "2", "34", "36865"),
+        ("bess3", "192.168.20.23", "3", "54", "36866"),
+    )
+    for i, (station, ip, aruid, can_node, frame_id) in enumerate(devices, 1):
+        raw = (pcwe / f"Io/Arp.Io.PnC/device-aruid-{i}.tic").read_bytes()
+        if not valid_bess(raw, station, ip, aruid, can_node, frame_id):
+            raise ValueError(f"Expected {station} remote slot 5 CAN at 500 kbit/s")
     esm = ET.parse(pcwe / "Plc/Esm/PCWE.esm.config")
     if esm.find(".//{*}CyclicTask").get("cycleTime") != "5000000" or "Plc/Eclr/eCLR.img" not in files:
         raise ValueError("Expected compiled 5 ms CAN task")
@@ -35,7 +42,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     source = args.pcwe.resolve()
     names = verify(source)
-    output = Path(__file__).with_name("mega-3152-du2.tar.gz")
+    output = Path(__file__).with_name("mega-3152-bess.tar.gz")
     with tarfile.open(output, "w:gz") as package:
         for name in names:
             package.add(source / name, arcname="PCWE/" + name, recursive=False)

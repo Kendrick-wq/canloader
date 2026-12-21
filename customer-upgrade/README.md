@@ -7,9 +7,9 @@
 ## 登录前选择项目
 
 - **Hyper Charger** 使用 3152 本地第 7 槽的 BMS CAN，保留原有的采集、参数配置和升级流程。PLC 地址可修改。
-- **Mega Power** 通过 SSH 连接 AXC F 3152（默认 `192.168.20.12`，支持主机名和端口）。远程耦合器 `du2` 使用 `192.168.20.21`，CAN 位于远程第 5 槽。
+- **Mega Power** 通过 SSH 连接 AXC F 3152（默认 `192.168.20.12`，支持主机名和端口）。远程耦合器 `bess1` 使用 `192.168.20.21`，`bess2` 使用 `192.168.20.22`，`bess3` 使用 `192.168.20.23`，CAN 位于各站远程第 5 槽。
 
-Mega Power 使用 [3152 单站运行包](mega-3152-du2.tar.gz)，适配 Runtime 24.0.9.163。Hyper Charger 继续使用本地第 7 槽工程。两者均按 PLC 的 Python 版本选择 x86_64 依赖。管理员部署前请核对项目和接线，切换工程会重启 PLC Runtime。
+Mega Power 使用 [3152 三站运行包](mega-3152-bess.tar.gz)，适配 Runtime 24.0.9.163；三站分别为 bess1/bess2/bess3，对应 CAN 通道 main12/main13/main14。Hyper Charger 继续使用本地第 7 槽工程。两者均按 PLC 的 Python 版本选择 x86_64 依赖。管理员部署前请核对项目和接线，切换工程会重启 PLC Runtime。
 
 两个项目共用数据查看、采集、指令下发、参数配置和固件升级。数据查看和参数配置需加载 Excel 模板。已匹配的工程会复用，遇到 PMS 工程仍保留维护模式保护。
 
@@ -137,11 +137,11 @@ Mega Power 使用 [3152 单站运行包](mega-3152-du2.tar.gz)，适配 Runtime 
 
 ```powershell
 python -m pip install -r customer-upgrade/requirements.txt pyinstaller==6.22.3
-# 用 PLCnext Engineer 重建单站工程后导出运行包
+# 用 PLCnext Engineer 重建三站工程后导出运行包
 $mega = (Get-Item "$env:USERPROFILE\Documents\PLCnext Engineer\Binaries\MegaPower-PN-24@binary\RES_*\Configuration\Projects\PCWE").FullName
 python customer-upgrade/build_mega_driver.py "$mega"
 python customer-upgrade/build_release.py --driver build/customer-web-assets/PCWE --grpc-assets build/plc-can-rx/grpc --output build/customer-web-assets/release.tar.gz
-$data = @(foreach ($file in @('customer-upgrade/index.html', 'python/canloader/telemetry_cache.py', 'customer-upgrade/mega-3152-du2.tar.gz', 'customer-upgrade/device_job.py', 'customer-upgrade/pms_reader.py', 'customer-upgrade/pms_stubs.tar.gz', 'customer-upgrade/pms_grpc_cp310.whl', 'build/customer-web-assets/release.tar.gz', 'build/customer-web-assets/dependencies.tar.gz', 'build/customer-web-assets/dependencies.json')) {
+$data = @(foreach ($file in @('customer-upgrade/index.html', 'python/canloader/telemetry_cache.py', 'customer-upgrade/mega-3152-bess.tar.gz', 'customer-upgrade/device_job.py', 'customer-upgrade/pms_reader.py', 'customer-upgrade/pms_stubs.tar.gz', 'customer-upgrade/pms_grpc_cp310.whl', 'build/customer-web-assets/release.tar.gz', 'build/customer-web-assets/dependencies.tar.gz', 'build/customer-web-assets/dependencies.json')) {
     '--add-data'
     "$((Resolve-Path $file).Path):."
 })
