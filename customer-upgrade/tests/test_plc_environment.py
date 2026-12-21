@@ -38,6 +38,15 @@ class EnvironmentTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Incorrect CAN driver"):
             env.select_driver(self.assets, "hyper")
 
+    def test_runtime_24_0_8_is_supported(self):
+        deps = self.prepare("cp310")
+        for project in ("mega", "hyper"):
+            for runtime in ("24.0.8", "24.0.8.35"):
+                selected, _ = env.select_runtime(dict(self.info, runtime=runtime), self.assets, project)
+                self.assertEqual(selected, deps)
+        with self.assertRaises(RuntimeError):
+            env.select_runtime(dict(self.info, runtime="24.0.10.1"), self.assets, "mega")
+
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
