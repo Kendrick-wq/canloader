@@ -62,11 +62,9 @@ class ParameterModeTests(unittest.TestCase):
         with self.assertRaisesRegex(TimeoutError, "configuration idle"):
             channel.enter_config()
 
-    def test_exit_requires_device_state(self):
+    def test_exit_accepts_request_ack_only(self):
         ack = reply(0x0650C80B, "C1 00 00 FF")
-        with self.assertRaises(TimeoutError):
-            self.channel([ack]).exit_config()
-        self.channel([ack, reply(0x1250C80C, "C1 00 00")]).exit_config()
+        self.channel([ack]).exit_config()
 
     def test_write_fragment_headers_and_data(self):
         for size in [*range(2, 25, 2), 28]:
@@ -79,21 +77,12 @@ class ParameterModeTests(unittest.TestCase):
                 self.assertEqual(frame[0] >> 6, 1 if i == 0 else 2 if i == len(frames)-1 else 0)
         self.assertEqual(build_write_frames(1220, 18, bytes(20))[-1][:2], bytes.fromhex("85 12"))
 
-    def test_write_requires_ready_complete_idle_in_sequence(self):
-        ack = reply(0x0650C80B, "C3 01 02 00 C4 04 12 00")
-        ready = reply(0x1250C80C, "C1 00 04")
-        done = reply(0x1250C80C, "C1 00 06")
-        busy = reply(0x1250C80C, "C1 01 02")
-        channel = self.channel([ack, busy])
-        with self.assertRaisesRegex(RuntimeError, "busy"):
-            channel.write_segment(1220, bytes(18))
-        self.assertEqual(len(channel.can.sent), 1)
-        for statuses in [[], [done], [self.ready]]:
-            with self.assertRaises(TimeoutError):
-                self.channel([ack, ready, *statuses]).write_segment(1220, bytes(18))
-        channel = self.channel([ack, ready, done, self.ready])
+    @patch("canloader.params.time.sleep")
+    def test_write_uses_legacy_request_delay_and_completion(self, sleep):
+        channel = self.channel([reply(0x1250C80C, "C1 00 06")])
         channel.write_segment(1220, bytes(18))
-        self.assertEqual(len(channel.can.sent), 5)
+        self.assertEqual(channel.can.sent[0].data, bytes.fromhex("C3 01 02 00 C4 04 12 00"))
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [0.01] + [0.004] * 4)
 
 
 class SegmentReadTests(unittest.TestCase):

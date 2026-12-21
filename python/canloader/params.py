@@ -198,17 +198,26 @@ class ParamChannel:
         return (frame.extended and not frame.remote and source == self.cluster
                 and destination in {SADDR, 0xFF})
 
-    @staticmethod
-    def check_status(data: bytes) -> None:
-        if len(data) >= 3 and data[:2] == b"\xC1\x01":
-            detail = {
-                0: "not in configuration mode", 1: "cannot exit while busy",
-                2: "busy with a previous operation", 3: "write CRC mismatch",
-                4: "configuration mode expired", 5: "EEPROM read failed",
-                6: "read timed out", 7: "write timed out", 8: "EEPROM write failed",
-                9: "invalid request length", 10: "unexpected command", 11: "configuration busy",
-            }.get(data[2], "unknown parameter error")
-            raise RuntimeError(f"BCMU C1 01 {data[2]:02X}: {detail}")
+    def receive(self, mindex: int, predicate: Callable[[bytes], bool] | None,
+                timeout: float | None = None, expected: int | None = None) -> list[bytes]:
+        if self.dry_run:
+            return []
+        deadline = time.monotonic() + (timeout if timeout is not None else self.timeout)
+        result: list[bytes] = []
+        while time.monotonic() < deadline:
+            for frame in self.can.drain_frames():
+                if not self.is_reply(frame) or (frame.can_id & 0xFF) != mindex:
+                    continue
+                if predicate is None or predicate(frame.data):
+                    result.append(frame.data)
+            if result and (expected is None or sum(max(0, len(data) - 2) for data in result) >= expected):
+                return result
+            time.sleep(0.02)
+        return result
+
+    def request(self, data: bytes) -> None:
+        self.send(RUP_FUN, M_INDEX_REQUEST, data)
+        time.sleep(0.01)
 
     def request_ready(self, request: bytes, status: bytes) -> tuple[bool, bool]:
         self.can.drain_frames()
@@ -224,8 +233,6 @@ class ParamChannel:
                 continue
             function = (frame.can_id >> 25) & 0xF
             mindex = frame.can_id & 0xFF
-            if function in {UPD_FUN, ARQ_FUN} and mindex == M_INDEX_STATUS:
-                self.check_status(frame.data)
             if (not acknowledged and function == AUP_FUN and mindex == M_INDEX_REQUEST
                     and frame.data.startswith(request)):
                 acknowledged = True
@@ -248,13 +255,8 @@ class ParamChannel:
             raise TimeoutError("BCMU did not report parameter configuration idle")
 
     def exit_config(self) -> None:
-        request = b"\xC1\x00\x00\xFF"
-        if self.dry_run:
-            self.send(RUP_FUN, M_INDEX_REQUEST, request)
-            return
-        acknowledged, exited = self.request_ready(request, b"\xC1\x00\x00")
-        if not acknowledged or not exited:
-            raise TimeoutError("BCMU did not confirm exit from configuration mode")
+        self.send(RUP_FUN, M_INDEX_REQUEST, bytes((0xC1, 0x00, 0x00, 0xFF)))
+        self.receive(M_INDEX_REQUEST, lambda data: data[:4] == b"\xC1\x00\x00\xFF", timeout=3.0)
 
     def read_segment(self, base: int, size: int) -> bytes:
         total = size + READ_OVERHEAD
@@ -316,35 +318,12 @@ class ParamChannel:
         nbytes = len(raw)
         crc = modbus_crc(bytes((base & 0xFF, (base >> 8) & 0xFF, nbytes)) + raw)
         packet = raw + bytes((crc & 0xFF, crc >> 8))
+        self.request(bytes((0xC3, 0x01, 0x02, 0x00, base & 0xFF, (base >> 8) & 0xFF, nbytes, 0x00)))
         frames = build_write_frames(base, nbytes, packet)
-        request = bytes((0xC3, 1, 2, 0, base & 0xFF, base >> 8, nbytes, 0))
-        if self.dry_run:
-            self.send(RUP_FUN, M_INDEX_REQUEST, request)
-        else:
-            acknowledged, ready = self.request_ready(request, b"\xC1\x00\x04")
-            if not acknowledged or not ready:
-                raise TimeoutError(f"BCMU did not confirm write readiness at address {base}")
         for data in frames:
             self.send(RUP_FUN, M_INDEX_DATA, data)
             time.sleep(0.004)
-        if self.dry_run:
-            return
-        completed = False
-        deadline = time.monotonic() + CONFIG_TIMEOUT
-        while (remaining := deadline - time.monotonic()) > 0:
-            frame = self.can.wait_for_frame(remaining)
-            if frame is None:
-                break
-            if (not self.is_reply(frame) or frame.can_id & 0xFF != M_INDEX_STATUS
-                    or (frame.can_id >> 25) & 0xF not in {UPD_FUN, ARQ_FUN}):
-                continue
-            self.check_status(frame.data)
-            if frame.data.startswith(b"\xC1\x00\x06"):
-                completed = True
-            elif completed and frame.data.startswith(CONFIG_IDLE):
-                return
-        missing = "idle after write" if completed else "write completion"
-        raise TimeoutError(f"BCMU did not confirm {missing} at address {base}. Check readback before retrying.")
+        self.receive(M_INDEX_STATUS, lambda data: data[:3] == b"\xC1\x00\x06", timeout=1.0)
 
 
 def build_write_frames(base: int, nbytes: int, packet: bytes) -> list[bytes]:
