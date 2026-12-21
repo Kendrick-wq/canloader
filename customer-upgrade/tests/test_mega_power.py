@@ -1,4 +1,5 @@
 import sys
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -60,6 +61,18 @@ class MegaTests(unittest.TestCase):
         handler = Mock()
         Handler.connect_device(handler, dict(project="mega", bus="24", address="192.168.20.12", password="demo"))
         self.assertEqual(handler.send_json.call_args.args[0], 400)
+
+    def test_mega_connects_before_coupler_is_selected(self):
+        handler = Mock()
+        handler.server.device = None
+        handler.server.busy.return_value = False
+        handler.server.debug_login = None
+        handler.server.lock = threading.RLock()
+        with patch("app.DeviceConnection") as device, patch("app.Thread"):
+            Handler.connect_device(handler, dict(project="mega", address="192.168.20.12", password="demo"))
+        device.assert_called_once_with("192.168.20.12", "demo", "mega", None)
+        self.assertEqual(handler.send_json.call_args.args[0], 202)
+        self.assertIsNone(handler.send_json.call_args.args[1]["bus"])
 
     def test_coupler_selects_can_channel_prefix(self):
         self.assertEqual(MEGA_COUPLERS["21"], ("bess1", "Arp.Plc.Eclr/main12."))

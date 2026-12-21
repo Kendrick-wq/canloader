@@ -2107,8 +2107,9 @@ class Handler(BaseHTTPRequestHandler):
             if project not in ("mega", "hyper"):
                 raise ValueError()
             if project == "mega":
-                bus = str(data.get("bus") or "21")
-                if bus not in MEGA_COUPLERS:
+                requested_bus = data.get("bus")
+                bus = str(requested_bus) if requested_bus not in (None, "") else None
+                if bus is not None and bus not in MEGA_COUPLERS:
                     raise ValueError()
             elif data.get("bus"):
                 raise ValueError()

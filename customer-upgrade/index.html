@@ -1470,6 +1470,118 @@
   }
   #data-refresh-control span { font-size: 10.5px; letter-spacing: .02em; white-space: nowrap; }
   #data-refresh-control select { width: auto; min-width: 82px; min-height: 30px; margin: 0; padding: 4px 7px; font-size: 11.5px; }
+
+  /* Brand version, coupler dropdown and user account menu */
+  .brand-version {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 6px;
+    padding: 2px 7px;
+    border: 1px solid #b9d4df;
+    border-radius: 999px;
+    background: #f2faf8;
+    color: #0b6b57;
+    font-size: 10.5px;
+    font-weight: 750;
+    letter-spacing: .02em;
+    vertical-align: middle;
+    font-variant-numeric: tabular-nums;
+  }
+  .coupler-select {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 5px 4px 10px;
+    border: 1px solid #b7d4df;
+    border-radius: 9px;
+    background: linear-gradient(180deg, #fff, #eef8f6);
+  }
+  .coupler-select-label { color: #3b5c6e; font-size: 11px; font-weight: 750; letter-spacing: .03em; white-space: nowrap; }
+  .coupler-select select {
+    width: auto;
+    min-width: 126px;
+    min-height: 30px;
+    margin: 0;
+    padding: 4px 8px;
+    border-color: #bcd4dd;
+    border-radius: 7px;
+    background: #fff;
+    color: #1e4b5f;
+    font-size: 11.5px;
+    font-weight: 650;
+  }
+  .operator-controls button.user-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 36px;
+    margin-left: auto;
+    padding: 2px 11px 2px 3px;
+    border: 1px solid #c7d9e6;
+    border-radius: 999px;
+    background: #fff;
+    color: #24485d;
+    font-size: 12px;
+    font-weight: 650;
+    box-shadow: 0 1px 2px #0f172a10;
+  }
+  .operator-controls button.user-chip:hover:not(:disabled) { border-color: #8ccdbd; background: #f4fbf9; color: #045e4a; }
+  .user-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: #e7f0f7;
+    color: #2b5570;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: -.02em;
+    line-height: 1;
+    text-transform: lowercase;
+  }
+  .user-avatar.admin { background: linear-gradient(135deg, #0b8a6b, #065f46); color: #fff; font-size: 10px; }
+  .user-avatar-lg { width: 56px; height: 56px; font-size: 18px; }
+  .user-avatar-lg.admin { font-size: 15px; }
+  .user-chip-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.15; }
+  .user-chip-copy strong { font-size: 11.5px; font-weight: 750; }
+  .user-chip-copy small { color: #64748b; font-size: 9.5px; font-weight: 600; }
+  .coupler-dialog .coupler-cards { margin: 14px 0 12px; }
+  .coupler-dialog .coupler-card { padding: 12px 11px 10px; }
+  .coupler-dialog .coupler-card-top strong { font-size: 18px; }
+  .coupler-dialog .coupler-card-ip { font-size: 11px; }
+  .user-dialog { width: min(400px, calc(100% - 24px)); }
+  .user-dialog-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .user-dialog-head h2 { margin: 0; font-size: 19px; }
+  .user-dialog-head .hint { margin: 3px 0 0; }
+  .user-dialog-version {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 12px 0;
+    padding: 8px 10px;
+    border: 1px solid #e0e9f0;
+    border-radius: 8px;
+    background: #f8fbfd;
+    color: #526174;
+    font-size: 12px;
+  }
+  .user-dialog-version strong { color: #0b6b57; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+  .user-dialog-actions { display: grid; gap: 8px; margin-top: 14px; }
+  .user-dialog-actions button { width: 100%; }
+  #footer-version { font-variant-numeric: tabular-nums; }
+  .header-inner > .brand { flex: 1 1 auto; }
+  .header-inner > .context-bar { flex: 0 0 auto; }
+  @media (max-width: 1100px) {
+    .header-inner { flex-wrap: wrap; }
+    .header-inner > .context-bar { flex: 1 1 100%; }
+  }
+  @media (max-width: 760px) {
+    .coupler-select { order: -1; width: 100%; justify-content: space-between; }
+    .coupler-select select { flex: 1; }
+  }
 </style>
 </head>
 <body>
@@ -1483,13 +1595,12 @@
         </svg>
       </span>
       <div class="brand-copy">
-        <h1>PLC BMS 数据监控工具</h1>
+        <h1>PLC BMS 数据监控工具 <span class="brand-version" id="brand-version">v1.0.13</span></h1>
         <p>数据监控 · 参数配置 · 软件升级</p>
       </div>
       <div id="pms-readonly-banner" class="pms-readonly-banner" role="status" data-mode="pms" hidden>
         <strong id="plc-program-mode">PMS 只读监控模式</strong>
         <span id="plc-program-description">仅读取 PMS GDS 过程数据</span>
-        <span class="plc-program-name">当前 PLC 程序：<code id="plc-program-name"></code></span>
         <div id="banner-environment-actions" class="banner-environment-actions" data-level-two hidden>
           <span id="banner-environment-state" class="banner-environment-state" data-state="unchecked" role="status">维护环境：未检测</span>
           <button id="banner-environment-check" class="banner-maintenance-btn banner-environment-btn" type="button">检测环境</button>
@@ -1504,25 +1615,20 @@
     <div class="context-bar">
       <div class="operator-controls">
         <strong id="project-badge" hidden></strong>
-        <div id="active-coupler-wrap" class="coupler-switcher" hidden>
-          <span class="coupler-title"><span class="coupler-dot" aria-hidden="true"></span>切换耦合器</span>
-          <div class="coupler-segments" role="group" aria-label="选择要查看的耦合器">
-            <button type="button" class="coupler-segment" data-bus="21" aria-pressed="false" title="bess1 · 192.168.20.21"><strong>21</strong><span>bess1</span></button>
-            <button type="button" class="coupler-segment" data-bus="22" aria-pressed="false" title="bess2 · 192.168.20.22"><strong>22</strong><span>bess2</span></button>
-            <button type="button" class="coupler-segment" data-bus="23" aria-pressed="false" title="bess3 · 192.168.20.23"><strong>23</strong><span>bess3</span></button>
-          </div>
-          <select id="active-coupler" hidden aria-hidden="true" tabindex="-1">
+        <label id="active-coupler-wrap" class="coupler-select" hidden>
+          <span class="coupler-select-label">切换耦合器</span>
+          <select id="active-coupler" aria-label="当前耦合器">
+            <option value="">请选择耦合器</option>
             <option value="21">21 · bess1</option>
             <option value="22">22 · bess2</option>
             <option value="23">23 · bess3</option>
           </select>
-        </div>
-        <span id="operator-level" class="operator-level" role="status">1 级 · 查看</span>
-        <button id="operator-login" class="outline" type="button" aria-haspopup="dialog">管理员登录</button>
-        <button id="operator-password" class="outline" type="button" aria-haspopup="dialog" hidden>修改密码</button>
-        <button id="operator-logout" class="outline" type="button" hidden>退出管理员</button>
+        </label>
         <button id="open-required-environment" class="outline" type="button" aria-haspopup="dialog" aria-controls="environment-dialog" hidden>部署运行环境</button>
-        <button id="open-package-help" class="outline" type="button" aria-haspopup="dialog" aria-controls="package-help">帮助</button>
+        <button id="user-menu-button" class="user-chip" type="button" aria-haspopup="dialog" aria-controls="user-dialog" title="用户管理 / 管理员登录">
+          <span id="user-avatar" class="user-avatar" aria-hidden="true">user</span>
+          <span class="user-chip-copy"><strong id="user-chip-name">普通用户</strong><small id="user-chip-role">管理员登录</small></span>
+        </button>
       </div>
       <div class="context-item" hidden>
         <span class="context-label">当前设备</span>
@@ -1590,6 +1696,43 @@
     </div>
   </form>
 </dialog>
+<dialog id="coupler-dialog" class="panel connect-dialog coupler-dialog" aria-labelledby="coupler-dialog-title">
+  <div class="login-heading"><h2 id="coupler-dialog-title">选择耦合器</h2></div>
+  <p class="hint">已连接 Mega Power 主 PLC，请选择要查看的 BESS 站点。</p>
+  <div class="coupler-cards" id="coupler-dialog-cards" role="radiogroup" aria-label="选择要查看的耦合器">
+    <button type="button" class="coupler-card" data-bus="21" role="radio" aria-checked="false" title="bess1 · 192.168.20.21">
+      <span class="coupler-card-top"><strong>21</strong><span class="coupler-card-name">bess1</span></span>
+      <span class="coupler-card-ip">192.168.20.21</span>
+    </button>
+    <button type="button" class="coupler-card" data-bus="22" role="radio" aria-checked="false" title="bess2 · 192.168.20.22">
+      <span class="coupler-card-top"><strong>22</strong><span class="coupler-card-name">bess2</span></span>
+      <span class="coupler-card-ip">192.168.20.22</span>
+    </button>
+    <button type="button" class="coupler-card" data-bus="23" role="radio" aria-checked="false" title="bess3 · 192.168.20.23">
+      <span class="coupler-card-top"><strong>23</strong><span class="coupler-card-name">bess3</span></span>
+      <span class="coupler-card-ip">192.168.20.23</span>
+    </button>
+  </div>
+  <p id="coupler-dialog-error" class="error" role="alert" hidden></p>
+  <div class="connection-actions">
+    <button id="coupler-dialog-enter" type="button" disabled>进入</button>
+    <button id="coupler-dialog-disconnect" class="outline" type="button">取消并断开</button>
+  </div>
+</dialog>
+<dialog id="user-dialog" class="panel connect-dialog user-dialog" aria-labelledby="user-dialog-title">
+  <div class="user-dialog-head">
+    <span id="user-dialog-avatar" class="user-avatar user-avatar-lg" aria-hidden="true">user</span>
+    <div><h2 id="user-dialog-title">用户管理</h2><p id="user-dialog-role" class="hint">普通用户</p></div>
+  </div>
+  <p class="user-dialog-version"><span>工具版本</span><strong id="user-dialog-version">v1.0.13</strong></p>
+  <div class="user-dialog-actions">
+    <button id="user-dialog-login" type="button">管理员登录</button>
+    <button id="user-dialog-password" type="button">修改密码</button>
+    <button id="user-dialog-help" class="outline" type="button">帮助</button>
+    <button id="user-dialog-logout" class="outline" type="button">退出登录</button>
+    <button id="user-dialog-close" class="outline" type="button">关闭</button>
+  </div>
+</dialog>
 <dialog id="connection-dialog" class="panel connect-dialog" aria-labelledby="connection-title">
     <div class="login-heading">
       <h2 id="connection-title">连接 PLC</h2>
@@ -1605,29 +1748,6 @@
           <option value="hyper">Hyper Charger</option>
           <option value="mega">Mega Power</option>
         </select>
-      </div>
-      <div class="connection-field" id="coupler-field" hidden>
-        <label id="coupler-label">耦合器</label>
-        <div class="coupler-cards" role="radiogroup" aria-labelledby="coupler-label">
-          <button type="button" class="coupler-card" data-bus="21" role="radio" aria-checked="false" title="bess1 · 192.168.20.21">
-            <span class="coupler-card-top"><strong>21</strong><span class="coupler-card-name">bess1</span></span>
-            <span class="coupler-card-ip">192.168.20.21</span>
-          </button>
-          <button type="button" class="coupler-card" data-bus="22" role="radio" aria-checked="false" title="bess2 · 192.168.20.22">
-            <span class="coupler-card-top"><strong>22</strong><span class="coupler-card-name">bess2</span></span>
-            <span class="coupler-card-ip">192.168.20.22</span>
-          </button>
-          <button type="button" class="coupler-card" data-bus="23" role="radio" aria-checked="false" title="bess3 · 192.168.20.23">
-            <span class="coupler-card-top"><strong>23</strong><span class="coupler-card-name">bess3</span></span>
-            <span class="coupler-card-ip">192.168.20.23</span>
-          </button>
-        </div>
-        <select id="coupler-select" hidden aria-hidden="true" tabindex="-1">
-          <option value="21">21 · bess1</option>
-          <option value="22">22 · bess2</option>
-          <option value="23">23 · bess3</option>
-        </select>
-        <p class="hint">选择后连接主 PLC，所有数据、参数和升级操作只作用于所选耦合器。</p>
       </div>
       <div class="connection-field">
         <label for="address">PLC 地址</label>
@@ -2031,6 +2151,7 @@
         <option value="en">English</option>
       </select>
     </label>
+    <span class="status-item" id="footer-version-item"><span class="status-label">版本</span><strong id="footer-version">v1.0.13</strong></span>
     <span class="status-item"><span id="footer-connection-dot" class="status-dot" data-state="disconnected" aria-hidden="true"></span><strong id="footer-connection">未连接</strong></span>
     <span class="status-item" id="footer-device-item"><span class="status-label">设备</span><strong id="footer-device">未选择</strong></span>
     <span class="status-item" id="footer-template-item"><span class="status-label">模板</span><strong id="footer-template">未加载</strong></span>
@@ -2287,6 +2408,24 @@
     'PLC 密码': 'PLC password',
     '1 级 · 查看': 'Level 1 · View',
     '2 级 · 管理': 'Level 2 · Admin',
+    '用户管理': 'User Management',
+    '管理员': 'Administrator',
+    '普通用户': 'Standard User',
+    '点击登录': 'Click to sign in',
+    '用户': 'User',
+    '打开用户管理': 'Open user management',
+    '工具版本': 'Tool version',
+    '版本': 'Version',
+    '退出登录': 'Sign out',
+    '切换耦合器': 'Switch coupler',
+    '当前耦合器': 'Current coupler',
+    '选择耦合器': 'Select a coupler',
+    '请选择耦合器': 'Select a coupler',
+    '已连接 Mega Power 主 PLC，请选择要查看的 BESS 站点。': 'Connected to the Mega Power main PLC. Select the BESS station to view.',
+    '请先选择一个耦合器。': 'Select a coupler first.',
+    '进入': 'Enter',
+    '取消并断开': 'Cancel and disconnect',
+    '已退出管理员登录。': 'Signed out of administrator mode.',
     '管理员登录': 'Administrator sign-in',
     '部署运行环境': 'Deploy Runtime Environment',
     '验证并部署': 'Verify and Deploy',
@@ -5770,15 +5909,10 @@
       byId('project-select').value = mega ? 'mega' : 'hyper';
       activeProject = byId('project-select').value;
     }
-    if (value.bus) byId('coupler-select').value = value.bus;
-    if (value.bus) byId('active-coupler').value = value.bus;
-    byId('active-coupler-wrap').hidden = !(value.project === 'mega' && connected);
-    byId('active-coupler').disabled = !(value.project === 'mega' && connected) || busy || connectionRequest;
-    syncCouplerField();
+    byId('active-coupler').value = value.bus || '';
+    byId('active-coupler-wrap').hidden = !(value.project === 'mega' && connected && value.bus);
+    byId('active-coupler').disabled = !(value.project === 'mega' && connected && value.bus) || busy || connectionRequest;
     byId('project-select').disabled = connected || connecting || busy || connectionRequest;
-    byId('coupler-select').disabled = connected || connecting || busy || connectionRequest;
-    syncLoginCouplerCards();
-    syncActiveCouplerButtons();
     const scanning = scanRequest || discovery.state === 'running';
     const scanningAllowed = connected && !busy && !scanning && !submitting && !clearingHistory;
     const netOptions = byId('target-network');
@@ -5837,7 +5971,6 @@
       pms: '仅读取 PMS GDS 过程数据',
       can: 'PMS 已暂停，当前使用 CanDuplex CAN 驱动',
     }[programMode]);
-    byId('plc-program-name').textContent = value.program_name || (value.pms_mode ? 'PMS' : 'CanDuplex');
     if (value.state === 'connected' && value.address) rememberConnectionAddress(value.address);
     if (value.address && (connected || connecting)) byId('address').value = value.address;
     byId('connected-address').hidden = !(value.address && (connected || connecting));
@@ -5877,7 +6010,7 @@
     const target = value.project + '/' + value.address;
     if (value.address && target !== environmentCheckedAddress) {
       canEnvironment = {checked: false, ready: false, missing: [], platform: '', error: ''};
-      if (connected) {
+      if (connected && (value.project !== 'mega' || value.bus)) {
         environmentCheckedAddress = target;
         checkEnvironment();
       }
@@ -5902,6 +6035,7 @@
     renderWorkflow();
     renderTemplate();
     renderCurrentDevice();
+    syncCouplerDialog();
   }
   async function refreshLogs() {
     const request = ++logRequest;
@@ -6367,52 +6501,91 @@
   let activeProject = byId('project-select').value;
   plcAddress.value = projectAddresses[activeProject];
   const couplerNames = {'21': 'bess1', '22': 'bess2', '23': 'bess3'};
-  function syncCouplerField() {
-    byId('coupler-field').hidden = byId('project-select').value !== 'mega';
-  }
-  function syncLoginCouplerCards() {
-    const select = byId('coupler-select');
-    for (const button of document.querySelectorAll('#coupler-field .coupler-card')) {
-      button.setAttribute('aria-checked', button.dataset.bus === select.value ? 'true' : 'false');
-      button.disabled = select.disabled;
+  function syncCouplerDialog() {
+    const dialog = byId('coupler-dialog');
+    const need = connection.state === 'connected' && connection.project === 'mega' && !connection.bus;
+    if (need && !dialog.open) {
+      delete dialog.dataset.bus;
+      for (const card of document.querySelectorAll('#coupler-dialog-cards .coupler-card')) {
+        card.setAttribute('aria-checked', 'false');
+        card.disabled = false;
+      }
+      byId('coupler-dialog-enter').disabled = true;
+      byId('coupler-dialog-error').hidden = true;
+      dialog.showModal();
+    } else if (!need && dialog.open) {
+      dialog.close();
     }
   }
-  function syncActiveCouplerButtons() {
-    const select = byId('active-coupler');
-    if (!select) return;
-    for (const button of document.querySelectorAll('#active-coupler-wrap .coupler-segment')) {
-      button.setAttribute('aria-pressed', button.dataset.bus === select.value ? 'true' : 'false');
-      button.disabled = select.disabled;
-    }
+  async function switchCoupler(bus) {
+    if (!connection || connection.project !== 'mega' || connection.state !== 'connected') return false;
+    const response = await fetch('/coupler', {
+      method: 'POST', headers: {...headers, 'Content-Type': 'application/json'},
+      body: JSON.stringify({bus})
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || '切换耦合器失败。');
+    generation++;
+    overviewQueryActive = false;
+    overviewQueryRevision++;
+    setLiveStatus('待采集');
+    cellLayouts.clear();
+    retainedMeasurements.clear();
+    applyLiveValues({});
+    discovery = {state: 'idle', devices: []};
+    renderedDevices = '';
+    currentDevices = [];
+    selectedDeviceKey = null;
+    renderDeviceTree([]);
+    renderCurrentDevice();
+    byId('firmware').value = '';
+    displayFirmwareName();
+    renderDiscoveryCount();
+    closeTerminal();
+    renderConnection(result);
+    showToast('已选择耦合器 ' + bus + '（' + (couplerNames[bus] || '') + '），后续操作只作用于该耦合器。');
+    return true;
   }
-  byId('coupler-field').addEventListener('click', event => {
-    const button = event.target.closest('.coupler-card');
-    if (!button || button.disabled) return;
-    byId('coupler-select').value = button.dataset.bus;
-    syncLoginCouplerCards();
+  byId('coupler-dialog-cards').addEventListener('click', event => {
+    const card = event.target.closest('.coupler-card');
+    if (!card || card.disabled) return;
+    byId('coupler-dialog').dataset.bus = card.dataset.bus;
+    for (const item of document.querySelectorAll('#coupler-dialog-cards .coupler-card')) {
+      item.setAttribute('aria-checked', item === card ? 'true' : 'false');
+    }
+    byId('coupler-dialog-enter').disabled = false;
+    byId('coupler-dialog-error').hidden = true;
   });
-  byId('active-coupler-wrap').addEventListener('click', event => {
-    const button = event.target.closest('.coupler-segment');
-    if (!button || button.disabled) return;
-    const select = byId('active-coupler');
-    if (select.value === button.dataset.bus) return;
-    select.value = button.dataset.bus;
-    syncActiveCouplerButtons();
-    select.dispatchEvent(new Event('change'));
+  byId('coupler-dialog-enter').addEventListener('click', async () => {
+    const bus = byId('coupler-dialog').dataset.bus;
+    if (!bus) return;
+    const button = byId('coupler-dialog-enter');
+    button.disabled = true;
+    byId('coupler-dialog-error').hidden = true;
+    try {
+      await switchCoupler(bus);
+    } catch (error) {
+      byId('coupler-dialog-error').textContent = error.message || '切换耦合器失败。';
+      byId('coupler-dialog-error').hidden = false;
+      button.disabled = false;
+    }
+  });
+  byId('coupler-dialog-disconnect').addEventListener('click', async () => {
+    byId('coupler-dialog').close();
+    await changeConnection(true);
+  });
+  byId('coupler-dialog').addEventListener('cancel', event => {
+    if (!connection || !connection.bus) event.preventDefault();
   });
   function changeProject() {
     projectAddresses[activeProject] = plcAddress.value;
     activeProject = byId('project-select').value;
     plcAddress.value = projectAddresses[activeProject];
-    syncCouplerField();
     byId('password').value = '';
     byId('connection-error').hidden = true;
     updateDebugPassword();
   }
   byId('project-select').addEventListener('change', changeProject);
-  syncCouplerField();
-  syncLoginCouplerCards();
-  syncActiveCouplerButtons();
   function openConnection() {
     const dialog = byId('connection-dialog');
     updateDebugPassword();
@@ -6455,37 +6628,12 @@
   });
   byId('active-coupler').addEventListener('change', async () => {
     const bus = byId('active-coupler').value;
-    if (!connection || connection.project !== 'mega' || connection.state !== 'connected') return;
+    if (!bus) return;
     try {
-      const response = await fetch('/coupler', {
-        method: 'POST', headers: {...headers, 'Content-Type': 'application/json'},
-        body: JSON.stringify({bus})
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || '切换耦合器失败。');
-      generation++;
-      overviewQueryActive = false;
-      overviewQueryRevision++;
-      setLiveStatus('待采集');
-      cellLayouts.clear();
-      retainedMeasurements.clear();
-      applyLiveValues({});
-      discovery = {state: 'idle', devices: []};
-      renderedDevices = '';
-      currentDevices = [];
-      selectedDeviceKey = null;
-      renderDeviceTree([]);
-      renderCurrentDevice();
-      byId('firmware').value = '';
-      displayFirmwareName();
-      renderDiscoveryCount();
-      closeTerminal();
-      renderConnection(result);
-      showToast('已选择耦合器 ' + bus + '（' + (couplerNames[bus] || '') + '），后续操作只作用于该耦合器。');
+      await switchCoupler(bus);
     } catch (error) {
-      byId('active-coupler').value = connection && connection.bus ? connection.bus : '21';
+      byId('active-coupler').value = connection && connection.bus ? connection.bus : '';
       showToast(error.message || '切换耦合器失败。', 'error');
-      syncActiveCouplerButtons();
     }
   });
   async function changeConnection(disconnect) {
@@ -6496,8 +6644,7 @@
         method:'POST', headers:{...headers, 'Content-Type':'application/json'},
         body:disconnect ? undefined : JSON.stringify({
           address:byId('address').value, password:byId('password').value,
-          project:byId('project-select').value,
-          bus:byId('project-select').value === 'mega' ? byId('coupler-select').value : undefined
+          project:byId('project-select').value
         })
       });
       const result = await response.json();
@@ -6587,16 +6734,39 @@
       renderConnection(connection);
     }
   });
+  function renderUserChip() {
+    const admin = operatorLevel === 2;
+    const t = text => language === 'en' ? translateTextValue(text) : text;
+    for (const id of ['user-avatar', 'user-dialog-avatar']) {
+      const avatar = byId(id);
+      avatar.textContent = admin ? 'admin' : 'user';
+      avatar.classList.toggle('admin', admin);
+    }
+    byId('user-chip-name').textContent = t(admin ? '管理员' : '普通用户');
+    byId('user-chip-role').textContent = t(admin ? '用户管理' : '管理员登录');
+    byId('user-dialog-title').textContent = t(admin ? '用户管理' : '用户');
+    byId('user-dialog-role').textContent = t(admin ? '管理员' : '普通用户');
+    byId('user-dialog-login').hidden = admin;
+    byId('user-dialog-password').hidden = !admin;
+    byId('user-dialog-logout').hidden = !admin;
+    byId('user-menu-button').title = t(admin ? '打开用户管理' : '管理员登录');
+  }
+  function openUserDialog() {
+    if (operatorLevel !== 2) {
+      openOperatorDialog(false);
+      return;
+    }
+    renderUserChip();
+    byId('user-dialog').showModal();
+  }
   function setOperatorLevel(level, token = '') {
     operatorLevel = level;
     const admin = level === 2;
     if (admin) headers['X-Operator-Token'] = token;
     else delete headers['X-Operator-Token'];
-    byId('operator-level').textContent = admin ? '2 级 · 管理' : '1 级 · 查看';
-    byId('operator-login').hidden = admin;
-    byId('operator-password').hidden = !admin;
-    byId('operator-logout').hidden = !admin;
+    if (!admin && byId('user-dialog').open) byId('user-dialog').close();
     for (const element of document.querySelectorAll('[data-level-two]')) element.hidden = !admin;
+    renderUserChip();
     if (!admin) {
       if (['parameters', 'upgrade'].includes(activeModule)) selectModule('data', true);
       if (dataView === 'command') selectDataView('overview');
@@ -6629,8 +6799,20 @@
     byId('operator-dialog').showModal();
     byId('operator-secret').focus();
   }
-  byId('operator-login').addEventListener('click', () => openOperatorDialog(false));
-  byId('operator-password').addEventListener('click', () => openOperatorDialog(true));
+  byId('user-menu-button').addEventListener('click', openUserDialog);
+  byId('user-dialog-close').addEventListener('click', () => byId('user-dialog').close());
+  byId('user-dialog-login').addEventListener('click', () => {
+    byId('user-dialog').close();
+    openOperatorDialog(false);
+  });
+  byId('user-dialog-password').addEventListener('click', () => {
+    byId('user-dialog').close();
+    openOperatorDialog(true);
+  });
+  byId('user-dialog-help').addEventListener('click', () => {
+    byId('user-dialog').close();
+    openPackageHelp();
+  });
   byId('operator-cancel').addEventListener('click', () => byId('operator-dialog').close());
   byId('operator-dialog').addEventListener('close', () => {
     afterOperatorSignIn = null;
@@ -6667,7 +6849,7 @@
       setOperatorLevel(2, result.token);
       byId('operator-dialog').close();
       if (afterSignIn) afterSignIn();
-      else byId('operator-password').focus();
+      else byId('user-menu-button').focus();
       if (change) showToast('管理员密码已修改。');
     } catch (problem) {
       error.textContent = problem.message || '无法完成管理员操作。';
@@ -6677,12 +6859,14 @@
       byId('operator-cancel').disabled = false;
     }
   });
-  byId('operator-logout').addEventListener('click', async () => {
+  byId('user-dialog-logout').addEventListener('click', async () => {
     try {
       const response = await fetch('/operator/logout', {method: 'POST', headers});
       if (!response.ok) throw new Error();
       setOperatorLevel(1);
-      byId('operator-login').focus();
+      byId('user-dialog').close();
+      byId('user-menu-button').focus();
+      showToast('已退出管理员登录。');
     } catch {
       showToast('无法完成管理员操作。', 'error');
     }
@@ -6803,11 +6987,11 @@
   loadMeasurementRules();
   renderCapture();
   updateStorageControls();
-  byId('open-package-help').addEventListener('click', openPackageHelp);
   byId('close-package-help').addEventListener('click', () => byId('package-help').close());
   for (const id of ['language-select', 'package-language', 'login-language']) {
     byId(id).addEventListener('change', event => applyLanguage(event.target.value));
   }
+  renderUserChip();
   applyLanguage(language);
 </script>
 </body>
