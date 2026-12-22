@@ -1,0 +1,31 @@
+VAR
+    FilterPn : AsynCom_PN_1;
+    FilterFb : AXL_CAN_Para29_3;
+    FilterCom : ASYN_UDT_COM;
+    FilterBusy : BOOL;
+    FilterRanges : CAN_ARR_29BitFilterRange;
+    FilterNode : DWORD;
+    FilterMode : BYTE;
+    FilterIndex : INT;
+    FilterRangeSlot : INT;
+    FilterSource : INT;
+    FilterBase : UDINT;
+    FilterCluster : UDINT;
+    FilterRequestedKey : UDINT;
+    FilterPrevious : UDINT;
+    FilterLease : TON;
+    FilterTimeout : TON;
+    FilterBackoff : TON;
+    FilterRetry : INT;
+    FilterReset : BOOL;
+    FilterRejected : BOOL;
+    CanFilterState : USINT { Opc };
+    CanFilterKey : UDINT { Opc };
+    CanFilterDiag : WORD { Opc };
+    CanFilterPnRead : DWORD { Opc };
+    CanFilterPnWrite : DWORD { Opc };
+END_VAR
+
+VAR_GLOBAL
+    CanFilterRequest : UDINT { InputPort };
+END_VAR

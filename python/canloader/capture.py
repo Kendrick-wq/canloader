@@ -48,6 +48,8 @@ def capture_frames(folder, seconds, can):
     frames = 0
     try:
         can.start()
+        if getattr(can, "wait_receive_all", None):
+            can.wait_receive_all()
         started = time.monotonic()
         with TemporaryFile(mode="w+", dir=folder, encoding="utf-8", newline="") as output:
             writer = csv.writer(output)

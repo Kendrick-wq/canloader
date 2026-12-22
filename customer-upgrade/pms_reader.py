@@ -52,6 +52,7 @@ def decode_pd(raw: bytes, header: int = 6):
 class Reader:
     def __init__(self, station=None):
         self.station = station
+        self.previous_station_input = None
         self.channel = grpc.insecure_channel("unix:/run/plcnext/grpc.sock")
         self.stub = data_access_grpc.IDataAccessServiceStub(self.channel)
 
@@ -67,13 +68,24 @@ class Reader:
         if self.station:
             items = reply._ReturnValue
             if len(items) != 3 or any(item.Error for item in items):
+                self.previous_station_input = None
                 raise RuntimeError(f"{self.station}: PMS GDS mapping unavailable")
             data, valid, iops = (item.Value for item in items)
-            if not valid.BoolValue or not (iops.Uint16Value & 0x80):
+            iops_good = bool(iops.Uint16Value & 0x80)
+            # This customer image maps CAN IOPS only for bess1. For unmapped
+            # ports require valid AR and a new, running input box.
+            check_for_changes = self.station in {"bess2", "bess3"} and iops.Uint16Value == 0
+            if not valid.BoolValue or not (iops_good or check_for_changes):
+                self.previous_station_input = None
                 raise RuntimeError(f"{self.station}: PROFINET CAN input invalid")
             raw = bytes(e.Uint8Value & 255 for e in data.ArrayValue.ArrayElements)
             if len(raw) != 64:
+                self.previous_station_input = None
                 raise RuntimeError(f"{self.station}: expected 64-byte CAN input")
+            previous, self.previous_station_input = self.previous_station_input, raw
+            if check_for_changes and (previous is None or raw == previous or raw[0] & 3
+                                      or raw[1] & 8 or not 1 <= raw[2] <= 19):
+                return []
             # Bytes past the current frame count can contain old PDO data.
             return decode_pd(raw, 6)[:raw[2]]
         frames = []

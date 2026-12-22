@@ -7,6 +7,30 @@
 
 旧的 AXC F 2152 工程和早期 CanDuplex 归档已清理；需要历史版本时从 Git 历史恢复。
 
+## Mega Power 参数任务临时过滤版
+
+运行 `python customer-upgrade/mega_param_project.py`，在 PLCnext Engineer 2026 中打开
+`dist/mega-power-auto/MegaPower-PN-24-ParamAuto.pcwex` 并重建。生成器从仓库原工程读取硬件和端口映射，
+合并 `CanReceive.st/.var` 和 `ParamFilter.st/.var`，同时设置 ESM 和三站 PROFINET 为 1 ms。
+用 `python customer-upgrade/build_mega_driver.py "<新工程的 PCWE 目录>" --output-dir dist/mega-power-auto`
+打包。构建控制台时使用该目录的 `mega-3152-bess.tar.gz`，保留包内的 `selected_history` 标记。
+
+| 站点 | 程序 | CAN 模块节点 |
+|---|---|---|
+| 21 | main12 | 14 |
+| 22 | main13 | 34 |
+| 23 | main14 | 54 |
+
+三站持续处理模块握手，采集端只启用选中站的历史写入。每次进入、查询、写入或退出参数配置时，
+选中站用 `AXL_CAN_Para29_3` 临时接收目标簇发往 C8 或 FF 的参数回复（功能 3、6、9，索引 0B–0E）。
+收到功能块确认且 FIFO 排空后才开始发送。任务结束恢复接收所有 ID，空闲等待下一次操作期间不保持过滤。
+超过 15 秒未续期时 PLC 自行尝试恢复。此机制不改变 BCMU 的配置状态。
+
+检查任务 `result.json` 的 `rx_before`、`rx_filtered`、`rx_after` 和 `filter_restored`。
+比较过滤期间的 `fifo_overruns` 增量，分开检查 `history_misses` 和 `queue_drops`。
+若恢复未确认，先核查 `CanFilterState`（0 正常、2 已过滤、6 恢复失败）、`CanFilterDiag`、
+`CanFilterPnRead` 和 `CanFilterPnWrite`，不要重发结果不明的参数写入命令。
+
 
 ## Runtime 24.0.9 LTS（AXC F 3152）
 

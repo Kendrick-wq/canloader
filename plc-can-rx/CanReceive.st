@@ -129,6 +129,14 @@ CanRxReady := CanComm.xActive AND NOT CanComm.xError
 CanRxDiag := CanComm.wDiagCode;
 CanRxAddDiag := CanComm.wAddDiagCode;
 CanRxBusOff := CanComm.xCC_BusOff;
+IF CanComm.xCAIN_OVR AND NOT CanFifoPrev THEN
+    CanFifoOverruns := CanFifoOverruns + UDINT#1;
+END_IF;
+IF CanComm.xCC_OVR AND NOT CanControllerPrev THEN
+    CanControllerOverruns := CanControllerOverruns + UDINT#1;
+END_IF;
+CanFifoPrev := CanComm.xCAIN_OVR;
+CanControllerPrev := CanComm.xCC_OVR;
 CanRxOverrunNow := CanComm.xCAIN_OVR OR CanComm.xCC_OVR
                    OR (CanComm.wDiagCode = WORD#16#C420);
 IF CanRxOverrunNow AND NOT CanRxOverrunPrevious THEN
@@ -137,6 +145,17 @@ END_IF;
 CanRxOverrunPrevious := CanRxOverrunNow;
 CanRxOverrun := CanRxOverrun OR CanRxOverrunNow;
 CanRxModulePending := CanComm.usiReceiveBufferCount;
+(* Byte 3 high nibble changes when the module presents the next input box.
+   Count boxes independently from the operator's history selection. *)
+IF CanRxReady AND (CanInputCopy[2] > BYTE#0) THEN
+    IF NOT CanRxBoxValid OR (CanRxBoxId <> (CanInputCopy[3] AND BYTE#16#F0)) THEN
+        CanRxBoxes := CanRxBoxes + UDINT#1;
+        CanRxBoxId := CanInputCopy[3] AND BYTE#16#F0;
+        CanRxBoxValid := TRUE;
+    END_IF;
+ELSIF NOT CanRxReady THEN
+    CanRxBoxValid := FALSE;
+END_IF;
 IF CanRxModulePending > CanRxModuleHighWater THEN
     CanRxModuleHighWater := CanRxModulePending;
 END_IF;
@@ -202,7 +221,8 @@ CanTxReady := CanRxReady AND NOT CanTxFault AND NOT CanTxTimer.Q
 
 CanBatchSlotsFree := TRUE;
 IF CanTxReady THEN
-    FOR CanSlot := 1 TO 199 DO
+    (* Only slots 1..32 are owned by the batch sender. *)
+    FOR CanSlot := 1 TO 32 DO
         IF CanData.arrMessagesSend[CanSlot].xUsed THEN
             CanBatchSlotsFree := FALSE;
             EXIT;
@@ -212,7 +232,10 @@ END_IF;
 CanBatchReady := CanTxReady AND CanBatchSlotsFree;
 
 FOR CanSlot := 0 TO 199 DO
-    IF CanData.arrMessagesReceive[CanSlot].xUsed THEN
+    (* Always drain inactive stations. Never leave a full FB array on a switch. *)
+    IF CanRxHistoryMuted AND CanData.arrMessagesReceive[CanSlot].xUsed THEN
+        CanData.arrMessagesReceive[CanSlot].xUsed := FALSE;
+    ELSIF CanData.arrMessagesReceive[CanSlot].xUsed THEN
         CanRxFrame := CanData.arrMessagesReceive[CanSlot];
         CanData.arrMessagesReceive[CanSlot].xUsed := FALSE;
 

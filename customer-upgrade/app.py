@@ -42,7 +42,7 @@ from canloader import telemetry_cache
 from canloader.telemetry import ADSC_INDICES
 from canloader.work_state import work_state_frame
 from debug_login import load_debug_login
-from live_data import CanFeed, index_fields
+from live_data import CanFeed, OverviewCache, index_fields
 from operator_access import OperatorAccess, valid_password
 from template_parser import TemplateError, parse_template
 
@@ -54,7 +54,7 @@ MAX_TEMPLATE = 4 * 1024 * 1024
 MAX_CAPTURE = 64 * 1024 * 1024
 MAX_TEMPLATE_REQUEST = 4 * ((MAX_TEMPLATE + 2) // 3) + 1024
 PROGRESS = re.compile(r"\bProgress (\d+)%, retries=(\d+), elapsed=([\d.]+)s")
-DEVICE_STATUS = re.compile(r"\b(Discovered|Before upgrade|Before reset|After reset): net=(\d+), addr=(\d+).*?\bboot=([^,\s]+), app=([^,\s]+)")
+DEVICE_STATUS = re.compile(r"\b(Discovered|Device status|Before upgrade|Before reset|After reset): net=(\d+), addr=(\d+).*?\brun_model=(\d+), run_state=(\d+), boot=([^,\s]+), app=([^,\s]+)")
 DRIVER_INSTALL_REQUIRED = 3
 REMOTE = "/opt/canloader"
 UPGRADE_LOG = re.compile(r"upgrade-(?:[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}(?:_[0-9]+)?|latest|previous)\.log")
@@ -80,6 +80,7 @@ MEGA_COUPLERS = {
     "23": ("bess3", "Arp.Plc.Eclr/main14."),
 }
 DEFAULT_CAN_PREFIX = "Arp.Plc.Eclr/main12."
+MEGA_OVERVIEW_PROJECTS = {"MegaPower-PN-24-Overview", "MegaPower-PN-24-UpgradeFilter"}
 
 
 @lru_cache(maxsize=4)
@@ -136,6 +137,7 @@ class Job:
         self.cancel_requested = Event()
         self.lines = []
         self.devices = {}
+        self.device_misses = {}
         self.transfers = {}
         self.values = dict(state="running", progress=None, retries=0, elapsed=0)
         self.deployment_id = secrets.token_hex(8) if discover else None
@@ -150,11 +152,27 @@ class Job:
             if progress := PROGRESS.search(line):
                 percent, retries, elapsed = progress.groups()
                 self.values.update(progress=int(percent), retries=int(retries), elapsed=float(elapsed))
+            if stage := re.search(r"\bBCMU_STAGE (transmit|flashing|checking|verified)$", line.rstrip()):
+                if self.net == 0 and not self.discover:
+                    self.values["bcmuStage"] = stage[1]
             if device := DEVICE_STATUS.search(line):
-                phase, net, address, boot, app = device.groups()
+                phase, net, address, model, state, boot, app = device.groups()
                 key = (int(net), int(address))
-                self.devices[key] = dict(net=key[0], address=key[1], boot=boot, app=app, phase=phase)
+                if phase == "Device status":
+                    phase = self.devices.get(key, {}).get("phase", phase)
+                self.devices[key] = dict(net=key[0], address=key[1], boot=boot, app=app, phase=phase,
+                                         runModel=int(model), runState=int(state), responding=True)
             self.values.update(values)
+
+    def refresh_devices(self, readings):
+        with self.lock:
+            fresh = {(d["net"], d["address"]): dict(d, responding=True) for d in readings}
+            missed = {key: self.device_misses.get(key, 0) + 1 for key in self.devices if key not in fresh}
+            for key, count in missed.items():
+                if count < 3:
+                    fresh[key] = dict(self.devices[key], responding=False)
+            self.devices = fresh
+            self.device_misses = {key: count for key, count in missed.items() if key in fresh}
 
     def request_cancel(self):
         with self.lock:
@@ -218,16 +236,29 @@ class DeviceConnection:
         self.pms_mode = False
         self.program_name = ""
 
+    def selected_coupler(self):
+        if self.bus not in MEGA_COUPLERS:
+            raise RuntimeError("请先选择一个耦合器。")
+        return MEGA_COUPLERS[self.bus]
+
+    def reader_command(self, command, *, wait=3):
+        if self.project != "mega":
+            return command
+        self.selected_coupler()
+        # A previous SSH channel may take a control tick to notice EOF.
+        # Lock the existing directory without creating files on the PLC.
+        return f"flock -E 75 -w {wait} {quote(REMOTE + '/runtime')} env {command}"
+
     @property
     def pms_station_arg(self):
         if self.project != "mega":
             return ""
-        return " --station " + MEGA_COUPLERS[self.bus or "21"][0]
+        return " --station " + self.selected_coupler()[0]
 
     @property
     def can_prefix(self):
         if self.project == "mega":
-            return MEGA_COUPLERS.get(self.bus or "21", ("", DEFAULT_CAN_PREFIX))[1]
+            return self.selected_coupler()[1]
         return DEFAULT_CAN_PREFIX
 
     def environment(self, refresh=False):
@@ -771,6 +802,11 @@ class ParamJob:
                 try:
                     with files.open(f"{folder}/result.json", "rb") as source:
                         self.result = json.loads(source.read().decode(errors="replace"))
+                    if "rx_after" in self.result:
+                        logging.info("Parameter job %s %s RX before=%s filtered=%s after=%s restored=%s", self.job_id,
+                                     self.result.get("prefix"), self.result.get("rx_before"),
+                                     self.result.get("rx_filtered"), self.result["rx_after"],
+                                     self.result.get("filter_restored"))
                 except OSError:
                     if not self.cancelled.is_set():
                         raise RuntimeError(error or "PLC parameter job returned no result.")
@@ -1125,6 +1161,7 @@ class LocalServer(ThreadingHTTPServer):
         self.param_job = None
         self.maintenance_job = None
         self.parameter_busy = False
+        self.device_refreshing = False
         self.lock = Lock()
 
     def busy(self):
@@ -1132,6 +1169,7 @@ class LocalServer(ThreadingHTTPServer):
                 or self.param_job is not None and self.param_job.state in {"starting", "running"}
                 or self.maintenance_job is not None and self.maintenance_job.state in {"starting", "running"}
                 or self.parameter_busy
+                or self.device_refreshing
                 or self.job is not None and self.job.snapshot()["state"] in {"running", "cancelling", "unknown"}
                 or self.discovery is not None and self.discovery.snapshot()["state"] == "running")
 
@@ -1190,6 +1228,12 @@ class LocalServer(ThreadingHTTPServer):
             ],
         }
 
+    def check_station(self, device, bus):
+        if device is None or self.device is not device or not device.connected():
+            raise RuntimeError("PLC 连接已变化，请重试。")
+        if device.project == "mega" and (bus not in MEGA_COUPLERS or bus != device.bus):
+            raise RuntimeError("耦合器已变化，请重新选择目标站。")
+
     def start_params(self, job):
         device = self.device
         if device is not None and device.pms_mode:
@@ -1200,8 +1244,7 @@ class LocalServer(ThreadingHTTPServer):
         with self.lock:
             if self.busy():
                 raise RuntimeError("PLC 正在执行其他操作。")
-            if device is None or self.device is not device or not device.connected():
-                raise RuntimeError("PLC 连接已变化，请重试。")
+            self.check_station(device, job.get("bus"))
             if str(job.get("action", "write")).lower() == "write":
                 requested = job["segments"][0]
                 if not isinstance(requested, dict) or type(requested.get("segment")) is not int:
@@ -1215,6 +1258,8 @@ class LocalServer(ThreadingHTTPServer):
             job_id = secrets.token_hex(12)
             command = (f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} "
                        f"--params {job_id} --release {status['release']} --prefix {quote(device.can_prefix)}")
+            if device.project == "mega":
+                command = device.reader_command(command)
             self.param_job = ParamJob(device.client, job_id, job, command)
             return self.param_job.snapshot()
 
@@ -1259,7 +1304,7 @@ class LocalServer(ThreadingHTTPServer):
                 return {"state": "idle"}
             return self.storage_session.status()
 
-    def active_query(self, main, length, address=80):
+    def active_query(self, main, length, address=80, bus=None):
         device = self.device
         if device is not None and device.pms_mode:
             raise RuntimeError("当前为 PMS 监控模式，不能发送主动查询。")
@@ -1269,8 +1314,11 @@ class LocalServer(ThreadingHTTPServer):
         with self.lock:
             if self.busy():
                 raise RuntimeError("PLC 正在执行其他操作。")
-            if device is None or self.device is not device or not device.connected():
-                raise RuntimeError("PLC 连接已变化，请重试。")
+            self.check_station(device, bus)
+            if self.can_feed is not None and self.can_feed.cluster is not None and (
+                self.can_feed.cluster != address or not self.can_feed.filter_ready
+            ):
+                raise RuntimeError("正在切换电池簇，请等实时接收就绪后再查询。")
             command = (f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} "
                        f"--query {main},0,{length},{int(address)} --release {status['release']} "
                        f"--prefix {quote(device.can_prefix)}")
@@ -1287,7 +1335,7 @@ class LocalServer(ThreadingHTTPServer):
                 result.update(cellsPerBmu=int(match[2]), totalCells=int(match[3]))
             return result
 
-    def send_work_state(self, action, address):
+    def send_work_state(self, action, address, bus=None):
         frame = work_state_frame(action, address)
         device = self.device
         if device is not None and device.pms_mode:
@@ -1298,8 +1346,7 @@ class LocalServer(ThreadingHTTPServer):
         with self.lock:
             if self.busy():
                 raise RuntimeError("PLC 正在执行其他操作。")
-            if device is None or self.device is not device or not device.connected():
-                raise RuntimeError("PLC 连接已变化，请重试。")
+            self.check_station(device, bus)
             self.parameter_busy = True
         try:
             destination = (frame.can_id >> 8) & 0xFF
@@ -1444,10 +1491,15 @@ class LocalServer(ThreadingHTTPServer):
 
     def start_viewer_reader(self):
         device = self.device
+        if not device or not device.connected():
+            raise RuntimeError("请先连接 PLC。")
+        bus = device.bus
+        if device.project == "mega":
+            device.selected_coupler()
         if device.pms_mode:
             grpc_dir, dependencies = ensure_pms_reader(device)
             with self.lock:
-                if self.device is not device or not device.connected():
+                if self.device is not device or device.bus != bus or not device.connected():
                     raise RuntimeError("PLC 连接已变化，请重试。")
                 self.viewer_reader = (device, f"PYTHONPATH={quote(grpc_dir + ':' + dependencies)} "
                                               f"python3 -B -u {quote(REMOTE + '/runtime/pms_reader.py')}{device.pms_station_arg}")
@@ -1459,7 +1511,7 @@ class LocalServer(ThreadingHTTPServer):
         command = (f"CANLOADER_PLC_PREFIX={quote(device.can_prefix)} "
                    f"PYTHONPATH={quote(':'.join(paths))} python3 -B -u -m canloader.telemetry")
         with self.lock:
-            if self.device is not device or not device or not device.connected():
+            if self.device is not device or device.bus != bus or not device.connected():
                 raise RuntimeError("PLC 连接已变化，请重试。")
             self.viewer_reader = (device, command)
 
@@ -1494,30 +1546,34 @@ class LocalServer(ThreadingHTTPServer):
             return {"state": "deploying", "id": job.deployment_id}
 
     def start_capture(self, seconds, *, prepare_runtime=True):
-        if self.device and self.device.pms_mode:
-            grpc_dir, dependencies = ensure_pms_reader(self.device)
+        device = self.device
+        if not device or not device.connected():
+            raise RuntimeError("请先连接 PLC。")
+        bus = device.bus
+        if device.pms_mode:
+            grpc_dir, dependencies = ensure_pms_reader(device)
             with self.lock:
-                if not self.device or not self.device.connected():
+                if self.device is not device or device.bus != bus or not device.connected():
                     raise RuntimeError("请先连接 PLC。")
                 if self.busy():
                     raise RuntimeError("PLC 正在执行其他操作。")
                 self.stop_can_feed()
                 command = (f"PYTHONPATH={quote(grpc_dir + ':' + dependencies)} python3 -B -u "
                            f"{quote(REMOTE + '/runtime/pms_reader.py')}{self.device.pms_station_arg} --capture {int(seconds)}")
-                self.capture = CaptureJob(self.device.client, command, seconds)
+                self.capture = CaptureJob(device.client, device.reader_command(command), seconds)
                 return self.capture.snapshot()
         status = self.environment_status() if prepare_runtime else self.environment_status(prepare_runtime=False)
         if not status["ready"]:
             raise RuntimeError("运行环境缺少" + "、".join(status["missing"]) + "，请先下载依赖。")
         with self.lock:
-            if not self.device or not self.device.connected():
+            if self.device is not device or device.bus != bus or not device.connected():
                 raise RuntimeError("请先连接 PLC。")
             if self.busy():
                 raise RuntimeError("PLC 正在执行其他操作。")
             self.stop_can_feed()
             command = (f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} "
                        f"--capture {int(seconds)} --prefix {quote(device.can_prefix)}")
-            self.capture = CaptureJob(self.device.client, command, seconds)
+            self.capture = CaptureJob(device.client, device.reader_command(command), seconds)
             return self.capture.snapshot()
 
     def capture_status(self):
@@ -1565,13 +1621,15 @@ class LocalServer(ThreadingHTTPServer):
             self.can_feed.close()
             self.can_feed = None
 
-    def can_data(self, address, token, *, administrator=True, interval=5):
+    def can_data(self, address, token, *, administrator=True, interval=5, bus=None, view="detail"):
         with self.lock:
             if self.template_token != token:
                 return {"state": "template-required"}
             if not self.device or not self.device.connected():
                 self.stop_can_feed()
                 return {"state": "disconnected"}
+            if self.device.project == "mega" and (not bus or bus != self.device.bus):
+                return {"state": "station-changed"}
             if self.busy():
                 return {"state": "paused"}
             scan = self.discovery
@@ -1582,11 +1640,25 @@ class LocalServer(ThreadingHTTPServer):
             if not command:
                 return {"state": "query-required"}
             feed = self.can_feed
-            if feed is None or feed.interval != interval or feed.stopped.is_set() or (
+            filtered = self.device.project == "mega" and not self.device.pms_mode and (
+                select_driver(ASSETS, "mega")[1] in MEGA_OVERVIEW_PROJECTS
+            )
+            cluster = address if filtered else None
+            overview = None
+            if filtered:
+                scope = (self.device, self.device.bus, token)
+                cache = getattr(self, "overview_cache", None)
+                if cache is None or cache[0] != scope:
+                    cache = self.overview_cache = (scope, OverviewCache())
+                overview = cache[1]
+            if feed is None or feed.overview is not overview or feed.interval != interval or feed.stopped.is_set() or (
                     feed.retry_after is not None and feed.retry_after <= time.monotonic()):
                 self.stop_can_feed()
-                feed = self.can_feed = CanFeed(self.device.client, command, self.template_index, interval)
-            return feed.snapshot(address)
+                if cluster is not None:
+                    command = f"CANLOADER_VIEW_CLUSTER={cluster} " + command
+                feed = self.can_feed = CanFeed(self.device.client, self.device.reader_command(command, wait=25 if filtered else 3),
+                                               self.template_index, interval, cluster, overview)
+            return feed.snapshot(address, overview_only=view != "detail", summary=view == "summary")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1660,13 +1732,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         if self.path == "/":
             page = (ASSETS / "index.html").read_text(encoding="utf-8")
+            filtered = select_driver(ASSETS, "mega")[1] in MEGA_OVERVIEW_PROJECTS
+            page = page.replace("__MEGA_FILTERED__", "yes" if filtered else "no")
             address = self.server.debug_login[0] if self.server.debug_login else ""
             page = page.replace("__UPGRADE_TOKEN__", self.server.token).replace("__DEBUG_PLC_ADDRESS__", address)
             return self.send_data(200, page.encode(), "text/html; charset=utf-8")
         if not self.permitted():
             return self.send_error(403)
         admin = self.server.operator.authorized(self.headers.get("X-Operator-Token", ""))
-        data_poll = re.fullmatch(r"/can-data\?(8[0-8])&([0-9a-f]{32})(?:&interval=(1|2|5|10|30))?", self.path)
+        data_poll = re.fullmatch(r"/can-data\?(8[0-8])&([0-9a-f]{32})(?:&interval=(1|2|5|10|30))?(?:&bus=(2[123]))?(?:&view=(overview|detail|summary))?", self.path)
         status_poll = re.fullmatch(r"/status\?(\d{1,8})", self.path)
         capture_download = CAPTURE_DOWNLOAD.fullmatch(self.path)
         if not admin and self.path not in self.VIEWER_GET and not data_poll and not status_poll and not capture_download:
@@ -1674,7 +1748,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/measurement-rules":
             return self.send_json(200, load_measurement_rules())
         if data_poll:
-            return self.send_json(200, self.server.can_data(int(data_poll[1]), data_poll[2], administrator=admin, interval=int(data_poll[3] or 5)))
+            return self.send_json(200, self.server.can_data(int(data_poll[1]), data_poll[2], administrator=admin,
+                                                           interval=int(data_poll[3] or 5), bus=data_poll[4],
+                                                           view=data_poll[5] or "detail"))
         if self.path == "/capture/status":
             return self.send_json(200, self.server.capture_status())
         if self.path == "/deployment-package":
@@ -1857,6 +1933,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"state": "ready"})
             except Exception as exc:
                 return self.send_json(409, {"error": str(exc)})
+        if self.path == "/discover/refresh":
+            return self.refresh_discovery()
         if self.path == "/measurement-rules":
             try:
                 size = int(self.headers.get("Content-Length", 0))
@@ -1951,7 +2029,7 @@ class Handler(BaseHTTPRequestHandler):
             except (KeyError, TypeError, ValueError):
                 return self.send_json(400, {"error": "请选择有效的 BCMU 指令和目标。"})
             try:
-                return self.send_json(200, self.server.send_work_state(action, address))
+                return self.send_json(200, self.server.send_work_state(action, address, data.get("bus")))
             except Exception as exc:
                 return self.send_json(409, {"error": str(exc)})
         if self.path == "/query":
@@ -1969,7 +2047,7 @@ class Handler(BaseHTTPRequestHandler):
             if main not in (72, 75, 96, 97, *ADSC_INDICES):
                 return self.send_json(403, {"error": "This index does not support active queries."})
             try:
-                return self.send_json(200, self.server.active_query(main, length, address))
+                return self.send_json(200, self.server.active_query(main, length, address, data.get("bus")))
             except Exception as exc:
                 return self.send_json(409, {"error": str(exc)})
         if self.path == "/export-csv":
@@ -2078,6 +2156,39 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.job = None
             result = device.snapshot()
         return self.send_json(200, result)
+
+    def refresh_discovery(self):
+        with self.server.lock:
+            device = self.server.device
+            scan = self.server.discovery
+            if (self.server.busy() or not scan or scan.snapshot()["state"] != "success"
+                    or not scan.reader_command or not device or not device.connected() or device.pms_mode
+                    or self.server.can_feed is not None):
+                return self.send_json(200, {"state": "paused"})
+            archive, _ = select_driver(ASSETS, device.project)
+            release = hashlib.sha256(archive.read_bytes()).hexdigest()
+            command = device.reader_command(
+                f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} "
+                f"--refresh-devices {release} --prefix {quote(device.can_prefix)}", wait=0)
+            self.server.device_refreshing = True
+        try:
+            _, output, error = device.client.exec_command(command, timeout=12)
+            result = output.read()
+            details = error.read()
+            code = output.channel.recv_exit_status()
+            if code:
+                raise RuntimeError(details.decode(errors="replace").strip() or f"PLC 查询退出码 {code}")
+            readings = json.loads(result)
+            with self.server.lock:
+                if self.server.device is device and self.server.discovery is scan:
+                    scan.refresh_devices(readings)
+            return self.send_json(200, {"state": "success"})
+        except Exception as exc:
+            logging.warning("Device refresh skipped: %s", exc)
+            return self.send_json(200, {"state": "unavailable"})
+        finally:
+            with self.server.lock:
+                self.server.device_refreshing = False
 
     def discover_devices(self, data):
         install = isinstance(data, dict) and data.get("install") is True

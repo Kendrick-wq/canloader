@@ -9,12 +9,14 @@ from threading import Event, Lock, Thread
 import time
 
 from canloader.telemetry import ADSC_INDICES, telemetry_key
+from canloader.telemetry_cache import OVERVIEW_MAINS
 
 
 INTEGER_TYPE = re.compile(r"([USiI])(8|16|32|64)(?:R)?", re.I)
 SUB_INDEX = re.compile(r"(\d+)(?:\s*[-–~～]\s*(\d+))?")
 UNIT = re.compile(r"单位\s*[:：]\s*(?:(\d+(?:\.\d+)?)\s*)?([^\s，。；;,）)(（]+)", re.I)
 MAX_BATCH_LINE = 1024 * 1024
+SUMMARY_FIELDS = frozenset({"80:3", "80:0", "80:1", "93:0", "93:15", "80:5", "50:1", "80:13"})
 
 
 def index_fields(workbook):
@@ -80,11 +82,58 @@ def decode_frame(index, can_id, payload):
     return (address, decoded) if decoded else None
 
 
+class OverviewCache:
+    def __init__(self):
+        self.values = {}
+        self.seen_clusters = {}
+        self.lock = Lock()
+
+    def update(self, index, frames, now):
+        entries = []
+        sources = set()
+        for can_id, data in frames:
+            if can_id & 255 in OVERVIEW_MAINS:
+                payload = bytes.fromhex(data)
+                key = telemetry_key(can_id, payload)
+                if key is None:
+                    continue
+                sources.add(key[0])
+                decoded = decode_frame(index, can_id, payload)
+                if decoded is not None:
+                    entries.append(decoded)
+        with self.lock:
+            self.seen_clusters.update(dict.fromkeys(sources, now))
+            for address, values in entries:
+                self.values.setdefault(address, {}).update(
+                    (key, (value, now)) for key, value in values.items())
+
+    def snapshot(self, address, now):
+        with self.lock:
+            return {key: {"text": value} for key, (value, seen) in self.values.get(address, {}).items()
+                    if now - seen <= 3}
+
+    def clusters(self, now):
+        with self.lock:
+            return {address for address, seen in self.seen_clusters.items() if now - seen <= 3}
+
+    def summary(self, now):
+        with self.lock:
+            return {
+                address: {key: value for key, (value, seen) in self.values.get(address, {}).items()
+                          if key in SUMMARY_FIELDS and now - seen <= 3}
+                for address, seen in self.seen_clusters.items() if now - seen <= 3
+            }
+
+
 class CanFeed:
-    def __init__(self, client, command, index, interval=5):
+    def __init__(self, client, command, index, interval=5, cluster=None, overview=None):
         if interval not in (1, 2, 5, 10, 30):
             raise ValueError("Invalid refresh interval")
         self.interval = int(interval)
+        self.cluster = cluster
+        self.requested_cluster = cluster
+        self.overview = overview
+        self.filter_ready = False
         command = f"CANLOADER_REFRESH={self.interval} " + command
         self.client = client
         self.index = index
@@ -106,15 +155,33 @@ class CanFeed:
             channel = self.channel
             self.values.clear()
         if channel is not None:
-            channel.close()
+            self._stop_channel(channel)
 
-    def snapshot(self, address):
+    def _stop_channel(self, channel):
+        if self.cluster is not None:
+            # Keep reading until the worker exits so it can restore the CAN
+            # filter, release the remote lock, and report its exit status.
+            try:
+                channel.shutdown_write()
+                return
+            except OSError:
+                pass
+        channel.close()
+
+    def snapshot(self, address, *, overview_only=False, summary=False):
         now = time.monotonic()
         with self.lock:
             self.last_request = now
             if self.channel and not self.channel.closed:
                 try:
-                    self.channel.sendall(b".")
+                    if not summary and self.overview is not None and self.requested_cluster != address:
+                        self.channel.sendall(bytes((0xD0 + address - 0x50,)))
+                        self.requested_cluster = address
+                        self.filter_ready = False
+                        self.state = "starting"
+                        self.values.clear()
+                    else:
+                        self.channel.sendall(b".")
                 except OSError:
                     self.stopped.set()
                     self.values.clear()
@@ -122,6 +189,19 @@ class CanFeed:
             result = {"state": self.state, "error": self.error, "clusters": sorted(self.values),
                       "values": {key: {"text": text}
                                  for key, (text, received) in self.values.get(address, {}).items()}}
+            if summary and self.overview is None:
+                result["summary"] = {
+                    source: {key: value for key, (value, seen) in fields.items()
+                             if key in SUMMARY_FIELDS and now - seen <= 30}
+                    for source, fields in self.values.items()
+                    if any(now - seen <= 30 for _, seen in fields.values())
+                }
+        if self.overview is not None:
+            brief = self.overview.snapshot(address, now)
+            result["values"] = brief if overview_only else {**brief, **result["values"]}
+            result["clusters"] = sorted(set(result["clusters"]) | self.overview.clusters(now))
+            if summary:
+                result["summary"] = self.overview.summary(now)
         return result
 
     def clear_measurements(self, address, mains):
@@ -134,14 +214,23 @@ class CanFeed:
                     del values[key]
 
     def read_batches(self, stdout, stderr):
-        while not self.stopped.is_set():
+        while True:
             line = stdout.readline(MAX_BATCH_LINE)
-            if not line or len(line) >= MAX_BATCH_LINE:
-                if not line:
-                    detail = stderr.read(2048).decode(errors="replace").strip()
-                    if detail:
-                        logging.warning("PLC CAN reader: %s", detail)
-                raise RuntimeError("PLC 采集进程已退出或返回了无效数据。")
+            if not line:
+                detail = stderr.read(2048).decode(errors="replace").strip()
+                channel = stdout.channel
+                code = channel.recv_exit_status() if channel.exit_status_ready() else None
+                transport = self.client.get_transport()
+                logging.log(logging.INFO if self.stopped.is_set() else logging.WARNING,
+                            "PLC CAN stream EOF cluster=%s exit=%s ssh_active=%s stderr=%s",
+                            self.cluster, code, bool(transport and transport.is_active()), detail)
+                if self.stopped.is_set():
+                    return
+                if code == 75:
+                    raise RuntimeError("上一条 PLC 采集尚未释放过滤锁。")
+                raise RuntimeError(f"PLC 采集通道提前结束（退出码 {code}）。")
+            if len(line) >= MAX_BATCH_LINE:
+                raise RuntimeError("PLC 采集数据超过单批大小限制。")
             yield json.loads(line)
 
     def run(self, command):
@@ -152,23 +241,32 @@ class CanFeed:
             batches = self.read_batches(stdout, stderr)
             with self.lock:
                 self.channel = channel
-                if self.stopped.is_set():
-                    return
+                stopped = self.stopped.is_set()
+            if stopped:
+                self._stop_channel(channel)
             for batch in batches:
                 if self.stopped.is_set():
-                    break
+                    continue
                 if batch.get("error"):
                     raise RuntimeError(batch["error"])
+                if batch.get("filter") or batch.get("first_frame"):
+                    logging.info("CAN cluster stream: %s", batch.get("filter") or batch["first_frame"])
                 updated = []
                 now = time.monotonic()
+                if self.overview is not None and not self.stopped.is_set():
+                    self.overview.update(self.index, batch.get("overview", ()), now)
                 for can_id, data in batch["frames"]:
                     result = decode_frame(self.index, can_id, bytes.fromhex(data))
                     if result is not None:
                         updated.append(result)
                 with self.lock:
+                    if batch.get("filter"):
+                        self.cluster = batch["filter"]["cluster"]
+                        self.filter_ready = self.cluster == self.requested_cluster
                     if now - self.last_request > 2 * self.interval + 15:
                         self.stopped.set()
-                        break
+                        self._stop_channel(channel)
+                        continue
                     for address, main, start, count in batch.get("expired", []):
                         fields = self.values.get(address, {})
                         for sub in range(start, start + count):
@@ -176,8 +274,13 @@ class CanFeed:
                         if not fields:
                             self.values.pop(address, None)
                     self.last_batch = now
-                    self.state = "ready" if batch["ready"] else "unavailable"
+                    self.state = ("starting" if self.overview is not None and not self.filter_ready
+                                  else "ready" if batch["ready"] else "unavailable")
                     for address, values in updated:
+                        if self.overview is not None and (
+                            not self.filter_ready or address != self.requested_cluster
+                        ):
+                            continue
                         cutoffs = self.measurement_reset_at.get(address, {})
                         self.values.setdefault(address, {}).update(
                             (key, (text, now)) for key, text in values.items()

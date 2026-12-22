@@ -38,6 +38,11 @@ class LoaderError(RuntimeError):
 
 
 BCMU_BOOT_ADDRESS = 0x50
+BCMU_BATCH_SIZES = (32, 16, 8)
+BCMU_CLEAN_SECTIONS_BEFORE_SPEEDUP = 6
+BCMU_SECTION_CONFIRMATION_WINDOW = 0.15
+BCMU_CRC_RETRY_DELAY = 0.30
+BCMU_MIN_SUCCESS_REPLIES = 2
 
 
 @dataclass
@@ -62,6 +67,9 @@ class DeviceRegistry:
 
     def clear(self) -> None:
         self._devices.clear()
+
+    def discard(self, net: int, ecu: int) -> None:
+        self._devices.pop((net, ecu), None)
 
     def update_frame(self, frame: CanFrame) -> Device | None:
         device = parse_device_status(frame)
@@ -98,24 +106,26 @@ def device_status_line(phase: str, device: Device) -> str:
     )
 
 
-def discover_devices(backend, timeout: float, on_device: Callable[[Device], None] | None = None) -> list[Device]:
+def discover_devices(backend, timeout: float, on_device: Callable[[Device], None] | None = None,
+                     *, rounds: int = 2) -> list[Device]:
     devices = DeviceRegistry()
     reported: dict[tuple[int, int], Device] = {}
     backend.drain_frames()
-    # Stagger queries on the same CAN channel, then allow a full final reply window.
-    for net, reply_window in ((0xFF, 0.15), (0, 0.15), (1, 1.0)):
+    # Space bursts so replies from one network do not collide with the next.
+    # Retain replies from both rounds, including devices missed in just one.
+    for net, reply_window in ((0xFF, 0.55), (0, 0.55), (1, 1.2)) * rounds:
+        if hasattr(backend, "renew_param_filter"):
+            backend.renew_param_filter()
         backend.send(search_device(net), timeout=timeout)
         deadline = time.monotonic() + reply_window
-        while True:
-            for frame in backend.drain_frames():
-                device = devices.update_frame(frame)
-                if device is not None and on_device is not None and device != reported.get(device.key):
-                    on_device(device)
-                    reported[device.key] = device
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                break
-            time.sleep(min(remaining, 0.02))
+        while (remaining := deadline - time.monotonic()) > 0:
+            frame = backend.wait_for_frame(min(remaining, 0.05))
+            if frame is None:
+                continue
+            device = devices.update_frame(frame)
+            if device is not None and on_device is not None and device != reported.get(device.key):
+                on_device(device)
+                reported[device.key] = device
     return sorted(devices.all(), key=lambda device: device.key)
 
 
@@ -137,8 +147,12 @@ class CanLoader:
         self.timing = timing or LoaderTiming()
         self.devices = DeviceRegistry()
         self._started_at = time.monotonic()
+        self._status_reported_at = {}
         self._progress = 0
         self._retry_count = 0
+        self._bcmu_batch_level = 0
+        self._bcmu_clean_sections = 0
+        self._bcmu_reply_counts: dict[int, int] | None = None
 
     def _broadcast_bcmu(self, net: int) -> bool:
         return net == 0 and self.target_ecu == 0xFF
@@ -150,6 +164,8 @@ class CanLoader:
         self._started_at = time.monotonic()
         self._progress = 0
         self._retry_count = 0
+        self._bcmu_batch_level = 0
+        self._bcmu_clean_sections = 0
         try:
             self.backend.start()
             self._log_status()
@@ -177,6 +193,11 @@ class CanLoader:
             recovery_needed = True
             self._prepare_target(net)
             flash_targets = {BCMU_BOOT_ADDRESS} if self._broadcast_bcmu(net) else target_addresses
+            if self._broadcast_bcmu(net):
+                self._report_bcmu_stage(net, "transmit")
+                if hasattr(self.backend, "end_param_filter"):
+                    self.backend.end_param_filter()
+                    self.log.info("BCMU transmit confirmed; upgrade receive filter released before flashing")
 
             self._send(
                 enter_load(net, self.target_ecu, self.firmware.section_count)
@@ -186,6 +207,10 @@ class CanLoader:
                 f"sections={self.firmware.section_count}"
             )
             self._wait_target_ready(net, flash_targets)
+            if self._broadcast_bcmu(net):
+                self._report_bcmu_stage(net, "flashing")
+                self.log.info(f"BCMU section confirmation window: {BCMU_SECTION_CONFIRMATION_WINDOW * 1000:.0f} ms")
+            self._log_progress(0)
             if not self._broadcast_bcmu(net):
                 target_addresses.update(device.ecu for device in self.devices.matching(net, self.target_ecu))
             self._sleep(self.timing.load_settle_delay)
@@ -195,13 +220,19 @@ class CanLoader:
             self._finish_upgrade(net, target_addresses)
             completed = True
             self._log_progress(100)
+            if self._broadcast_bcmu(net):
+                self.log.info("BCMU_STAGE verified")
             self.log.info("CAN firmware upgrade completed")
         finally:
             if not completed:
                 self._log_progress(self._progress, failed=True)
             if recovery_needed and net is not None:
                 self._recover_from_failure(net)
-            self.backend.close()
+            try:
+                if hasattr(self.backend, "end_param_filter"):
+                    self.backend.end_param_filter()
+            finally:
+                self.backend.close()
 
     def _enter_transmit(self, net: int) -> None:
         for attempt in range(1, 5):
@@ -255,13 +286,14 @@ class CanLoader:
     def _wait_target_ready(self, net: int, targets: set[int]) -> None:
         deadline = time.monotonic() + self.timing.response_timeout
         next_search = 0.0
+        request = self._flash_status_request(net)
         while time.monotonic() < deadline:
             now = time.monotonic()
             if now >= next_search:
-                self._send(search_device())
+                self._send(request)
                 next_search = now + 0.20
             self._pump()
-            devices = self.devices.matching(net, self.target_ecu)
+            devices = self._flash_devices(net)
             if targets.issubset(device.ecu for device in devices) and all(
                 device.run_model == RUN_LOAD
                 and device.run_state == STATE_LOAD_READY
@@ -271,11 +303,23 @@ class CanLoader:
             self._sleep(self.timing.check_delay)
         raise LoaderError("BMS did not report load-ready state")
 
+    def _flash_devices(self, net: int) -> list[Device]:
+        address = BCMU_BOOT_ADDRESS if self._broadcast_bcmu(net) else self.target_ecu
+        return self.devices.matching(net, address)
+
+    def _report_bcmu_stage(self, net: int, stage: str) -> None:
+        device, = self._flash_devices(net)
+        self._log_device_status("Device status", device)
+        self.log.info(f"BCMU_STAGE {stage}")
+
+    def _flash_status_request(self, net: int) -> CanFrame:
+        return search_device(net) if self._broadcast_bcmu(net) else search_device()
+
     def _flash_sections(self, net: int, targets: set[int]) -> None:
         total = self.firmware.section_count
         for index, section in enumerate(self.firmware.sections, 1):
             is_last = index == total
-            self._flash_section(net, section, is_last, targets if is_last else None)
+            self._flash_section(net, section, is_last, targets if is_last else None, index=index)
             progress = min(99, index * 100 // total)
             if progress > self._progress:
                 self._log_progress(progress)
@@ -293,19 +337,24 @@ class CanLoader:
     def _log_device_status(self, phase: str, device: Device) -> None:
         self.log.info(device_status_line(phase, device))
 
-    def _flash_section(
-        self, net: int, section: FirmwareSection, is_last: bool, final_targets: set[int] | None = None
-    ) -> None:
-        frames = [
-            section_data(net, self.target_ecu, section.data, offset, min(5, len(section.data) - offset))
-            for offset in range(0, len(section.data), 5)
-        ]
-        stage_batch = getattr(self.backend, "stage_batch", None)
-        staged = stage_batch(frames) if stage_batch is not None else None
-        header_ready = False
+    def _prepare_section(self, net: int, section: FirmwareSection) -> None:
+        bcmu = self._broadcast_bcmu(net)
+        request = self._flash_status_request(net)
+
+        def prepared() -> bool:
+            self._pump()
+            devices = self._flash_devices(net)
+            return bool(devices) and all(
+                device.run_model == RUN_LOAD and device.run_state == STATE_LOAD_PREPARED
+                for device in devices
+            )
+
         for attempt in range(1, self.timing.max_section_retries + 1):
             if attempt > 1:
                 self._retry_count += 1
+            if bcmu:
+                self._pump()
+                self.devices.discard(net, BCMU_BOOT_ADDRESS)
             self._send(
                 section_start(
                     net,
@@ -316,57 +365,123 @@ class CanLoader:
                 )
             )
             self._sleep(self.timing.broadcast_delay)
-            self._send(search_device())
-
-            def prepared() -> bool:
-                self._pump()
-                devices = self.devices.matching(net, self.target_ecu)
-                return bool(devices) and all(
-                    device.run_model == RUN_LOAD
-                    and device.run_state == STATE_LOAD_PREPARED
-                    for device in devices
-                )
-
+            self._send(request)
             if self._wait(prepared, self.timing.response_timeout):
-                header_ready = True
-                break
-        if not header_ready:
-            raise LoaderError("BMS did not acknowledge the section header")
+                return
+        raise LoaderError(f"BMS did not acknowledge the section header at 0x{section.start_address:08X}")
 
+    def _flash_section(
+        self, net: int, section: FirmwareSection, is_last: bool,
+        final_targets: set[int] | None = None, *, index: int = 1,
+    ) -> None:
+        frames = [
+            section_data(net, self.target_ecu, section.data, offset, min(5, len(section.data) - offset))
+            for offset in range(0, len(section.data), 5)
+        ]
+        bcmu = self._broadcast_bcmu(net)
+        diagnostics = getattr(self.backend, "receive_diagnostics", None) if bcmu else None
+        before = diagnostics() if diagnostics else {}
+        stage_batch = getattr(self.backend, "stage_batch", None)
+        batch_size = BCMU_BATCH_SIZES[self._bcmu_batch_level] if bcmu else None
+        staged = stage_batch(frames) if stage_batch is not None and batch_size is None else None
+        self._prepare_section(net, section)
         resend_payload = True
+        rejected = False
         for attempt in range(1, self.timing.max_section_retries + 1):
             if attempt > 1:
                 self._retry_count += 1
             if resend_payload:
-                if staged is not None:
+                if batch_size is not None:
+                    self._send_paced_bcmu_payload(frames, batch_size)
+                elif staged is not None:
                     self.backend.send_staged_batch(staged, timeout=self.timing.section_timeout)
                 else:
                     self._send_section_payload(frames)
-            self._send(section_crc(net, self.target_ecu, is_last, section.crc))
-            self._sleep(self.timing.broadcast_delay)
-            if is_last:
-                self._sleep(self.timing.final_flash_wait)
-                self.devices.clear()
+            if bcmu:
+                self._pump()
+                self.devices.discard(net, BCMU_BOOT_ADDRESS)
+            self._bcmu_reply_counts = {} if bcmu and not is_last else None
+            try:
+                self._send(section_crc(net, self.target_ecu, is_last, section.crc))
+                self._sleep(self.timing.broadcast_delay)
+                if is_last:
+                    self._sleep(self.timing.final_flash_wait)
+                    self.devices.clear()
 
-            outcome = self._wait_section_outcome(
-                net,
-                self.timing.final_section_timeout if is_last else self.timing.section_timeout,
-                final_targets,
-            )
-            if outcome == "next":
-                return
-            if outcome == "complete":
+                outcome = self._wait_section_outcome(
+                    net,
+                    self.timing.final_section_timeout if is_last else self.timing.section_timeout,
+                    final_targets,
+                )
+            finally:
+                replies = self._bcmu_reply_counts
+                self._bcmu_reply_counts = None
+            if bcmu and outcome == "complete" and not is_last:
+                raise LoaderError(f"BCMU left section transfer before acknowledging section {index}")
+            if outcome in ("next", "complete"):
+                if bcmu:
+                    self._record_bcmu_section_result(index, rejected, batch_size, replies)
                 return
             if outcome == "crc":
                 resend_payload = False
                 self._sleep(0.05)
                 continue
             if outcome == "retry":
+                if bcmu:
+                    rejected = True
+                    after = diagnostics() if diagnostics else {}
+                    deltas = {
+                        key: after[key] - before[key] for key in
+                        ("fifo_overruns", "controller_overruns", "history_misses", "queue_drops")
+                        if key in before and key in after
+                    }
+                    self.log.warning(
+                        f"BCMU section {index} rejected: address=0x{section.start_address:08X}, "
+                        f"length={len(section.data)}, crc=0x{section.crc:04X}, frames={len(frames)}, "
+                        f"attempt={attempt}, batch={batch_size or len(frames)}, "
+                        f"status replies={replies}, RX deltas={deltas}"
+                    )
+                    before = after
+                    # The bootloader retains the rejected section until its
+                    # payload is replayed from offset zero.
+                    self._bcmu_batch_level = min(self._bcmu_batch_level + 1, len(BCMU_BATCH_SIZES) - 1)
+                    batch_size = BCMU_BATCH_SIZES[self._bcmu_batch_level]
                 resend_payload = True
                 continue
             raise LoaderError(f"unexpected section result: {outcome}")
 
-        raise LoaderError("BMS failed to flash a section after all retries")
+        raise LoaderError(f"BMS failed to flash section {index} at 0x{section.start_address:08X} after all retries")
+
+    def _record_bcmu_section_result(
+        self, index: int, rejected: bool, batch_size: int | None, replies: dict[int, int] | None,
+    ) -> None:
+        self.log.info(f"BCMU section {index} confirmed: batch={batch_size}, status replies={replies}")
+        if rejected:
+            self._bcmu_clean_sections = 0
+            self.log.info(f"BCMU section {index} accepted after paced retransmission: "
+                          f"batch={batch_size}, status replies={replies}")
+        elif self._bcmu_batch_level:
+            self._bcmu_clean_sections += 1
+            if self._bcmu_clean_sections >= BCMU_CLEAN_SECTIONS_BEFORE_SPEEDUP:
+                self._bcmu_batch_level -= 1
+                self._bcmu_clean_sections = 0
+                batch = BCMU_BATCH_SIZES[self._bcmu_batch_level] or "full section"
+                self.log.info(f"BCMU section {index} accepted; next section will try batch={batch}")
+
+    def _send_paced_bcmu_payload(self, frames: list[CanFrame], batch_size: int) -> None:
+        send_batch = getattr(self.backend, "send_batch", None)
+        if send_batch is None:
+            self._send_section_payload(frames)
+            return
+        deadline = time.monotonic() + self.timing.section_timeout
+        for offset in range(0, len(frames), batch_size):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise LoaderError(f"BCMU paced transfer timed out at frame {offset}")
+            batch = frames[offset : offset + batch_size]
+            send_batch(batch, timeout=remaining)
+            if offset + len(batch) < len(frames):
+                self._sleep(self.timing.section_send_delay)
 
     def _send_section_payload(self, frames: list[CanFrame]) -> None:
         send_batch = getattr(self.backend, "send_batch", None)
@@ -380,20 +495,31 @@ class CanLoader:
     def _wait_section_outcome(
         self, net: int, timeout: float, final_targets: set[int] | None = None
     ) -> str:
-        deadline = time.monotonic() + timeout
+        started = time.monotonic()
+        deadline = started + timeout
         next_search = 0.0
+        request = self._flash_status_request(net)
+        replies = self._bcmu_reply_counts
+        confirmed_at = None
         while time.monotonic() < deadline:
             now = time.monotonic()
             if now >= next_search:
-                self._send(search_device())
+                self._send(request)
                 next_search = now + 0.10
 
             self._pump()
-            devices = self.devices.matching(net, self.target_ecu)
+            devices = self._flash_devices(net)
             if not devices:
                 self._sleep(self.timing.check_delay)
                 continue
             states = [(device.run_model, device.run_state) for device in devices]
+            if replies is not None:
+                if confirmed_at is None and replies.get(STATE_LOAD_TRANSMIT_OK):
+                    confirmed_at = now
+                if replies.get(STATE_FLASH_FAILED):
+                    raise LoaderError("BCMU reported a flash failure")
+                if replies.get(STATE_LOAD_TRANSMIT_FAILED):
+                    return "retry"
             if any(state == STATE_LOAD_TRANSMIT_FAILED for _, state in states):
                 return "retry"
             if any(model == RUN_LOAD and state == STATE_FLASH_FAILED for model, state in states):
@@ -415,12 +541,28 @@ class CanLoader:
                 model == RUN_LOAD and state == STATE_LOAD_TRANSMIT_OK
                 for model, state in states
             ):
-                return "next"
+                if replies is None:
+                    return "next"
+                # Every cluster in forwarding mode shares the same source
+                # address. Allow time for a conflicting reply to arrive.
+                if (now - confirmed_at >= BCMU_SECTION_CONFIRMATION_WINDOW
+                    and replies.get(STATE_LOAD_TRANSMIT_OK, 0) >= BCMU_MIN_SUCCESS_REPLIES):
+                    return "next"
+                self._sleep(self.timing.check_delay)
+                continue
+            if replies is not None and confirmed_at is not None:
+                # A transmitting reply can arrive after another bootloader has
+                # confirmed the CRC. Keep polling without resending that CRC.
+                self._sleep(self.timing.check_delay)
+                continue
             if any(
                 model == RUN_LOAD
                 and state == STATE_LOAD_TRANSMITTING
                 for model, state in states
             ):
+                if replies is not None and now - started < BCMU_CRC_RETRY_DELAY:
+                    self._sleep(self.timing.check_delay)
+                    continue
                 return "crc"
             if any(
                 model == RUN_LOAD and state == STATE_LOAD_PREPARED
@@ -437,6 +579,8 @@ class CanLoader:
         self._confirm_exit(net, boot_targets, exit_load(*control), {RUN_TRANSMIT, RUN_APPLICATION}, "Exit load")
         transmit_exit = exit_transmit() if self.preferred_net is None else exit_transmit(*control)
         running = self._confirm_exit(net, targets, transmit_exit, {RUN_APPLICATION}, "Exit transmit")
+        if self._broadcast_bcmu(net):
+            self.log.info("BCMU_STAGE checking")
         for device in running:
             self._log_device_status("Before reset", device)
 
@@ -449,7 +593,7 @@ class CanLoader:
         deadline = time.monotonic() + self.timing.reset_response_timeout
         verified: list[Device] = []
         while time.monotonic() < deadline:
-            self._send(search_device())
+            self._send(self._flash_status_request(net))
             self._sleep(min(0.25, max(0.0, deadline - time.monotonic())))
             verified = [
                 device for device in self.devices.matching(net, self.target_ecu)
@@ -528,8 +672,20 @@ class CanLoader:
         self.backend.send(frame, timeout=self.timing.response_timeout)
 
     def _pump(self) -> None:
+        if hasattr(self.backend, "renew_param_filter"):
+            self.backend.renew_param_filter()
         for frame in self.backend.drain_frames():
-            self.devices.update_frame(frame)
+            device = self.devices.update_frame(frame)
+            if device is None:
+                continue
+            replies = self._bcmu_reply_counts
+            if replies is not None and device.key == (0, BCMU_BOOT_ADDRESS) and device.run_model == RUN_LOAD:
+                replies[device.run_state] = replies.get(device.run_state, 0) + 1
+            now = time.monotonic()
+            previous, stamp = self._status_reported_at.get(device.key, (None, 0))
+            if previous != device or now - stamp >= 5:
+                self._status_reported_at[device.key] = (device, now)
+                self._log_device_status("Device status", device)
 
     def _wait(self, predicate: Callable[[], bool], timeout: float) -> bool:
         deadline = time.monotonic() + timeout

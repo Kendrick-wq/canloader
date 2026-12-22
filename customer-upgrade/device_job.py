@@ -587,6 +587,7 @@ def main():
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--net", type=int, choices=(0, 1))
     parser.add_argument("--read-can")
+    parser.add_argument("--refresh-devices")
     parser.add_argument("--capture", type=float)
     parser.add_argument("--query", help="main,start,length,address")
     parser.add_argument("--release")
@@ -605,7 +606,7 @@ def main():
         parser.error("--discover queries both networks")
     if (args.worker or args.request_cancel
             or not (args.probe_deps or args.clear_history or args.prepare or args.capture is not None
-                    or args.query or args.work_state or args.params or args.read_can)):
+                    or args.query or args.work_state or args.params or args.read_can or args.refresh_devices)):
         if job.parent != ROOT / "jobs" or not JOB_NAME.fullmatch(job.name):
             parser.error("expected a Canloader job directory")
     if args.worker:
@@ -665,7 +666,10 @@ def main():
         with exclusive(ROOT / "web-upgrade.lock"), exclusive(ROOT / "upgrade.lock"):
             can = PlcGdsCan(logging.getLogger("active-query"), prefix=args.prefix)
             try:
-                can.start()
+                if main not in ADSC_INDICES and (release / "python/canloader/selected_history").is_file():
+                    can.start(receive=False)
+                else:
+                    can.start()
                 if main in ADSC_INDICES:
                     per_bmu, total = read_configured_cell_layout(can, address)
                     length = adsc_query_length(main, start, length, total)
@@ -692,7 +696,10 @@ def main():
         with exclusive(ROOT / "web-upgrade.lock"), exclusive(ROOT / "upgrade.lock"):
             can = PlcGdsCan(logging.getLogger("bcmu-work-state"), prefix=args.prefix)
             try:
-                can.start()
+                if (release / "canloader/selected_history").is_file():
+                    can.start(receive=False)
+                else:
+                    can.start()
                 can.send(frame, timeout=3.0)
             finally:
                 can.close()
@@ -724,6 +731,30 @@ def main():
             os.set_inheritable(web_lock.fileno(), True)
             os.set_inheritable(upgrade_lock.fileno(), True)
             os.execve(sys.executable, command, env)
+    elif args.refresh_devices:
+        if not re.fullmatch(r"[0-9a-f]{64}", args.refresh_devices):
+            parser.error("invalid CAN runtime identifier")
+        dependencies = find_dependencies(job)
+        release = ROOT / "releases" / args.refresh_devices / "python"
+        if dependencies is None or not (release / "canloader/loader.py").is_file():
+            parser.error("CAN runtime files are missing. Query devices again.")
+        sys.path[:0] = [str(release), str(dependencies)]
+        from canloader.loader import discover_devices
+        from canloader.plc_gds import PlcGdsCan
+        with exclusive(ROOT / "web-upgrade.lock"), exclusive(ROOT / "upgrade.lock"):
+            can = PlcGdsCan(logging.getLogger("device-refresh"), prefix=args.prefix)
+            try:
+                can.start()
+                can.begin_upgrade_filter()
+                devices = discover_devices(can, 3, rounds=1)
+                print(json.dumps([dict(net=d.net, address=d.ecu, boot=d.boot_version_text,
+                                       app=d.app_version_text, runModel=d.run_model, runState=d.run_state,
+                                       phase="Discovered") for d in devices if d.net in (0, 1)]), flush=True)
+            finally:
+                try:
+                    can.end_param_filter()
+                finally:
+                    can.close()
     elif args.read_can:
         if len(args.read_can) != 64 or any(c not in "0123456789abcdef" for c in args.read_can):
             parser.error("invalid CAN runtime identifier")

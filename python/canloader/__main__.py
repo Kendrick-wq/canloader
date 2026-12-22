@@ -135,7 +135,7 @@ def run(args: argparse.Namespace, log: LoaderLog) -> int:
         timeout=args.timeout,
     )
     try:
-        backend.start()
+        backend.start(receive=not args.check)
         batch = backend.read_batch_status()
         if args.check:
             status = backend.status
@@ -152,6 +152,7 @@ def run(args: argparse.Namespace, log: LoaderLog) -> int:
         if not batch.ready or batch.tx_fault:
             raise LoaderError("PLC CAN batch interface is not ready")
 
+        backend.begin_upgrade_filter()
         if args.discover:
             discover_devices(backend, args.timeout, lambda device: log.info(device_status_line("Discovered", device)))
             return 0
@@ -179,7 +180,10 @@ def run(args: argparse.Namespace, log: LoaderLog) -> int:
         log.warning("CAN upgrade interrupted")
         return 130
     finally:
-        backend.close()
+        try:
+            backend.end_param_filter()
+        finally:
+            backend.close()
 
 
 if __name__ == "__main__":

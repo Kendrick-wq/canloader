@@ -6,7 +6,7 @@ import os
 import time
 
 from .models import CanFrame
-from .telemetry_cache import DeltaStream, telemetry_key
+from .telemetry_cache import DeltaStream, OVERVIEW_MAINS, telemetry_key
 
 
 FIRST_ADDRESS = 0x50
@@ -49,24 +49,74 @@ def read_configured_cell_layout(can, address):
 
 
 def main():
-    from .plc_gds import PlcGdsCan, PlcGdsError
+    from .plc_gds import CLUSTER_VIEW, OVERVIEW_VIEW, PlcGdsCan, PlcGdsError
 
     can = PlcGdsCan(logging.getLogger(__name__),
                     socket_path=os.environ.get("CANLOADER_GDS_SOCKET", "/run/plcnext/grpc.sock"),
                     prefix=os.environ.get("CANLOADER_PLC_PREFIX", "Arp.Plc.Eclr/main12."))
     stream = DeltaStream()
+    address = int(os.environ["CANLOADER_VIEW_CLUSTER"]) if CLUSTER_VIEW and "CANLOADER_VIEW_CLUSTER" in os.environ else None
+    started = time.monotonic()
+    first = True
+    overview_deadline = started
+    def select_cluster(cluster):
+        before = can.receive_diagnostics()
+        can.begin_param_filter(cluster, live=True)
+        confirmed = time.monotonic()
+        can.drain_frames()
+        print(json.dumps({"ready": True, "frames": [], "filter": {
+            "cluster": cluster, "confirmed_ms": round((confirmed - started) * 1000),
+            "before": before, "confirmed": can.receive_diagnostics(),
+        }}), flush=True)
+
     try:
         can.start()
+        if address is not None:
+            stream.view_cluster = address
+            select_cluster(address)
         while stream.tick(can.status.rx_ready and not can.status.rx_bus_off):
-            frame = can.wait_for_frame(0.2)
+            if OVERVIEW_VIEW and address is not None and stream.view_cluster != address:
+                address = stream.view_cluster
+                started = time.monotonic()
+                can.end_param_filter()
+                # Preserve warm overview values but discard details from the old cluster.
+                for key in list(stream.cache):
+                    if key[1] not in OVERVIEW_MAINS:
+                        del stream.cache[key]
+                select_cluster(address)
+                first = True
+            can.renew_param_filter()
+            now = time.monotonic()
+            if OVERVIEW_VIEW and address is not None and now >= overview_deadline:
+                # Republish fresh overview frames even when their values stay constant.
+                overview = [[can_id, data.hex()] for key, ((can_id, data), _, seen) in stream.cache.items()
+                            if key[1] in OVERVIEW_MAINS and now - seen < 8]
+                print(json.dumps({"ready": True, "frames": [], "overview": overview}), flush=True)
+                overview_deadline = now + 1
+            frame = can.wait_for_frame(0.1 if OVERVIEW_VIEW else 0.2)
             if frame and frame.extended and not frame.remote:
+                if address is not None:
+                    key = telemetry_key(frame.can_id, frame.data)
+                    if key is None or (key[0] != address and not (OVERVIEW_VIEW and key[1] in OVERVIEW_MAINS)):
+                        continue
                 stream.put(frame.can_id, frame.data)
+                if address is not None and first and (address == 0 or key[0] == address):
+                    first = False
+                    now = time.monotonic()
+                    batch = stream.batch(now, True)
+                    batch["first_frame"] = {"cluster": address, "ms": round((now - started) * 1000),
+                                            "rx": can.receive_diagnostics()}
+                    print(json.dumps(batch), flush=True)
+                    stream.deadline = now + stream.interval
     except BrokenPipeError:
         pass
     except PlcGdsError as exc:
         print(json.dumps({"error": str(exc)}), flush=True)
     finally:
-        can.close()
+        try:
+            can.end_param_filter()
+        finally:
+            can.close()
 
 
 if __name__ == "__main__":

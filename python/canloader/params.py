@@ -177,12 +177,12 @@ class ReadHeaderError(ReadFrameError):
     pass
 
 
-def save_trace(path: Path, lines: deque) -> None:
+def save_trace(path: Path, lines: deque, *, rotate=True) -> None:
     if not lines:
         return
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        if path.parent.parent == Path("/opt/canloader/params"):
+        if rotate and path.parent.parent == Path("/opt/canloader/params"):
             path = path.parent.parent / "can-read.log"
             if path.exists():
                 path.replace(path.with_name("can-read.previous.log"))
@@ -241,6 +241,7 @@ class ParamChannel:
         if self.dry_run:
             print(f"TX {frame.can_id:08X} {frame.data.hex().upper()}")
             return
+        self.can.renew_param_filter()
         self.can.send(frame, timeout=max(1.0, self.timeout))
         self._frame("TX", frame)
 
@@ -258,6 +259,7 @@ class ParamChannel:
         result: list[bytes] = []
         while time.monotonic() < deadline:
             for frame in self.can.drain_frames():
+                self._frame("RX", frame)
                 if not self.is_reply(frame) or (frame.can_id & 0xFF) != mindex:
                     continue
                 if predicate is None or predicate(frame.data):
@@ -310,8 +312,14 @@ class ParamChannel:
             raise TimeoutError("BCMU did not report parameter configuration idle")
 
     def exit_config(self) -> None:
-        self.send(RUP_FUN, M_INDEX_REQUEST, bytes((0xC1, 0x00, 0x00, 0xFF)))
-        self.receive(M_INDEX_REQUEST, lambda data: data[:4] == b"\xC1\x00\x00\xFF", timeout=3.0)
+        request = bytes((0xC1, 0x00, 0x00, 0xFF))
+        if not self.dry_run:
+            self._discard()
+        self.send(RUP_FUN, M_INDEX_REQUEST, request)
+        if not self.dry_run and not self.receive(
+            M_INDEX_REQUEST, lambda data: data.startswith(request), timeout=CONFIG_TIMEOUT
+        ):
+            raise TimeoutError("BCMU did not acknowledge exit from parameter configuration mode")
 
     @staticmethod
     def _check_read_status(data: bytes) -> None:
@@ -461,12 +469,19 @@ def run(job_path: Path, result_path: Path, prefix: str, timeout: float, dry_run:
         progress: Callable[[int, int, int], None] | None = None) -> dict[str, Any]:
     result: dict[str, Any] = {"state": "running", "segments": []}
     channel = None
+    entered_here = False
     try:
         cluster, action, segments, config_ready = load_job(job_path)
-        result.update(cluster=cluster, action=action)
+        result.update(cluster=cluster, action=action, prefix=prefix)
         channel = ParamChannel(cluster, prefix, timeout, dry_run)
         trace = deque(maxlen=2048)
         channel.trace = trace
+        if not dry_run:
+            result["rx_before"] = channel.can.receive_diagnostics()
+            channel._record(f"station={prefix} action={action} cluster={cluster}")
+            if channel.can.begin_param_filter(cluster):
+                result["rx_filtered"] = channel.can.receive_diagnostics()
+                channel._record("Target parameter filter active, FIFO drained")
         channel.allow_read_recovery = action == "read"
         if action in {"enter", "exit"}:
             if not dry_run:
@@ -478,6 +493,7 @@ def run(job_path: Path, result_path: Path, prefix: str, timeout: float, dry_run:
             result["config"] = "entered" if action == "enter" else "exited"
         else:
             if not dry_run and not config_ready:
+                entered_here = True
                 channel.enter_config()
             for count, segment in enumerate(segments, 1):
                 result_segment = {"segment": segment.segment, "state": "completed", "items": []}
@@ -527,13 +543,27 @@ def run(job_path: Path, result_path: Path, prefix: str, timeout: float, dry_run:
     finally:
         if channel is not None:
             try:
-                if not dry_run and action not in {"enter", "exit"} and not config_ready:
+                if entered_here:
                     channel.exit_config()
-            except Exception:
-                pass
+            except Exception as exc:
+                result["exit_error"] = str(exc)
+                result.setdefault("error", str(exc))
+                result["state"] = "failed"
+            if not dry_run:
+                result["rx_after"] = channel.can.receive_diagnostics()
+                try:
+                    channel.can.end_param_filter()
+                    if "rx_filtered" in result:
+                        result["filter_restored"] = True
+                        channel._record("Receive-all restored")
+                except Exception as exc:
+                    result["filter_restored"] = False
+                    detail = f"未确认恢复全量接收，请检查 CAN 模块，勿重复写入参数。{exc}"
+                    result["error"] = detail + " " + result.get("error", "")
+                    result["state"] = "failed"
             channel.close()
-            if action in {"read", "write"} and not dry_run:
-                save_trace(result_path, trace)
+            if not dry_run:
+                save_trace(result_path, trace, rotate=action in {"read", "write"})
     result_path.parent.mkdir(parents=True, exist_ok=True)
     result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     return result

@@ -10,7 +10,6 @@ from google.protobuf import message_factory
 from google.protobuf.internal.decoder import _DecodeVarint
 from google.protobuf.internal.encoder import _VarintBytes
 from Plc.Gds import IDataAccessService_pb2, ISubscriptionService_pb2
-from mega_power import StationReader
 
 
 class RpcError(RuntimeError):
@@ -29,6 +28,7 @@ class Channel:
         with self.lock:
             try:
                 if self.reader is None:
+                    from mega_power import StationReader
                     self.reader = StationReader.local()
                 return self.reader.read(path, request, response, timeout=timeout)
             except Exception as exc:
@@ -133,8 +133,19 @@ def sequence_write_request(name, sequence):
 def wire_fields(data):
     offset = 0
     while offset < len(data):
-        tag, offset = _DecodeVarint(data, offset)
-        value, offset = _DecodeVarint(data, offset)
+        # Most GDS tags, lengths and CAN bytes fit in one byte.
+        tag = data[offset]
+        if tag < 128:
+            offset += 1
+        else:
+            tag, offset = _DecodeVarint(data, offset)
+        if offset >= len(data):
+            raise ValueError("Missing GDS field value")
+        value = data[offset]
+        if value < 128:
+            offset += 1
+        else:
+            value, offset = _DecodeVarint(data, offset)
         wire = tag & 7
         if wire == 2:
             end = offset + value

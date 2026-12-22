@@ -5,6 +5,8 @@ import os
 import select
 import time
 
+OVERVIEW_MAINS = frozenset({50, 51, 52, 53, 80, 82, 83, 84, 89, 90, 93, 245})
+
 
 def telemetry_key(can_id, payload):
     address = (can_id >> 16) & 0xFF
@@ -30,6 +32,7 @@ class DeltaStream:
         self.deadline = self.control_at + 1
         self.lease = self.control_at + self.interval * 2 + 15
         self.evicted = set()
+        self.view_cluster = None
 
     def put(self, can_id, data):
         key = telemetry_key(can_id, data)
@@ -65,7 +68,11 @@ class DeltaStream:
                     return False
                 self.lease = now + self.interval * 2 + 15
                 # One byte identifies a cluster whose measurement query was restarted.
-                for address in set(message) - {ord(".")}:
+                for byte in reversed(message):
+                    if 0xD0 <= byte <= 0xD8:
+                        self.view_cluster = 0x50 + byte - 0xD0
+                        break
+                for address in set(message) & set(range(0x50, 0x59)):
                     for key in list(self.cache):
                         if key[0] == address and key[1] in (160, 161, 162):
                             value, _, seen = self.cache[key]

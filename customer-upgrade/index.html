@@ -932,7 +932,7 @@
   .field-value[data-array="true"] { min-width: 8rem; white-space: normal; }
   .field-type { display: inline-block; padding: 1px 6px; border-radius: 5px; background: #eef2f6; color: #526174; font-size: 10.5px; white-space: nowrap; }
   .field-desc { color: var(--muted); font-size: 11.5px; line-height: 1.45; }
-  .main-index-detail .field-table-wrap { max-height: min(68vh, 780px); }
+  .main-index-detail .field-table-wrap { max-height: min(68vh, 780px); overflow-anchor: none; }
   .array-row td { padding: 0; background: #f8fbfd; }
   .array-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; padding: 7px; }
   .array-item { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; padding: 4px 6px; border: 1px solid #e4edf3; border-radius: 5px; background: #fff; }
@@ -1026,6 +1026,19 @@
   .battery-stat-copy { display: grid; gap: 1px; min-width: 0; }
   .battery-stat-copy small { color: #64748b; font-size: 9.5px; font-weight: 700; }
   .battery-stat-copy strong { color: #122c3f; font-size: 11px; font-variant-numeric: tabular-nums; line-height: 1.15; overflow-wrap: anywhere; }
+  .cluster-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px; }
+  .cluster-summary-card { min-width: 0; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(135deg, #f4fbf8, #eef6fb); }
+  .cluster-summary-card header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px; margin-bottom: 10px; }
+  .cluster-summary-card h3 { margin: 0; font-size: 14px; color: #1d3448; }
+  .cluster-summary-state { border-radius: 99px; background: #e2edf3; color: #365166; padding: 4px 8px; font-size: 11px; font-weight: 700; }
+  .cluster-summary-state[data-fault=true] { background: #fee2e2; color: #b91c1c; }
+  .cluster-summary-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
+  .cluster-summary-card .battery-cap { width: 23px; height: 6px; }
+  .cluster-summary-card .battery-body { width: 57px; height: 94px; border-width: 3px; border-radius: 8px; }
+  .cluster-summary-card .battery-caption span { font-size: 11px; }
+  .cluster-summary-percent { position: absolute; inset: 0; display: grid; place-items: center; color: #0f2a3a; font-weight: 750; font-size: 13px; text-shadow: 0 1px 0 #fff; }
+  .cluster-summary-card .battery-stat { display: grid; gap: 3px; }
+  .cluster-summary-card .battery-stat strong { font-size: 13px; }
   .overview-category-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
   .overview-category-tab { min-height: 28px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: #526174; font-size: 11px; font-weight: 650; }
   .overview-category-tab:hover:not(:disabled) { border-color: #a8d6c6; background: #f1faf6; color: #0b4f3c; }
@@ -1117,10 +1130,8 @@
   .main-index-item strong { display: block; overflow: hidden; font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
   .main-index-item small { display: block; margin-top: 1px; color: var(--muted); font-size: 10px; }
   .main-index-detail { min-width: 0; }
-  .main-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 2px 2px 11px; }
-  .main-detail-head h3 { margin: 3px 0 0; font-size: 16px; }
-  .main-detail-head p { margin: 3px 0 0; color: var(--muted); font-size: 11.5px; }
-  .main-detail-head .main-index-index { display: inline-block; }
+  .main-detail-head { display: flex; justify-content: flex-end; padding: 2px 2px 7px; }
+  .main-detail-head:not(:has(button:not([hidden]))) { display: none; }
   .main-detail-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
   .main-detail-actions button { min-height: 27px; padding: 3px 9px; font-size: 10.5px; }
   .main-detail-actions [data-measurement-count] { color: var(--muted); font-size: 11px; white-space: nowrap; }
@@ -1617,8 +1628,8 @@
         </svg>
       </span>
       <div class="brand-copy">
-        <h1>PLC BMS 数据监控工具 <span class="brand-version" id="brand-version">v1.0.15</span></h1>
-        <p>数据监控 · 参数配置 · 软件升级</p>
+        <h1>PLC BMS 数据监控工具 <span class="brand-version" id="brand-version">v1.0.38</span></h1>
+        <p id="build-purpose">数据监控 · 参数配置 · 软件升级</p>
       </div>
       <div id="pms-readonly-banner" class="pms-readonly-banner" role="status" data-mode="pms" hidden>
         <strong id="plc-program-mode">PMS 只读监控模式</strong>
@@ -1737,7 +1748,7 @@
     <span id="user-dialog-avatar" class="user-avatar user-avatar-lg" aria-hidden="true">user</span>
     <div><h2 id="user-dialog-title">用户管理</h2><p id="user-dialog-role" class="hint">普通用户</p></div>
   </div>
-  <p class="user-dialog-version"><span>工具版本</span><strong id="user-dialog-version">v1.0.15</strong></p>
+  <p class="user-dialog-version"><span>工具版本</span><strong id="user-dialog-version">v1.0.38</strong></p>
   <p class="user-dialog-project"><span>当前 PLC 工程</span><strong id="user-dialog-program">—</strong></p>
   <section id="user-dialog-admin" class="user-dialog-admin" data-level-two hidden>
     <h3>运行环境与维护</h3>
@@ -1867,7 +1878,12 @@
           <label class="cluster-switch"><span>电池簇</span><select id="data-cluster"></select></label>
         </div>
         <div id="data-overview-panel" class="data-view-panel" role="tabpanel" aria-labelledby="data-view-overview">
-          <div class="overview-grid">
+          <section id="cluster-summary" aria-label="所有电池簇概览" hidden>
+            <div id="cluster-summary-controls"></div>
+            <p id="cluster-summary-empty" class="empty">开始查询后显示当前站的电池簇。</p>
+            <div id="cluster-summary-grid" class="cluster-summary-grid"></div>
+          </section>
+          <div id="single-cluster-overview" class="overview-grid">
             <section class="overview-left" aria-label="电池簇概览">
               <article class="overview-battery-card">
                 <div class="battery-main">
@@ -2179,7 +2195,7 @@
         <option value="en">English</option>
       </select>
     </label>
-    <span class="status-item" id="footer-version-item"><span class="status-label">版本</span><strong id="footer-version">v1.0.15</strong></span>
+    <span class="status-item" id="footer-version-item"><span class="status-label">版本</span><strong id="footer-version">v1.0.38</strong></span>
     <span class="status-item"><span id="footer-connection-dot" class="status-dot" data-state="disconnected" aria-hidden="true"></span><strong id="footer-connection">未连接</strong></span>
     <span class="status-item" id="footer-device-item"><span class="status-label">设备</span><strong id="footer-device">未选择</strong></span>
     <span class="status-item" id="footer-template-item"><span class="status-label">模板</span><strong id="footer-template">未加载</strong></span>
@@ -2315,18 +2331,36 @@
 <script>
   const byId = id => document.getElementById(id);
   const headers = {'X-Upgrade-Token': '__UPGRADE_TOKEN__'};
+  const filteredMega = '__MEGA_FILTERED__' === 'yes';
+  if (filteredMega) document.getElementById('build-purpose').textContent = 'Mega Power · 多簇概览';
+  function filterWarning() {
+    if (!filteredMega || connection.project !== 'mega') return '';
+    return language === 'en'
+      ? 'Parameter jobs temporarily filter extended frames on the selected station. The driver requests normal reception after each job.'
+      : '执行参数任务时，仅对选中站临时过滤扩展帧。任务结束后恢复全量接收。';
+  }
   let operatorLevel = 1;
   let changingOperatorPassword = false;
   let afterOperatorSignIn = null;
   const labels = {idle:'就绪', running:'升级中', cancelling:'正在取消', cancelled:'已取消', success:'升级完成', failed:'升级失败', unknown:'结果未确认'};
   const connectionLabels = {disconnected:'未连接', connecting:'正在连接', connected:'SSH 已连接', failed:'连接失败', reconnecting:'正在重连 SSH', dropped:'SSH 已断开'};
-  const phases = {'Discovered':'已发现', 'Before upgrade':'升级前', 'Before reset':'复位前', 'After reset':'复位后', 'Upgrading':'升级中', 'Cancelling':'取消中', 'Upgrade complete':'升级完成'};
+  const phases = {'Discovered':'已发现', 'Device status':'已响应', 'No reply':'本轮未响应', 'Bootloader':'烧录模式', 'Application':'应用运行', 'Transmit mode':'透传模式', 'Before upgrade':'升级前', 'Before reset':'复位前', 'After reset':'复位后', 'Upgrading':'升级中', 'Cancelling':'取消中', 'Upgrade complete':'升级完成'};
+  function devicePhaseText(device, key) {
+    if (device.bcmuStage === 'flashing' && upgradeState === 'running') return `烧录中 · ${device.flashProgress ?? 0}%`;
+    if (device.bcmuStage === 'transmit' && upgradeState === 'running') return '转发模式 · 等待烧录就绪';
+    return phases[key] ?? key;
+  }
   function devicePhase(device) {
+    if (device.responding === false) return 'No reply';
     let key = device.phase ?? '';
     if (activeTargetNet != null && device.net === activeTargetNet && ['running', 'cancelling'].includes(upgradeState)) {
       if (!['Before reset', 'After reset', 'Upgrade complete'].includes(key)) {
-        key = upgradeState === 'cancelling' ? 'Cancelling' : 'Upgrading';
+        key = upgradeState === 'cancelling' ? 'Cancelling'
+          : device.phase !== 'Discovered' && device.runModel === 1 ? 'Bootloader' : 'Upgrading';
       }
+    }
+    if (key === 'Discovered' || key === 'Device status') {
+      return ({0: 'Transmit mode', 1: 'Bootloader', 2: 'Application'})[device.runModel] ?? key;
     }
     return key;
   }
@@ -2532,6 +2566,11 @@
     '上电时间': 'Power-on Time',
     '充放电状态': 'Charge/Discharge Status',
     '工作状态': 'Operating Status',
+    '所有簇': 'All clusters',
+    '所有电池簇概览': 'All battery clusters',
+    '开始查询后显示当前站的电池簇。': 'Start monitoring to show the battery clusters at this station.',
+    '等待电池簇概览数据。': 'Waiting for cluster overview data.',
+    '查看所有簇时，已暂停单簇存储。': 'Single-cluster recording is paused while viewing all clusters.',
     '电池柜总电压采样': 'Rack Total Voltage Sample',
     '电池柜外端电压采样': 'Rack External Voltage Sample',
     '累计充电电量': 'Cumulative Charge Capacity',
@@ -3293,6 +3332,8 @@
   let dataRenderedToken = null;
   let dataQuery = '';
   let clusterAddress = 80;
+  let allClustersSelected = false;
+  const clusterSummaryCards = new Map();
   let liveValues = {};
   const cellLayouts = new Map();
   const MEASUREMENT_GROUPS = {adsc: {first: 'AFE 首节', other: '其他节'}, cvow: {afe: 'AFE 读数'}};
@@ -3364,7 +3405,8 @@
     const full = device
       ? `${networkNames[device.net] ?? 'Net'} · Net ${device.net} · ${device.address} (${deviceHex(device)})`
       : '未选择设备';
-    const context = ['data', 'parameters'].includes(activeModule) ? clusterLabel(clusterAddress) : full;
+    const context = activeModule === 'data' && allClustersSelected ? '所有簇'
+      : ['data', 'parameters'].includes(activeModule) ? clusterLabel(clusterAddress) : full;
     byId('current-device').textContent = context;
     byId('current-device').title = context;
     updateStatusBar();
@@ -3377,7 +3419,8 @@
     const dot = byId('footer-connection-dot');
     if (dot) dot.dataset.state = state;
     const device = byId('footer-device');
-    if (device) device.textContent = `第 ${clusterAddress - 79} 簇 · ${clusterAddress}`;
+    if (device) device.textContent = activeModule === 'data' && allClustersSelected
+      ? '所有簇' : `第 ${clusterAddress - 79} 簇 · ${clusterAddress}`;
     const bcmuAddress = document.querySelector('[data-role="bcmu-address"]');
     if (bcmuAddress) bcmuAddress.textContent = String(clusterAddress);
     const templateElement = byId('footer-template');
@@ -3418,7 +3461,7 @@
       return;
     }
     const nets = new Set(devices.map(device => device.net));
-    if (discovery.state === 'success') {
+    if (discovery.state === 'success' && !devices.some(device => device.bcmuStage)) {
       nets.add(0);
       nets.add(1);
     }
@@ -3457,7 +3500,7 @@
         phase.className = 'phase-badge';
         const phaseKey = devicePhase(device);
         phase.dataset.phase = phaseKey;
-        phase.textContent = phases[phaseKey] ?? phaseKey;
+        phase.textContent = devicePhaseText(device, phaseKey);
         button.append(main, phase);
         button.addEventListener('click', () => selectDevice(device));
         group.append(button);
@@ -3469,7 +3512,9 @@
     if (!['data', 'capture', 'parameters', 'upgrade'].includes(name)) name = 'upgrade';
     if (operatorLevel !== 2 && ['parameters', 'upgrade'].includes(name)) return;
     if (['parameters', 'upgrade'].includes(name) && !maintenanceMode) return;
+    const viewing = canPollLive();
     activeModule = name;
+    if (viewing && !canPollLive()) releaseClusterView();
     byId('workspace').classList.toggle('upgrade-mode', name === 'upgrade');
     byId('device-tree').hidden = ['data', 'capture'].includes(name);
     byId('device-tree-caption').textContent = ['data', 'capture'].includes(name) ? 'CAN 采集' : 'Net 0 / Net 1';
@@ -3584,11 +3629,6 @@
     const match = String(sub).match(/^(\d+)\s*[-–~～]\s*(\d+)$/);
     return match ? Number(match[2]) - Number(match[1]) + 1 : 0;
   }
-  function dataAccessLabel(main) {
-    if (main.access === 'MIXED') return '部分只读';
-    if (main.access === 'UNKNOWN') return '未标注';
-    return '只读';
-  }
   const METRIC_ICONS = {
     voltage: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h7l-1 8 9-12h-7l1-8Z"></path></svg>',
     temperature: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V5a2 2 0 0 0-4 0v9.76a4 4 0 1 0 4 0Z"></path><path d="M12 9v6"></path></svg>',
@@ -3637,7 +3677,14 @@
     if (!['overview', 'detail', 'command'].includes(name)) name = 'overview';
     if (operatorLevel !== 2 && name === 'command') return;
     if (!maintenanceMode && name === 'command') return;
+    const viewing = canPollLive();
     dataView = name;
+    if (name !== 'overview' && allClustersSelected) {
+      allClustersSelected = false;
+      byId('data-cluster').value = String(clusterAddress);
+      renderCurrentDevice();
+    }
+    if (viewing && !canPollLive()) releaseClusterView();
     for (const tab of document.querySelectorAll('.data-view-tab')) {
       tab.setAttribute('aria-selected', String(tab.dataset.view === name));
     }
@@ -3646,9 +3693,11 @@
     }
     if (name === 'overview') {
       const controls = byId('data-controls');
-      const slot = byId('overview-controls-slot');
+      const slot = byId(allClustersSelected ? 'cluster-summary-controls' : 'overview-controls-slot');
       if (controls && slot && controls.parentElement !== slot) slot.append(controls);
     }
+    byId('cluster-summary').hidden = !allClustersSelected;
+    byId('single-cluster-overview').hidden = allClustersSelected;
     if (!rerender) return;
     if (name === 'overview') {
       updateOverview();
@@ -3962,6 +4011,66 @@
   function clusterOptionLabel(address) {
     return `第 ${address - 79} 簇 · ${address}`;
   }
+  const SUMMARY_METRICS = [
+    ['80:0', '总压'], ['80:1', '电流'],
+    ['93:0', '最高单节电压'], ['93:15', '最低单节电压'],
+    ['80:5', '电池柜平均温度'], ['80:13', '软件版本'],
+  ];
+  function renderClusterSummary(summary = {}) {
+    const grid = byId('cluster-summary-grid');
+    const addresses = Object.keys(summary).map(Number).filter(address => Number.isInteger(address)
+      && address >= 80 && address <= 88).sort((a, b) => a - b);
+    for (const [address, card] of clusterSummaryCards) {
+      if (!addresses.includes(address)) {
+        card.remove();
+        clusterSummaryCards.delete(address);
+      }
+    }
+    byId('cluster-summary-empty').hidden = addresses.length > 0;
+    for (const address of addresses) {
+      let card = clusterSummaryCards.get(address);
+      if (!card) {
+        card = document.createElement('article');
+        card.className = 'cluster-summary-card';
+        card.innerHTML = '<header><h3></h3><span class="cluster-summary-state"></span></header>'
+          + '<div class="cluster-summary-body"><div class="battery-main"><div class="battery-icon">'
+          + '<span class="battery-cap"></span><div class="battery-body"><div class="battery-fill" aria-hidden="true"></div>'
+          + '<span class="cluster-summary-percent"></span></div></div><div class="battery-caption"><span>SOC</span></div></div>'
+          + '<div class="battery-stats"></div></div>';
+        card.querySelector('h3').textContent = clusterLabel(address);
+        const stats = card.querySelector('.battery-stats');
+        for (const [key, label] of SUMMARY_METRICS) {
+          const stat = document.createElement('div');
+          stat.className = 'battery-stat battery-stat-copy';
+          const name = document.createElement('small');
+          name.textContent = label;
+          const value = document.createElement('strong');
+          value.dataset.summaryField = key;
+          stat.append(name, value);
+          stats.append(stat);
+        }
+        const next = [...grid.children].find(item => Number(item.dataset.address) > address);
+        card.dataset.address = address;
+        grid.insertBefore(card, next ?? null);
+        clusterSummaryCards.set(address, card);
+      }
+      const readings = summary[address];
+      const soc = numberFromText(readings['80:3']);
+      const level = soc == null ? 0 : Math.max(0, Math.min(100, soc));
+      const fill = card.querySelector('.battery-fill');
+      fill.style.height = `${level}%`;
+      fill.dataset.level = soc == null ? '' : level < 20 ? 'low' : level < 50 ? 'mid' : '';
+      card.querySelector('.cluster-summary-percent').textContent = soc == null ? '—' : `${soc}%`;
+      const state = card.querySelector('.cluster-summary-state');
+      const current = readings['50:1'];
+      const stateLabel = enumLabel(current, '50', '1', fieldFor(template.data, 50, 1)?.description);
+      state.textContent = stateLabel === '—' ? '—' : `工作状态 · ${stateLabel}`;
+      state.dataset.fault = String(numberFromText(current) === 5);
+      for (const value of card.querySelectorAll('[data-summary-field]')) {
+        value.textContent = readings[value.dataset.summaryField] ?? '—';
+      }
+    }
+  }
   function bindLiveValue(element, main, sub, prefix = '') {
     element.dataset.liveMain = main;
     element.dataset.liveSub = sub;
@@ -4007,6 +4116,12 @@
     const {enumMain: main, enumSub: sub, enumDescription: description} = element.dataset;
     const text = liveValues[`${main}:${sub}`]?.text;
     const raw = numberFromText(text);
+    const label = enumLabel(text, main, sub, description);
+    if (element.textContent !== label) element.textContent = label;
+    if (main === '50' && sub === '1') element.dataset.fault = String(raw === 5);
+  }
+  function enumLabel(text, main, sub, description) {
+    const raw = numberFromText(text);
     let label = '—';
     if (raw != null) {
       const values = {};
@@ -4018,8 +4133,7 @@
       const en = language === 'en' && fieldFor(template.data, main, sub)?.enumEn;
       label = (en && en[raw]) || values[raw] || text;
     }
-    if (element.textContent !== label) element.textContent = label;
-    if (main === '50' && sub === '1') element.dataset.fault = String(raw === 5);
+    return label;
   }
   function applyLiveValues(values) {
     const retained = retainedMeasurements.get(clusterAddress) ?? {};
@@ -4255,10 +4369,11 @@
     if (!toggle) return;
     toggle.textContent = storage.recording ? '停止存储' : '开始存储';
     toggle.classList.toggle('danger-action', storage.recording);
-    toggle.disabled = !storage.recording && (template.state !== 'ready' || connection.state !== 'connected');
+    toggle.disabled = !storage.recording && (allClustersSelected || template.state !== 'ready' || connection.state !== 'connected');
     const status = byId('storage-inline-status');
     if (storage.recording) {
-      status.textContent = overviewQueryActive ? `正在存储 · ${storage.rows} 行 · 自动保存到 data 文件夹`
+      status.textContent = allClustersSelected ? '查看所有簇时，已暂停单簇存储。'
+        : overviewQueryActive ? `正在存储 · ${storage.rows} 行 · 自动保存到 data 文件夹`
         : '查询已停止，存储已暂停。';
     } else if (storage.folder) {
       status.textContent = `存储已保存：${storage.folder}`;
@@ -4267,7 +4382,7 @@
     }
   }
   function recordStorageRow(values) {
-    if (!storage.recording || !overviewQueryActive || !Object.keys(values).length) return;
+    if (allClustersSelected || !storage.recording || !overviewQueryActive || !Object.keys(values).length) return;
     const texts = {};
     for (const [key, value] of Object.entries(values)) texts[key] = value?.text ?? '';
     const timestamp = new Date().toLocaleString('sv-SE');
@@ -4332,8 +4447,19 @@
   }
   function canPollLive() {
     return activeModule === 'data' && template.state === 'ready' && !overviewStopping
-      && (dataView !== 'overview' || overviewQueryActive);
+      && (dataView === 'detail' || (dataView === 'overview' && overviewQueryActive));
   }
+  function releaseClusterView() {
+    if (!filteredMega || connection?.project !== 'mega' || connection.pms_mode) return;
+    const pending = livePollRequest;
+    const release = () => fetch('/can-data/stop', {method: 'POST', headers, keepalive: true}).catch(() => {});
+    if (pending) pending.then(() => { if (!canPollLive()) release(); }, release);
+    else release();
+  }
+  window.addEventListener('pagehide', () => {
+    overviewStopping = true;
+    releaseClusterView();
+  });
   function refreshInterval() {
     const value = Number(byId('data-refresh')?.value);
     return Number.isFinite(value) && value >= 1000 ? value : 5000;
@@ -4347,6 +4473,7 @@
     if (!canPollLive()) return;
     if (maintenanceJobRunning) return scheduleLive(1000);
     if (connection.state !== 'connected') {
+      if (allClustersSelected) renderClusterSummary();
       applyLiveValues({});
       setLiveStatus('连接 PLC 并查询设备后开始读取 CAN 报文。');
       return scheduleLive(refreshInterval());
@@ -4358,19 +4485,35 @@
     const session = generation;
     const refresh = measurementRefresh;
     const queryRevision = overviewQueryRevision;
+    const bus = connection?.bus;
+    const view = allClustersSelected ? 'summary' : dataView;
+    const sameView = () => view === (allClustersSelected ? 'summary' : dataView);
+    let nextPoll = refreshInterval();
     const current = () => canPollLive() && clusterAddress === address
-      && template.data?.token === token && session === generation && refresh === measurementRefresh
+      && sameView() && bus === connection?.bus && template.data?.token === token
+      && session === generation && refresh === measurementRefresh
       && queryRevision === overviewQueryRevision;
     try {
-      livePollRequest = fetch(`/can-data?${address}&${token}&interval=${refreshInterval()/1000}`, {headers, signal: AbortSignal.timeout(5000)});
+      const station = bus ? '&bus=' + encodeURIComponent(bus) : '';
+      livePollRequest = fetch(`/can-data?${address}&${token}&interval=${refreshInterval()/1000}${station}&view=${view}`, {headers, signal: AbortSignal.timeout(5000)});
       const response = await livePollRequest;
       if (!response.ok) throw new Error('本地采集接口暂不可用。');
       const result = await response.json();
       if (!current()) return;
+      if (result.state === 'starting') nextPoll = 250;
+      if (result.state === 'station-changed') {
+        renderClusterSummary();
+        retainedMeasurements.clear();
+        applyLiveValues({});
+        setLiveStatus('请先选择一个耦合器。');
+        return;
+      }
       const values = result.values ?? {};
-      applyLiveValues(values);
+      if (view === 'summary') renderClusterSummary(result.summary);
+      else applyLiveValues(values);
       const clusterOptions = byId('data-cluster').options;
       for (const option of clusterOptions) {
+        if (option.value === 'all') continue;
         const id = Number(option.value);
         const label = clusterOptionLabel(id) + (result.clusters?.includes(id) ? ' · 有数据' : '');
         if (option.textContent !== label) option.textContent = label;
@@ -4380,22 +4523,25 @@
         disconnected: '请重新连接 PLC。',
         paused: 'PLC 正在查询设备或升级，采集已暂停。',
         'query-required': '请到状态概览点击「开始查询」。',
-        starting: '正在打开 PLC 的 CAN 接收通道…',
+        starting: Object.keys(values).length ? '正在切换采集，显示最近的概览数据。' : '正在打开 PLC 的 CAN 接收通道…',
         unavailable: 'PLC 的 CAN 接收接口暂未就绪。',
-        ready: Object.keys(values).length ? `正在接收 · ${clusterLabel(address)}`
+        ready: view === 'summary' ? (Object.keys(result.summary ?? {}).length
+          ? `正在接收 · ${Object.keys(result.summary).length} 个电池簇` : '等待电池簇概览数据。')
+          : Object.keys(values).length ? `正在接收 · ${clusterLabel(address)}`
           : `等待 ${clusterLabel(address)} 上报模板中定义的报文。`,
         failed: `CAN 采集暂不可用，正在重试。${result.error ? ` ${result.error}` : ''}`,
       };
       setLiveStatus(messages[result.state] ?? '等待 CAN 数据。');
     } catch (error) {
       if (current()) {
+        if (view === 'summary') renderClusterSummary();
         applyLiveValues({});
         setLiveStatus('读取 CAN 数据失败，正在重试。');
       }
     } finally {
       livePollRequest = null;
       livePolling = false;
-      scheduleLive(refreshInterval());
+      scheduleLive(clusterAddress === address && sameView() ? nextPoll : 0);
     }
   }
   function mainHasWrite(main) {
@@ -4508,7 +4654,6 @@
       byId('data-command-panel').hidden = true;
       if (dataView === 'command') selectDataView('overview');
     }
-    if (dataView === 'detail') renderMainDetail();
     if (!allowed && ['parameters', 'upgrade'].includes(activeModule)) selectModule('data');
   }
   function renderBannerEnvironment() {
@@ -4888,7 +5033,7 @@
       const response = await fetch('/params/start', {
         method: 'POST',
         headers: {...headers, 'Content-Type': 'application/json'},
-        body: JSON.stringify({cluster: clusterAddress, action, segments: []}),
+        body: JSON.stringify({bus: connection.bus, cluster: clusterAddress, action, segments: []}),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '参数配置命令发送失败。');
@@ -4964,6 +5109,7 @@
     maintenanceAction = target || (maintenanceMode ? 'exit' : 'enter');
     if ((maintenanceAction === 'enter' && maintenanceMode) || (maintenanceAction === 'exit' && !maintenanceMode)) return;
     if (maintenanceAction === 'enter') {
+      if (filterWarning() && !window.confirm(filterWarning())) return;
       maintenanceChecking = true;
       updateParameterButtons();
       let check;
@@ -5029,8 +5175,9 @@
     const action = button.dataset.workState;
     const actionLabel = button.textContent.trim();
     const addressBefore = connection.address;
+    const bus = connection.bus;
     if (!await confirmOperation('确认下发指令', `${actionLabel} · ${targetLabel}`)) return;
-    if (!workStateAvailable() || connection.address !== addressBefore || (fromParameters && address !== clusterAddress)) return;
+    if (!workStateAvailable() || connection.bus !== bus || connection.address !== addressBefore || (fromParameters && address !== clusterAddress)) return;
     const status = byId(fromParameters ? 'params-status' : 'command-status');
     status.dataset.state = 'sending';
     status.textContent = '正在下发指令…';
@@ -5039,7 +5186,7 @@
     try {
       const response = await fetch('/work-state', {
         method: 'POST', headers: {...headers, 'Content-Type': 'application/json'},
-        body: JSON.stringify({action, address}),
+        body: JSON.stringify({bus, action, address}),
       });
       const result = await response.json();
       if (!response.ok || result.state !== 'sent') throw new Error(result.error || 'CAN 模块未确认接收指令。');
@@ -5079,9 +5226,10 @@
       return;
     }
     const address = clusterAddress;
+    const bus = connection.bus;
     const templateToken = template.data?.token;
     if (!await confirmParameterJob(action, scope, address, segments)) return;
-    if (connection.state !== 'connected' || !parameterConfigEntered || parameterJobRunning || address !== clusterAddress) {
+    if (connection.state !== 'connected' || bus !== connection.bus || !parameterConfigEntered || parameterJobRunning || address !== clusterAddress) {
       showToast('PLC 连接或目标簇已变化，请重新选择操作。', 'error');
       return;
     }
@@ -5100,7 +5248,7 @@
     updateParameterButtons();
     byId('params-status').textContent = `${action === 'write' ? '正在下载' : '正在查询'} ${segments.length} 段参数…`;
     try {
-      const job = {cluster: address, action, segments, config_ready: true};
+      const job = {bus, cluster: address, action, segments, config_ready: true};
       if (action === 'write') {
         job.segments = [{segment: segments[0].segment}];
         job.template_token = templateToken;
@@ -5147,7 +5295,9 @@
       empty.className = 'empty';
       empty.textContent = '没有匹配的只读主索引。';
       sidebar.append(empty);
-      byId('data-main-detail').replaceChildren(empty.cloneNode(true));
+      const detail = byId('data-main-detail');
+      delete detail.dataset.renderedIndex;
+      detail.replaceChildren(empty.cloneNode(true));
       return;
     }
     if (!selected.some(item => item.main.index === selectedMainIndex)) {
@@ -5311,7 +5461,7 @@
         : first ? `${cell + 1} · 首节` : String(cell + 1);
       const label = item.querySelector('.measurement-caption');
       if (label.textContent !== caption) label.textContent = caption;
-      item.dataset.afeFirst = String(first);
+      if (item.dataset.afeFirst !== String(first)) item.dataset.afeFirst = String(first);
       const reading = liveValues[`${main}:${sub}`];
       const millivolts = /^-?\d+ mV$/.test(reading?.text) ? Number.parseInt(reading.text, 10) : null;
       const {operator, threshold} = kind === 'cvow' ? measurementRules.cvow.afe
@@ -5320,9 +5470,11 @@
         && (operator === 'lt' ? millivolts < threshold : millivolts > threshold);
       if (millivolts !== null) valid++;
       if (flagged) abnormal++;
-      item.dataset.abnormal = String(flagged);
-      item.querySelector('.measurement-mark').hidden = !flagged;
-      item.hidden = onlyAbnormal[kind] && !flagged;
+      if (item.dataset.abnormal !== String(flagged)) item.dataset.abnormal = String(flagged);
+      const mark = item.querySelector('.measurement-mark');
+      if (mark.hidden === flagged) mark.hidden = !flagged;
+      const hidden = onlyAbnormal[kind] && !flagged;
+      if (item.hidden !== hidden) item.hidden = hidden;
     }
     const counts = `异常 ${abnormal} / 已读 ${valid}`;
     if (summary.textContent !== counts) summary.textContent = counts;
@@ -5377,7 +5529,7 @@
       const response = await fetch('/query', {
         method: 'POST',
         headers: {...headers, 'Content-Type': 'application/json'},
-        body: JSON.stringify({main: queryIndex, length: mainQueryLength(queryIndex), address}),
+        body: JSON.stringify({bus: connection.bus, main: queryIndex, length: mainQueryLength(queryIndex), address}),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '主动查询失败。');
@@ -5406,9 +5558,12 @@
   }
   function renderMainDetail() {
     const detail = byId('data-main-detail');
-    detail.replaceChildren();
     const entry = currentDataMains.find(item => item.main.index === selectedMainIndex);
+    const sameIndex = entry && detail.dataset.renderedIndex === String(entry.main.index);
+    const previousScroll = sameIndex ? detail.querySelector('.field-table-wrap')?.scrollTop ?? 0 : 0;
+    detail.replaceChildren();
     if (!entry) {
+      delete detail.dataset.renderedIndex;
       const empty = document.createElement('p');
       empty.className = 'empty';
       empty.textContent = '选择左侧主索引查看数据。';
@@ -5416,31 +5571,18 @@
       return;
     }
     const {main, fields} = entry;
+    detail.dataset.renderedIndex = String(main.index);
     const number = Number(main.index);
     const kind = measurementKind(number);
-    const hex = Number.isFinite(number) ? ` (0x${number.toString(16).toUpperCase().padStart(2, '0')})` : '';
     const head = document.createElement('div');
     head.className = 'main-detail-head';
-    const copy = document.createElement('div');
-    const index = document.createElement('span');
-    index.className = 'main-index-index';
-    index.textContent = `主索引 ${main.index}${hex}`;
-    const title = document.createElement('h3');
-    title.textContent = localized(main, 'category');
-    const subtitle = document.createElement('p');
-    subtitle.textContent = language === 'en'
-      ? `${localized(main, 'page')} · ${main.device || 'Device'} · ${fields.length} items`
-      : `${main.page} · ${main.device || '设备'} · ${fields.length} 项`;
-    copy.append(index, title, subtitle);
-    const access = document.createElement('span');
-    access.className = 'access-badge';
-    access.dataset.access = main.access;
-    access.textContent = dataAccessLabel(main);
     const actions = document.createElement('div');
     actions.className = 'main-detail-actions';
     const queryButton = document.createElement('button');
     queryButton.type = 'button';
     queryButton.className = 'outline active-query';
+    queryButton.dataset.maintenanceOnly = '';
+    queryButton.hidden = !(maintenanceMode && operatorLevel === 2);
     queryButton.textContent = '主动查询';
     if (kind) {
       queryButton.dataset.measurementQuery = '';
@@ -5451,8 +5593,7 @@
       ? '先清空当前数据，再向 BCMU 发起主动查询'
       : '该主索引不需要主动查询，点击后清空当前数据';
     queryButton.addEventListener('click', () => queryMainData(Number(main.index), queryButton));
-    if (maintenanceMode && operatorLevel === 2) actions.append(access, queryButton);
-    else actions.append(access);
+    actions.append(queryButton);
     if (kind) {
       const rulesButton = document.createElement('button');
       rulesButton.type = 'button';
@@ -5464,7 +5605,7 @@
       rulesButton.addEventListener('click', () => openMeasurementRules(kind));
       actions.append(rulesButton, renderMeasurementControls(kind));
     }
-    head.append(copy, actions);
+    head.append(actions);
     const wrap = document.createElement('div');
     wrap.className = 'field-table-wrap';
     const table = document.createElement('table');
@@ -5566,6 +5707,7 @@
     }
     detail.append(wrap);
     updateMeasurements();
+    wrap.scrollTop = previousScroll;
   }
   function renderSwitchPanel(main) {
     const field = main.fields.find(item => String(item.sub) === '0');
@@ -5805,7 +5947,8 @@
     const confirmation = connection.pms_mode
       ? '部署 CAN 维护环境只会向 PLC 上传 CAN 运行库和 Python 依赖，不会停止 PMS 或切换当前 PLC 工程。是否继续？'
       : '部署 CAN 驱动会重启 PLC Runtime，并可能改变现场 I/O 状态。请确认当前处于维护窗口。是否继续？';
-    if (!window.confirm((language === 'en' ? englishText : text => text)(confirmation))) return;
+    const notice = [filterWarning(), (language === 'en' ? englishText : text => text)(confirmation)];
+    if (!window.confirm(notice.filter(Boolean).join('\n\n'))) return;
     environmentDeploymentId = 'pending';
     renderBannerEnvironment();
     deploy.disabled = true;
@@ -5998,6 +6141,11 @@
       can: 'PMS 已暂停，当前使用 CanDuplex CAN 驱动',
     }[programMode]);
     const runningProgram = value.program_name || '';
+    if (programMode === 'can' && ['MegaPower-PN-24-Overview', 'MegaPower-PN-24-UpgradeFilter'].includes(runningProgram)) {
+      byId('plc-program-description').textContent = language === 'en'
+        ? 'Overview for all clusters and details for the selected cluster'
+        : '同站多簇概览，详细报文按簇接收';
+    }
     for (const id of ['plc-program-name', 'user-dialog-program']) {
       const element = byId(id);
       if (element) {
@@ -6148,7 +6296,7 @@
     summary.textContent = devices.length
       ? `${countText(devices.length)} · BCMU ${counts.get(0) ?? 0} · BMU ${counts.get(1) ?? 0}`
       : 'Net 0 / Net 1 上没有设备响应。';
-    const nets = new Set(discovery.state === 'success' ? [0, 1] : []);
+    const nets = new Set(discovery.state === 'success' && !devices.some(device => device.bcmuStage) ? [0, 1] : []);
     for (const device of devices) nets.add(device.net);
     for (const net of [...nets].sort((a, b) => a - b)) {
       const group = document.createElement('section');
@@ -6207,7 +6355,7 @@
           badge.className = 'phase-badge';
           const phaseKey = devicePhase(device);
           badge.dataset.phase = phaseKey;
-          badge.textContent = phases[phaseKey] ?? phaseKey;
+          badge.textContent = devicePhaseText(device, phaseKey);
           phase.append(badge);
           row.append(address, boot, app, phase);
           tbody.append(row);
@@ -6297,16 +6445,29 @@
     byId('retries').textContent = state.retries ?? '—';
     byId('elapsed').textContent = state.elapsed == null ? '—' : `${state.elapsed}s`;
     const devices = new Map();
-    for (const device of [...discovery.devices, ...(state.devices ?? [])]) {
-      if (state.net == null || device.phase === 'Discovered' || device.net === state.net) {
+    const upgradeDevices = ['running', 'cancelling', 'unknown'].includes(state.state) ? (state.devices ?? []) : [];
+    for (const device of [...discovery.devices, ...upgradeDevices]) {
+      if (state.net == null || device.phase === 'Discovered' || device.phase === 'Device status' || device.net === state.net) {
         devices.set(`${device.net}:${device.address}`, device);
       }
+    }
+    if (state.net === 0 && ['transmit', 'flashing'].includes(state.bcmuStage)
+        && ['running', 'cancelling', 'unknown'].includes(state.state)) {
+      const target = devices.get('0:80');
+      devices.clear();
+      if (target) devices.set('0:80', {...target, bcmuStage: state.bcmuStage, flashProgress: state.progress});
     }
     renderDevices([...devices.values()].sort((a, b) => a.net - b.net || a.address - b.address));
     const scanLabels = {
       idle: '查询 PLC，发现 Net 0 / Net 1 上的设备。',
       running: `正在查询 Net 0 和 Net 1… 已发现 ${discovery.devices.length} 台设备。`,
-      success: `查询完成。共 ${discovery.devices.length} 台设备响应。`,
+      success: (() => {
+        const offline = discovery.devices.filter(device => device.responding === false).length;
+        const online = discovery.devices.length - offline;
+        return `已发现 ${discovery.devices.length} 台 · 本轮响应 ${online} 台`
+          + (offline ? ` · ${offline} 台待确认` : '')
+          + (activeModule === 'upgrade' && deviceRefreshUnavailable ? ' · 正在重试状态刷新' : '');
+      })(),
       'install-required': '查询此 PLC 前需要安装 CAN 驱动。',
       failed: discovery.message || '设备查询失败，请检查 PLC 的 CAN 连接后重试。',
       unknown: 'PLC 在返回查询结果前停止响应。',
@@ -6458,7 +6619,23 @@
       renderConnection(connection);
     }
   }
-  async function startOverviewQuery(install = false) {
+  let deviceRefreshRequest = null;
+  let deviceRefreshUnavailable = false;
+  setInterval(async () => {
+    if (deviceRefreshRequest || activeModule !== 'upgrade' || connection.state !== 'connected'
+        || operatorLevel !== 2 || connection.pms_mode || discovery.state !== 'success'
+        || scanRequest || submitting || ['running', 'cancelling', 'unknown'].includes(upgradeState)) return;
+    try {
+      deviceRefreshRequest = fetch('/discover/refresh', {method:'POST', headers, signal:AbortSignal.timeout(15000)})
+        .then(async response => response.ok ? (await response.json()).state : 'unavailable');
+      deviceRefreshUnavailable = await deviceRefreshRequest === 'unavailable';
+    } catch {
+      deviceRefreshUnavailable = true;
+    } finally {
+      deviceRefreshRequest = null;
+    }
+  }, 5000);
+  async function startOverviewQuery(install = false, readOnly = false) {
     if (overviewStopping || connection.state !== 'connected') return false;
     if (overviewQueryActive) return true;
     overviewQueryActive = true;
@@ -6468,7 +6645,7 @@
     updateStorageControls();
     renderConnection(connection);
     let ready = true;
-    if (operatorLevel === 1 || connection.pms_mode) {
+    if (readOnly || operatorLevel === 1 || connection.pms_mode) {
       try {
         const response = await fetch('/viewer/start', {method: 'POST', headers});
         if (!response.ok) throw new Error((await response.json()).error || '无法开始查询。');
@@ -6493,6 +6670,7 @@
   }
   async function stopOverviewQuery() {
     overviewQueryActive = false;
+    if (allClustersSelected) renderClusterSummary();
     overviewQueryRevision++;
     overviewStopping = true;
     clearTimeout(liveTimer);
@@ -6552,6 +6730,8 @@
   }
   async function switchCoupler(bus) {
     if (!connection || connection.project !== 'mega' || connection.state !== 'connected') return false;
+    if (parameterConfigEntered || parameterJobRunning) throw new Error('请先退出参数配置模式。');
+    const resume = overviewQueryActive;
     const response = await fetch('/coupler', {
       method: 'POST', headers: {...headers, 'Content-Type': 'application/json'},
       body: JSON.stringify({bus})
@@ -6561,9 +6741,13 @@
     generation++;
     overviewQueryActive = false;
     overviewQueryRevision++;
+    parameterConfigEntered = false;
+    parameterConfigFailed = false;
+    if (parameterRows.length) clearParameterReadbacks();
     setLiveStatus('待采集');
     cellLayouts.clear();
     retainedMeasurements.clear();
+    renderClusterSummary();
     applyLiveValues({});
     discovery = {state: 'idle', devices: []};
     renderedDevices = '';
@@ -6577,6 +6761,7 @@
     closeTerminal();
     renderConnection(result);
     showToast('已选择耦合器 ' + bus + '（' + (couplerNames[bus] || '') + '），后续操作只作用于该耦合器。');
+    if (resume) await startOverviewQuery(false, true);
     return true;
   }
   byId('coupler-dialog-cards').addEventListener('click', event => {
@@ -6749,6 +6934,7 @@
     byId('history-notice').hidden = true;
     renderConnection(connection);
     try {
+      await deviceRefreshRequest?.catch(() => {});
       const response = await fetch('/start', {
         method:'POST', headers:{...headers, 'Content-Type':'application/json'},
         body:JSON.stringify({name:file.name, source:await file.text(), net:Number(target)})
@@ -6934,9 +7120,20 @@
     tab.addEventListener('click', () => selectDataView(tab.dataset.view));
   }
   function changeCluster(event) {
+    if (event.target.value === 'all') {
+      allClustersSelected = true;
+      selectDataView('overview');
+      renderCurrentDevice();
+      updateStorageControls();
+      if (!overviewQueryActive && connection.state === 'connected') void startOverviewQuery(false, true);
+      return;
+    }
+    allClustersSelected = false;
     clusterAddress = Number(event.target.value);
     byId('data-cluster').value = byId('params-cluster').value = String(clusterAddress);
+    if (dataView === 'overview') selectDataView('overview', false);
     selectedParameter = null;
+    retainedMeasurements.delete(clusterAddress);
     parameterConfigFailed = false;
     clearParameterReadbacks();
     applyLiveValues({});
@@ -6946,7 +7143,9 @@
   }
   for (const id of ['data-cluster', 'params-cluster', 'command-destination']) {
     const select = byId(id);
+    if (id === 'data-cluster') select.add(new Option('所有簇', 'all'));
     for (let address = 80; address <= 88; address++) select.add(new Option(clusterOptionLabel(address), address));
+    if (id !== 'command-destination') select.value = String(clusterAddress);
     if (id !== 'command-destination') select.addEventListener('change', changeCluster);
   }
   byId('command-destination').add(new Option('广播 · 所有电池簇', 'broadcast'));
