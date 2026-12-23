@@ -16,7 +16,8 @@ import zipfile
 ROOT = Path("/opt/canloader")
 MAX_SECONDS = 60
 MAX_FRAMES = 500000
-MAX_BYTES = 64 * 1024 * 1024
+MAX_BYTES = 8 * 1024 * 1024
+CAPTURE_RESERVE_BYTES = 32 * 1024 * 1024
 CAPTURE_LIMIT = 2
 CAPTURE_ARCHIVE = re.compile(r"capture-[0-9]{8}-[0-9]{6}(?:_[0-9]+)?\.zip")
 
@@ -29,8 +30,16 @@ def rotate_captures(folder, *, newest=None):
         reverse=True,
     )
     keep = CAPTURE_LIMIT if newest is None else CAPTURE_LIMIT - 1
+    archives = [path for path in archives if not remove_oversized_capture(path)]
     for path in archives[keep:]:
         path.unlink(missing_ok=True)
+
+
+def remove_oversized_capture(path):
+    if path.stat().st_size <= MAX_BYTES:
+        return False
+    path.unlink()
+    return True
 
 
 def capture_path(folder):
@@ -73,6 +82,8 @@ def capture_frames(folder, seconds, can):
             with zipfile.ZipFile(pending, "x", compression=zipfile.ZIP_DEFLATED) as archive:
                 with archive.open("frames.csv", "w") as destination:
                     shutil.copyfileobj(output.buffer, destination)
+        if pending.stat().st_size > MAX_BYTES:
+            raise RuntimeError("抓包 ZIP 超过 8 MiB 上限。")
         pending.replace(zip_path)
         rotate_captures(folder, newest=zip_path)
         return {"ok": True, "path": str(zip_path), "frames": frames, "bytes": zip_path.stat().st_size}
@@ -99,7 +110,10 @@ def main() -> int:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as exc:
                 raise RuntimeError("A CAN capture is already running on this PLC.") from exc
+            (folder / ".capture.zip.tmp").unlink(missing_ok=True)
             rotate_captures(folder)
+            if shutil.disk_usage(folder).free < CAPTURE_RESERVE_BYTES + 2 * MAX_BYTES:
+                raise RuntimeError("PLC 剩余空间不足 48 MiB，已停止抓包。")
             prefix = os.environ.get("CANLOADER_PLC_PREFIX", "Arp.Plc.Eclr/main12.")
             result = capture_frames(folder, seconds, PlcGdsCan(logging.getLogger(__name__), prefix=prefix))
     except Exception as exc:

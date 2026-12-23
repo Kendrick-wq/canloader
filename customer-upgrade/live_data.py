@@ -204,6 +204,12 @@ class CanFeed:
                 result["summary"] = self.overview.summary(now)
         return result
 
+    def keepalive(self):
+        with self.lock:
+            self.last_request = time.monotonic()
+            if self.channel and not self.channel.closed:
+                self.channel.sendall(b".")
+
     def clear_measurements(self, address, mains):
         with self.lock:
             cutoffs = dict.fromkeys(map(str, mains), time.monotonic())

@@ -48,6 +48,70 @@ def read_configured_cell_layout(can, address):
     raise TimeoutError("BCMU 未返回电芯配置（主索引 100，子索引 9–11）。")
 
 
+def collect_adsc_reply(can, address, total_cells):
+    """Collect both ADSC banks in one bounded query, alongside incidental CVOW."""
+    if not 0 < total_cells <= 2 * ADSC_BANK_SIZE:
+        raise ValueError(f"BCMU 电芯总数 {total_cells} 超出 ADSC 两个索引可查询的范围。")
+    expected = {160: set(range(min(total_cells, ADSC_BANK_SIZE))),
+                161: set(range(max(0, total_cells - ADSC_BANK_SIZE)))}
+    received = {index: set() for index in expected}
+    attempts_by_index = dict.fromkeys(expected, 0)
+    frames = {}
+    deadline = time.monotonic() + 50
+    attempts = 0
+    can.drain_frames()
+
+    while attempts < 5 and time.monotonic() < deadline:
+        pending = [index for index in expected if expected[index] - received[index]]
+        if not pending:
+            break
+        main = min(pending, key=attempts_by_index.get)
+        missing = expected[main] - received[main]
+        first_missing = min(missing)
+        length = max(missing) - first_missing + 1
+        if attempts_by_index[main]:
+            length = min(length, 126)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        attempts += 1
+        attempts_by_index[main] += 1
+        can.send(query_frame(main, first_missing, length, address), timeout=min(3, remaining))
+        idle_until = time.monotonic() + 8
+        while (remaining := min(deadline, idle_until) - time.monotonic()) > 0:
+            frame = can.wait_for_frame(remaining)
+            if frame is None:
+                break
+            key = telemetry_key(frame.can_id, frame.data) if frame.extended and not frame.remote else None
+            if not key or key[0] != address or key[1] not in (160, 161, 162):
+                continue
+            _, index, first, count = key
+            if len(frame.data) < 2 + 2 * count:
+                continue
+            if index in expected:
+                indices = expected[index].intersection(range(first, first + count))
+                if not indices:
+                    continue
+                received[index].update(indices)
+            frames.pop(key, None)
+            frames[key] = [frame.can_id, frame.data.hex()]
+            if index == main:
+                idle_until = time.monotonic() + (1 if received[main] == expected[main] else 5)
+            elif index == 162 and received[main] == expected[main]:
+                idle_until = time.monotonic() + 1
+
+    missing_by_main = {index: sorted(expected[index] - received[index]) for index in expected}
+    missing = [sub + (index - 160) * ADSC_BANK_SIZE
+               for index, subs in missing_by_main.items() for sub in subs]
+    return {
+        "frames": [frame for key, frame in frames.items() if not missing or key[1] == 162],
+        "missing": missing,
+        "banks": {index: {"expected": len(expected[index]), "received": len(received[index])} for index in expected},
+        "cvowFrames": sum(key[1] == 162 for key in frames),
+        "attempts": attempts,
+    }
+
+
 def main():
     from .plc_gds import CLUSTER_VIEW, OVERVIEW_VIEW, PlcGdsCan, PlcGdsError
 

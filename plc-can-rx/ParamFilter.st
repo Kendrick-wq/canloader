@@ -17,7 +17,7 @@ CASE CanFilterState OF
             AND CanRxReady AND NOT CanBatchBusy AND NOT CanRxHistoryMuted THEN
             FilterCluster := FilterRequestedKey MOD UDINT#128;
             FilterNode := UDINT_TO_DWORD(FilterRequestedKey / UDINT#256);
-            IF ((FilterNode = DWORD#14) OR (FilterNode = DWORD#34) OR (FilterNode = DWORD#54))
+            IF ((FilterNode = DWORD#14) OR (FilterNode = DWORD#34) OR (FilterNode = DWORD#54) OR (FilterNode = DWORD#74))
                AND (((FilterCluster >= UDINT#80) AND (FilterCluster <= UDINT#88))
                     OR (FilterRequestedKey MOD UDINT#256 = UDINT#64)
                     OR (FilterRequestedKey MOD UDINT#256 = UDINT#128)) THEN

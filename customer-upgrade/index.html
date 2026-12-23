@@ -1628,7 +1628,7 @@
         </svg>
       </span>
       <div class="brand-copy">
-        <h1>PLC BMS 数据监控工具 <span class="brand-version" id="brand-version">v1.0.38</span></h1>
+        <h1>PLC BMS 数据监控工具 <span class="brand-version" id="brand-version">v1.0.49</span></h1>
         <p id="build-purpose">数据监控 · 参数配置 · 软件升级</p>
       </div>
       <div id="pms-readonly-banner" class="pms-readonly-banner" role="status" data-mode="pms" hidden>
@@ -1647,6 +1647,7 @@
             <option value="21">21 · bess1</option>
             <option value="22">22 · bess2</option>
             <option value="23">23 · bess3</option>
+            <option value="24">24 · bess4</option>
           </select>
         </label>
         <button id="user-menu-button" class="user-chip" type="button" aria-haspopup="dialog" aria-controls="user-dialog" title="用户管理 / 管理员登录">
@@ -1736,6 +1737,10 @@
       <span class="coupler-card-top"><strong>23</strong><span class="coupler-card-name">bess3</span></span>
       <span class="coupler-card-ip">192.168.20.23</span>
     </button>
+    <button type="button" class="coupler-card" data-bus="24" role="radio" aria-checked="false" title="bess4 · 192.168.20.24">
+      <span class="coupler-card-top"><strong>24</strong><span class="coupler-card-name">bess4</span></span>
+      <span class="coupler-card-ip">192.168.20.24</span>
+    </button>
   </div>
   <p id="coupler-dialog-error" class="error" role="alert" hidden></p>
   <div class="connection-actions">
@@ -1748,7 +1753,7 @@
     <span id="user-dialog-avatar" class="user-avatar user-avatar-lg" aria-hidden="true">user</span>
     <div><h2 id="user-dialog-title">用户管理</h2><p id="user-dialog-role" class="hint">普通用户</p></div>
   </div>
-  <p class="user-dialog-version"><span>工具版本</span><strong id="user-dialog-version">v1.0.38</strong></p>
+  <p class="user-dialog-version"><span>工具版本</span><strong id="user-dialog-version">v1.0.49</strong></p>
   <p class="user-dialog-project"><span>当前 PLC 工程</span><strong id="user-dialog-program">—</strong></p>
   <section id="user-dialog-admin" class="user-dialog-admin" data-level-two hidden>
     <h3>运行环境与维护</h3>
@@ -1840,7 +1845,7 @@
       </div>
       <span id="tree-discovery-count" class="count-pill" data-state="idle">未查询</span>
     </div>
-    <div class="scan-actions tree-actions">
+    <div id="tree-scan-actions" class="scan-actions tree-actions">
       <button id="tree-query-devices" class="outline" type="button">查询设备</button>
       <button id="tree-install-and-query" class="outline" type="button" hidden>安装 CAN 驱动并查询</button>
     </div>
@@ -1925,7 +1930,6 @@
                   <div class="data-control-buttons">
                     <button id="data-query-devices" class="outline" type="button" disabled>开始查询</button>
                     <button id="storage-toggle" type="button" disabled>开始存储</button>
-                    <button id="data-install-and-query" class="outline" type="button" hidden>安装 CAN 驱动并查询</button>
                   </div>
                   <p id="storage-inline-status" class="hint">未开始存储。</p>
                 </div>
@@ -2195,7 +2199,7 @@
         <option value="en">English</option>
       </select>
     </label>
-    <span class="status-item" id="footer-version-item"><span class="status-label">版本</span><strong id="footer-version">v1.0.38</strong></span>
+    <span class="status-item" id="footer-version-item"><span class="status-label">版本</span><strong id="footer-version">v1.0.49</strong></span>
     <span class="status-item"><span id="footer-connection-dot" class="status-dot" data-state="disconnected" aria-hidden="true"></span><strong id="footer-connection">未连接</strong></span>
     <span class="status-item" id="footer-device-item"><span class="status-label">设备</span><strong id="footer-device">未选择</strong></span>
     <span class="status-item" id="footer-template-item"><span class="status-label">模板</span><strong id="footer-template">未加载</strong></span>
@@ -2246,7 +2250,7 @@
       <tr><th scope="row">报文采集</th><td>发起采集，下载 PLC 生成的 ZIP。</td><td>采集原始 CAN 报文并打包成 ZIP。</td></tr>
     </tbody>
   </table>
-  <p class="package-note">固件升级保留最近五份日志，环境部署与设备查询共保留最近两份日志。每份任务日志上限为 2 MiB。PLC 只保留最近两份采集 ZIP。</p>
+  <p class="package-note">PLC 保留最近五份升级日志和两份环境或设备查询日志，每份最多 2 MiB。抓包 ZIP 保留两份，每份最多 8 MiB。</p>
 </dialog>
 <dialog id="params-confirm-dialog" class="panel" aria-labelledby="params-confirm-title" aria-describedby="params-confirm-detail">
   <div class="panel-heading"><div><h2 id="params-confirm-title">确认操作</h2></div></div>
@@ -2400,7 +2404,7 @@
     '通过 CAN 查询或写入 BCMU 参数。': 'Reads or writes BCMU parameters over CAN.',
     '发起采集，下载 PLC 生成的 ZIP。': 'Starts the capture and downloads the ZIP created by the PLC.',
     '采集原始 CAN 报文并打包成 ZIP。': 'Captures raw CAN frames and saves them to a ZIP.',
-    '固件升级保留最近五份日志，环境部署与设备查询共保留最近两份日志。每份任务日志上限为 2 MiB。PLC 只保留最近两份采集 ZIP。': 'The PLC keeps five firmware-upgrade logs, two logs shared by setup and discovery, and two capture ZIPs. Each task log is limited to 2 MiB.',
+    'PLC 保留最近五份升级日志和两份环境或设备查询日志，每份最多 2 MiB。抓包 ZIP 保留两份，每份最多 8 MiB。': 'The PLC keeps five upgrade logs and two setup or discovery logs, up to 2 MiB each. It keeps two CAN capture ZIPs, up to 8 MiB each.',
     '数据监控 · 参数配置 · 软件升级': 'BMS Data · Parameters · Upgrade',
     '当前设备': 'Current device',
     '未选择设备': 'No device selected',
@@ -3312,7 +3316,6 @@
   let renderedTransfers = '';
   let logRequest = 0;
   let archiveRequest = 0;
-  let initialStatus = true;
   let clearingHistory = false;
   let discovery = {state:'idle', devices:[]};
   let scanRequest = false;
@@ -3517,6 +3520,7 @@
     if (viewing && !canPollLive()) releaseClusterView();
     byId('workspace').classList.toggle('upgrade-mode', name === 'upgrade');
     byId('device-tree').hidden = ['data', 'capture'].includes(name);
+    byId('tree-scan-actions').hidden = name !== 'upgrade';
     byId('device-tree-caption').textContent = ['data', 'capture'].includes(name) ? 'CAN 采集' : 'Net 0 / Net 1';
     for (const moduleName of ['data', 'capture', 'parameters', 'upgrade']) {
       byId(`module-${moduleName}`).hidden = moduleName !== name;
@@ -4142,7 +4146,7 @@
       const main = Number.parseInt(key, 10);
       if (measurementKind(main)) {
         delete current[key];
-        if (value.text !== '—') retained[key] = {text: value.text};
+        if (!retained[key]?.queried && value.text !== '—') retained[key] = {text: value.text};
       }
     }
     retainedMeasurements.set(clusterAddress, retained);
@@ -4525,6 +4529,7 @@
         'query-required': '请到状态概览点击「开始查询」。',
         starting: Object.keys(values).length ? '正在切换采集，显示最近的概览数据。' : '正在打开 PLC 的 CAN 接收通道…',
         unavailable: 'PLC 的 CAN 接收接口暂未就绪。',
+        'can-tx-timeout': `站 ${result.station ?? bus} CAN 发送超时（0xC414），设备查询失败。`,
         ready: view === 'summary' ? (Object.keys(result.summary ?? {}).length
           ? `正在接收 · ${Object.keys(result.summary).length} 个电池簇` : '等待电池簇概览数据。')
           : Object.keys(values).length ? `正在接收 · ${clusterLabel(address)}`
@@ -5514,7 +5519,7 @@
       measurementQuery = true;
       measurementRefresh++;
     }
-    clearMainData(queryIndex);
+    if (!isMeasurement) clearMainData(queryIndex);
     if (!ACTIVE_QUERY_MAINS.has(queryIndex)) {
       showToast(`主索引 ${mainIndex} 不需要主动查询，已清空当前数据。`);
       scheduleLive(0);
@@ -5524,23 +5529,38 @@
     const label = button.textContent;
     const address = clusterAddress;
     const session = generation;
+    const bus = connection.bus;
     button.textContent = '查询中…';
     try {
       const response = await fetch('/query', {
         method: 'POST',
         headers: {...headers, 'Content-Type': 'application/json'},
-        body: JSON.stringify({bus: connection.bus, main: queryIndex, length: mainQueryLength(queryIndex), address}),
+        body: JSON.stringify({bus, main: queryIndex, length: mainQueryLength(queryIndex), address}),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '主动查询失败。');
-      if (session !== generation) return;
+      if (session !== generation || bus !== connection.bus || address !== clusterAddress) return;
       if (result.cellsPerBmu && result.totalCells) {
         cellLayouts.set(address, {cellsPerBmu: result.cellsPerBmu, totalCells: result.totalCells});
         updateMeasurements();
       }
       if (address === clusterAddress) {
-        showToast(isMeasurement ? '已请求 ADSC 和 CVOW，正在等待数据更新。'
-          : `主索引 ${mainIndex} 已发起主动查询，正在等待数据更新。`);
+        if (result.values) {
+          const retained = retainedMeasurements.get(address) ?? {};
+          for (const [key, value] of Object.entries(result.values)) {
+            retained[key] = {...value, queried: true};
+          }
+          retainedMeasurements.set(address, retained);
+          applyLiveValues({...liveValues, ...result.values});
+          const missing = result.missing.length;
+          const banks = Object.entries(result.banks ?? {}).filter(([, bank]) => bank.expected).map(([index, bank]) => `${index} ${bank.received}/${bank.expected}`).join('、');
+          const adsc = `ADSC ${result.length - missing}/${result.length}${banks ? `（${banks}）` : ''}，查询 ${result.attempts} 次${missing ? '，未收齐，保留上次读数' : ''}。`;
+          const cvow = result.cvowFrames ? `CVOW 有效读数 ${result.cvowValid} 项。` : '本轮未收到 CVOW（162）回包。';
+          showToast(`${adsc}${cvow}`);
+        } else {
+          showToast(isMeasurement ? '已请求 ADSC 和 CVOW，正在等待数据更新。'
+            : `主索引 ${mainIndex} 已发起主动查询，正在等待数据更新。`);
+        }
       }
       scheduleLive(300);
     } catch (error) {
@@ -6110,11 +6130,11 @@
       overviewQuery.textContent = overviewQueryActive ? '停止查询' : '开始查询';
     }
     overviewQuery.disabled = overviewStopping || (!overviewQueryActive && !scanningAllowed);
-    for (const id of ['install-and-query', 'tree-install-and-query', 'data-install-and-query']) {
+    for (const id of ['install-and-query', 'tree-install-and-query']) {
       const button = byId(id);
       if (button) {
         button.disabled = !scanningAllowed;
-        button.hidden = operatorLevel !== 2 || discovery.state !== 'install-required';
+        button.hidden = activeModule !== 'upgrade' || operatorLevel !== 2 || discovery.state !== 'install-required';
       }
     }
     const label = connectionLabels[value.state];
@@ -6465,8 +6485,7 @@
         const offline = discovery.devices.filter(device => device.responding === false).length;
         const online = discovery.devices.length - offline;
         return `已发现 ${discovery.devices.length} 台 · 本轮响应 ${online} 台`
-          + (offline ? ` · ${offline} 台待确认` : '')
-          + (activeModule === 'upgrade' && deviceRefreshUnavailable ? ' · 正在重试状态刷新' : '');
+          + (offline ? ` · ${offline} 台待确认` : '');
       })(),
       'install-required': '查询此 PLC 前需要安装 CAN 驱动。',
       failed: discovery.message || '设备查询失败，请检查 PLC 的 CAN 连接后重试。',
@@ -6491,10 +6510,6 @@
       if (current !== generation || token !== headers['X-Operator-Token']) return;
       if (operatorLevel === 2 && state.accessLevel !== 2) setOperatorLevel(1);
       renderState(state);
-      if (initialStatus) {
-        initialStatus = false;
-        if (connection.state !== 'connected' && !byId('connection-action').disabled) openConnection();
-      }
       if (state.lines?.length) {
         const log = byId('log');
         const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
@@ -6592,6 +6607,7 @@
     renderConnection(connection);
   });
   async function queryDevices(install) {
+    if (activeModule !== 'upgrade') return false;
     if (install && !window.confirm('安装 CAN 驱动？PLC Runtime 将短暂重启。')) return false;
     showError('');
     scanRequest = true;
@@ -6619,23 +6635,7 @@
       renderConnection(connection);
     }
   }
-  let deviceRefreshRequest = null;
-  let deviceRefreshUnavailable = false;
-  setInterval(async () => {
-    if (deviceRefreshRequest || activeModule !== 'upgrade' || connection.state !== 'connected'
-        || operatorLevel !== 2 || connection.pms_mode || discovery.state !== 'success'
-        || scanRequest || submitting || ['running', 'cancelling', 'unknown'].includes(upgradeState)) return;
-    try {
-      deviceRefreshRequest = fetch('/discover/refresh', {method:'POST', headers, signal:AbortSignal.timeout(15000)})
-        .then(async response => response.ok ? (await response.json()).state : 'unavailable');
-      deviceRefreshUnavailable = await deviceRefreshRequest === 'unavailable';
-    } catch {
-      deviceRefreshUnavailable = true;
-    } finally {
-      deviceRefreshRequest = null;
-    }
-  }, 5000);
-  async function startOverviewQuery(install = false, readOnly = false) {
+  async function startOverviewQuery() {
     if (overviewStopping || connection.state !== 'connected') return false;
     if (overviewQueryActive) return true;
     overviewQueryActive = true;
@@ -6644,19 +6644,11 @@
       : discovery.state === 'success' ? '等待 CAN 数据。' : '正在准备 CAN 采集…');
     updateStorageControls();
     renderConnection(connection);
-    let ready = true;
-    if (readOnly || operatorLevel === 1 || connection.pms_mode) {
-      try {
-        const response = await fetch('/viewer/start', {method: 'POST', headers});
-        if (!response.ok) throw new Error((await response.json()).error || '无法开始查询。');
-      } catch (error) {
-        showToast(error.message, 'error');
-        ready = false;
-      }
-    } else if (install || (!scanRequest && !['running', 'success'].includes(discovery.state))) {
-      ready = await queryDevices(install);
-    }
-    if (!ready) {
+    try {
+      const response = await fetch('/viewer/start', {method: 'POST', headers});
+      if (!response.ok) throw new Error((await response.json()).error || '无法开始采集。');
+    } catch (error) {
+      showToast(error.message, 'error');
       if (revision === overviewQueryRevision) {
         overviewQueryActive = false;
         setLiveStatus('待采集');
@@ -6696,7 +6688,6 @@
     if (overviewQueryActive) stopOverviewQuery();
     else startOverviewQuery();
   });
-  byId('data-install-and-query').addEventListener('click', () => startOverviewQuery(true));
   byId('install-and-query').addEventListener('click', () => queryDevices(true));
   byId('tree-query-devices').addEventListener('click', () => queryDevices(false));
   byId('tree-install-and-query').addEventListener('click', () => queryDevices(true));
@@ -6711,9 +6702,12 @@
   const projectAddresses = {hyper: plcAddress.value || '192.168.1.12', mega: '192.168.20.12'};
   let activeProject = byId('project-select').value;
   plcAddress.value = projectAddresses[activeProject];
-  const couplerNames = {'21': 'bess1', '22': 'bess2', '23': 'bess3'};
+  const couplerNames = {'21': 'bess1', '22': 'bess2', '23': 'bess3', '24': 'bess4'};
   function syncCouplerDialog() {
     const dialog = byId('coupler-dialog');
+    const unavailable = connection.stations === 3;
+    dialog.querySelector('[data-bus="24"]').hidden = unavailable;
+    byId('active-coupler').querySelector('option[value="24"]').hidden = unavailable;
     const need = connection.state === 'connected' && connection.project === 'mega' && !connection.bus;
     if (need && !dialog.open) {
       delete dialog.dataset.bus;
@@ -6761,7 +6755,7 @@
     closeTerminal();
     renderConnection(result);
     showToast('已选择耦合器 ' + bus + '（' + (couplerNames[bus] || '') + '），后续操作只作用于该耦合器。');
-    if (resume) await startOverviewQuery(false, true);
+    if (resume) await startOverviewQuery();
     return true;
   }
   byId('coupler-dialog-cards').addEventListener('click', event => {
@@ -6827,7 +6821,6 @@
   });
   byId('close-connection').addEventListener('click', () => byId('connection-dialog').close());
   byId('skip-login').addEventListener('click', () => {
-    initialStatus = false;
     byId('connection-dialog').close();
     showToast('已免登录进入，可加载 Excel 模板查看数据结构。');
   });
@@ -6836,7 +6829,6 @@
     hideConnectionHistory();
   });
   byId('connection-action').addEventListener('click', () => {
-    initialStatus = false;
     if (connection.state === 'connected') changeConnection(true);
     else openConnection();
   });
@@ -6934,7 +6926,6 @@
     byId('history-notice').hidden = true;
     renderConnection(connection);
     try {
-      await deviceRefreshRequest?.catch(() => {});
       const response = await fetch('/start', {
         method:'POST', headers:{...headers, 'Content-Type':'application/json'},
         body:JSON.stringify({name:file.name, source:await file.text(), net:Number(target)})
@@ -7125,7 +7116,7 @@
       selectDataView('overview');
       renderCurrentDevice();
       updateStorageControls();
-      if (!overviewQueryActive && connection.state === 'connected') void startOverviewQuery(false, true);
+      if (!overviewQueryActive && connection.state === 'connected') void startOverviewQuery();
       return;
     }
     allClustersSelected = false;
@@ -7236,6 +7227,7 @@
   }
   renderUserChip();
   applyLanguage(language);
+  openConnection();
 </script>
 </body>
 </html>

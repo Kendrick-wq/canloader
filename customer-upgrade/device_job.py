@@ -41,6 +41,9 @@ LEGACY_LOG = re.compile(r"upgrade-(?:\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:_\d+)
 JOB_FILES = {"device_job.py", "dependencies.json", "output.log", "exit"}
 MAX_LOG_BYTES = 2 * 1024 * 1024
 JOB_LIMITS = {"upgrade": 5, "environment": 2}
+STALE_JOB_SECONDS = 24 * 60 * 60
+PARAM_HISTORY_LIMIT = 5
+MIN_JOB_FREE_BYTES = 32 * 1024 * 1024
 LOG_GAP = b"\n[Older output omitted. The end of this log is recorded when the job finishes.]\n"
 
 
@@ -134,6 +137,32 @@ def job_kind(folder):
         if b"ENV_STAGE " in start or b"Discovered: net=" in start:
             return "environment"
     return "upgrade"
+
+
+def prune_abandoned_jobs(jobs, current):
+    cutoff = time.time() - STALE_JOB_SECONDS
+    with history_lock(jobs):
+        for folder in jobs.iterdir():
+            if (folder != current and JOB_NAME.fullmatch(folder.name) and not folder.is_symlink()
+                    and folder.is_dir() and not (folder / "exit").exists()
+                    and folder.stat().st_mtime < cutoff):
+                shutil.rmtree(folder)
+
+
+def prune_parameter_jobs(root, current):
+    cutoff = time.time() - STALE_JOB_SECONDS
+    completed = []
+    for folder in root.iterdir():
+        if (folder == current or not re.fullmatch(r"[0-9a-f]{16,32}", folder.name)
+                or folder.is_symlink() or not folder.is_dir()):
+            continue
+        result = folder / "result.json"
+        if not result.is_symlink() and result.is_file():
+            completed.append((result.stat().st_mtime_ns, folder))
+        elif folder.stat().st_mtime < cutoff:
+            shutil.rmtree(folder)
+    for _, folder in sorted(completed, reverse=True)[PARAM_HISTORY_LIMIT - 1:]:
+        shutil.rmtree(folder)
 
 
 def finish_job(job, code):
@@ -337,6 +366,17 @@ def provision_driver(release, dependencies, password, job_id, *, install=True, c
     if previous not in {None, "Default", "PCWE"} or installed.is_symlink():
         raise RuntimeError("Another PLC project is installed. Ask an engineer to verify the CAN interface.")
 
+    fourth = Path("Io/Arp.Io.PnC/device-aruid-4.tic")
+    gds = Path("Plc/Gds/PCWE.gds.config")
+    has_fourth = (installed / fourth).is_file() or (
+        (installed / gds).is_file()
+        and b"Arp.Plc.Eclr/main15.CanInputPD" in (installed / gds).read_bytes()
+    )
+    package_has_fourth = (packaged / fourth).is_file()
+    if project == "mega" and has_fourth and not package_has_fourth:
+        raise RuntimeError("现场已配置 BESS4。请使用四站 PLC 工程包。")
+    if project == "mega" and package_has_fourth and not has_fourth and installed.is_dir():
+        raise RuntimeError("当前工程没有 BESS4，拒绝自动更换为四站工程。")
     if expected is not None and active_project_signature(current, installed) != expected:
         raise RuntimeError("The active PLC project changed. Recheck the environment before deploying.")
     def verify():
@@ -457,6 +497,9 @@ def upgrade(job, password, *, net=None, discover=False, install=False, prepare=F
         release = ROOT / "releases" / fingerprint(payload)
     with exclusive(ROOT / "web-upgrade.lock"):
         with exclusive(ROOT / "upgrade.lock"):
+            prune_abandoned_jobs(job.parent, job)
+            if shutil.disk_usage(ROOT).free < MIN_JOB_FREE_BYTES:
+                raise RuntimeError("PLC 剩余空间不足 32 MiB，已停止作业。")
             if cancel_before_flashing(job / "cancel"):
                 return 130
             if discover:
@@ -661,7 +704,8 @@ def main():
             parser.error("CAN dependencies are not deployed")
         sys.path[:0] = [str(release / "python"), str(dependencies)]
         from canloader.plc_gds import PlcGdsCan
-        from canloader.telemetry import ADSC_INDICES, adsc_query_length, query_frame, read_configured_cell_layout
+        from canloader.telemetry import (ADSC_INDICES, collect_adsc_reply,
+                                         query_frame, read_configured_cell_layout)
         layout = ""
         with exclusive(ROOT / "web-upgrade.lock"), exclusive(ROOT / "upgrade.lock"):
             can = PlcGdsCan(logging.getLogger("active-query"), prefix=args.prefix)
@@ -672,10 +716,13 @@ def main():
                     can.start()
                 if main in ADSC_INDICES:
                     per_bmu, total = read_configured_cell_layout(can, address)
-                    length = adsc_query_length(main, start, length, total)
+                    length = total
                     layout = f" {per_bmu} {total}"
-                can.send(query_frame(main, start, length, address), timeout=3)
-                time.sleep(0.3)
+                    snapshot = collect_adsc_reply(can, address, total)
+                    print("QUERY_SNAPSHOT " + json.dumps(snapshot, separators=(",", ":")), flush=True)
+                else:
+                    can.send(query_frame(main, start, length, address), timeout=3)
+                    time.sleep(0.3)
             finally:
                 can.close()
         print(f"QUERY_SENT {length}{layout}", flush=True)
@@ -728,6 +775,9 @@ def main():
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (release / "python", dependencies))),
                    PYTHONIOENCODING="utf-8", CANLOADER_PLC_PREFIX=args.prefix)
         with exclusive(ROOT / "web-upgrade.lock") as web_lock, exclusive(ROOT / "upgrade.lock") as upgrade_lock:
+            prune_parameter_jobs(folder.parent, folder)
+            if shutil.disk_usage(ROOT).free < MIN_JOB_FREE_BYTES:
+                raise RuntimeError("PLC 剩余空间不足 32 MiB，已停止参数作业。")
             os.set_inheritable(web_lock.fileno(), True)
             os.set_inheritable(upgrade_lock.fileno(), True)
             os.execve(sys.executable, command, env)

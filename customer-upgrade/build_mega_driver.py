@@ -34,10 +34,10 @@ def verify(pcwe):
             b"CanRxHistoryMuted", b"CanRxBoxes", b"CanFilterRequest", b"CanFilterState", b"CanFilterKey"
         )):
             raise ValueError("Expected 1 ms task with station history selection and input box counter")
+    station_count = 4 if (pcwe / "Io/Arp.Io.PnC/device-aruid-4.tic").is_file() else 3
     devices = (
-        ("bess1", "192.168.20.21", "1", "14", "36864"),
-        ("bess2", "192.168.20.22", "2", "34", "36865"),
-        ("bess3", "192.168.20.23", "3", "54", "36866"),
+        (f"bess{i}", f"192.168.20.{20 + i}", str(i), str(20 * i - 6), str(36863 + i))
+        for i in range(1, station_count + 1)
     )
     for i, (station, ip, aruid, can_node, frame_id) in enumerate(devices, 1):
         raw = (pcwe / f"Io/Arp.Io.PnC/device-aruid-{i}.tic").read_bytes()
@@ -71,7 +71,8 @@ if __name__ == "__main__":
     source = args.pcwe.resolve()
     names = verify(source)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    output = args.output_dir / "mega-3152-bess.tar.gz"
+    stations = 4 if (source / "Io/Arp.Io.PnC/device-aruid-4.tic").is_file() else 3
+    output = args.output_dir / ("mega-3152-bess-4.tar.gz" if stations == 4 else "mega-3152-bess.tar.gz")
     with tarfile.open(output, "w:gz") as package:
         for name in names:
             package.add(source / name, arcname="PCWE/" + name, recursive=False)
@@ -83,5 +84,5 @@ if __name__ == "__main__":
             marker = tarfile.TarInfo("python/canloader/selected_history")
             marker.size = len(PROJECT)
             package.addfile(marker, BytesIO(PROJECT.encode("ascii")))
-    select_driver(output.parent, "mega")
+    select_driver(output.parent, "mega", stations)
     print(output, len(names), "compiled project files")

@@ -74,7 +74,7 @@ class Reader:
             iops_good = bool(iops.Uint16Value & 0x80)
             # This customer image maps CAN IOPS only for bess1. For unmapped
             # ports require valid AR and a new, running input box.
-            check_for_changes = self.station in {"bess2", "bess3"} and iops.Uint16Value == 0
+            check_for_changes = self.station in {"bess2", "bess3", "bess4"} and iops.Uint16Value == 0
             if not valid.BoolValue or not (iops_good or check_for_changes):
                 self.previous_station_input = None
                 raise RuntimeError(f"{self.station}: PROFINET CAN input invalid")
@@ -177,7 +177,7 @@ class _TextWriter:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--station", choices=("bess1", "bess2", "bess3"))
+    parser.add_argument("--station", choices=("bess1", "bess2", "bess3", "bess4"))
     parser.add_argument("--capture", type=float)
     parser.add_argument("--seconds", type=float, default=0)
     args = parser.parse_args()

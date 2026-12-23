@@ -313,7 +313,7 @@ class CanLoader:
         self.log.info(f"BCMU_STAGE {stage}")
 
     def _flash_status_request(self, net: int) -> CanFrame:
-        return search_device(net) if self._broadcast_bcmu(net) else search_device()
+        return search_device(net) if net in (0, 1) else search_device()
 
     def _flash_sections(self, net: int, targets: set[int]) -> None:
         total = self.firmware.section_count
@@ -382,7 +382,7 @@ class CanLoader:
         diagnostics = getattr(self.backend, "receive_diagnostics", None) if bcmu else None
         before = diagnostics() if diagnostics else {}
         stage_batch = getattr(self.backend, "stage_batch", None)
-        batch_size = BCMU_BATCH_SIZES[self._bcmu_batch_level] if bcmu else None
+        batch_size = BCMU_BATCH_SIZES[self._bcmu_batch_level] if bcmu else (32 if net == 1 else None)
         staged = stage_batch(frames) if stage_batch is not None and batch_size is None else None
         self._prepare_section(net, section)
         resend_payload = True
@@ -400,6 +400,10 @@ class CanLoader:
             if bcmu:
                 self._pump()
                 self.devices.discard(net, BCMU_BOOT_ADDRESS)
+            elif net == 1:
+                self._pump()
+                for device in self._flash_devices(net):
+                    self.devices.discard(net, device.ecu)
             self._bcmu_reply_counts = {} if bcmu and not is_last else None
             try:
                 self._send(section_crc(net, self.target_ecu, is_last, section.crc))
@@ -560,7 +564,7 @@ class CanLoader:
                 and state == STATE_LOAD_TRANSMITTING
                 for model, state in states
             ):
-                if replies is not None and now - started < BCMU_CRC_RETRY_DELAY:
+                if (replies is not None or net == 1) and now - started < BCMU_CRC_RETRY_DELAY:
                     self._sleep(self.timing.check_delay)
                     continue
                 return "crc"

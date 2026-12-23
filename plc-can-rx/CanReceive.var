@@ -1,5 +1,10 @@
 VAR
     CanComm : AXL_CAN_COMM_4;
+    CanRecoveryState : USINT;
+    CanRecoveryDiag : WORD;
+    CanRecoveryOffTimer : TON;
+    CanRecoveryOnTimer : TON;
+    CanRecoveryBackoff : TON;
     CanInputCopy : CAN_ARR_B_0_63;
     CanData : CAN_UDT_DATA;
     CanRxFrame : CAN_UDT_MESSAGE;

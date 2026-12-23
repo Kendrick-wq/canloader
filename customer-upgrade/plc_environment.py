@@ -96,9 +96,13 @@ def read_environment(client):
 
 
 @lru_cache(maxsize=4)
-def select_driver(assets, project):
+def select_driver(assets, project, stations=3):
     archive = {"mega": "mega-3152-bess.tar.gz", "hyper": "release.tar.gz"}[project]
+    if project == "mega" and stations == 4:
+        archive = "mega-3152-bess-4.tar.gz"
     path = assets / archive
+    if project == "mega" and stations == 4 and not path.is_file():
+        raise RuntimeError("现场配置了 BESS4，当前工具缺少四站 PLC 工程包。")
     with tarfile.open(path) as package:
         def data(name):
             return package.extractfile("PCWE/" + name).read()
@@ -108,7 +112,8 @@ def select_driver(assets, project):
         valid = ident["targetProductCodes"] == ["1069208"]
         if project == "mega":
             valid = valid and ident["targetFirmwareRevision"] == "24.0.0"
-            valid = valid and valid_mega_package(package, data, connections)
+            fourth = "PCWE/Io/Arp.Io.PnC/device-aruid-4.tic" in package.getnames()
+            valid = valid and fourth == (stations == 4) and valid_mega_package(package, data, connections)
         else:
             valid = valid and "PCWE/Io/Arp.Io.AxlC/7.tic" in package.getnames()
             rx, tx = "Arp.Io.AxlC/0.IN64byte", "Arp.Io.AxlC/0.OUT64byte"
@@ -149,20 +154,21 @@ def valid_bess(raw, station, ip, aruid, can_node, frame_id):
 
 def valid_mega_package(package, data, connections):
     names = package.getnames()
-    expected_tic = {f"PCWE/Io/Arp.Io.PnC/device-aruid-{i}.tic" for i in (1, 2, 3)}
-    if not expected_tic <= set(names) or any(
-            n.startswith("PCWE/Io/Arp.Io.PnC/device-aruid-") and n not in expected_tic for n in names):
+    tic_prefix = "PCWE/Io/Arp.Io.PnC/device-aruid-"
+    station_count = 4 if f"{tic_prefix}4.tic" in names else 3
+    expected_tic = {f"{tic_prefix}{i}.tic" for i in range(1, station_count + 1)}
+    if {name for name in names if name.startswith(tic_prefix)} != expected_tic:
         return False
     devices = (
-        ("bess1", "192.168.20.21", "1", "14", "36864"),
-        ("bess2", "192.168.20.22", "2", "34", "36865"),
-        ("bess3", "192.168.20.23", "3", "54", "36866"),
+        (f"bess{i}", f"192.168.20.{20 + i}", str(i), str(20 * i - 6), str(36863 + i))
+        for i in range(1, station_count + 1)
     )
     for i, (station, ip, aruid, can_node, frame_id) in enumerate(devices, 1):
         raw = data(f"Io/Arp.Io.PnC/device-aruid-{i}.tic")
         if not valid_bess(raw, station, ip, aruid, can_node, frame_id):
             return False
-    for i, can_node in ((12, "14"), (13, "34"), (14, "54")):
+    for station in range(1, station_count + 1):
+        i, can_node = station + 11, str(20 * station - 6)
         if (f"Arp.Io.PnC/{can_node}.CAN_IN", f"Arp.Plc.Eclr/main{i}.CanInputPD") not in connections:
             return False
         if (f"Arp.Plc.Eclr/main{i}.CanOutputPD", f"Arp.Io.PnC/{can_node}.CAN_OUT") not in connections:
@@ -175,7 +181,7 @@ def enumerate_mega_slots():
         yield str(i), str(code)
 
 
-def detect_environment(client, assets, *, allow_mismatch=False, info=None, project="hyper"):
+def detect_environment(client, assets, *, allow_mismatch=False, info=None, project="hyper", stations=3):
     info = read_environment(client) if info is None else info
     profile = select_runtime(info, assets, project)
     active = info['entry']
@@ -183,7 +189,7 @@ def detect_environment(client, assets, *, allow_mismatch=False, info=None, proje
     if active not in ('', 'Default', 'PCWE') or (actual and active != 'PCWE'):
         raise RuntimeError(f"PLC project conflict (current={active or 'unset'}). Existing project preserved. Check CAN integration.")
     if actual:
-        expected = driver_manifest(select_driver(assets, 'mega')[0] if project == 'mega' else assets / 'release.tar.gz')
+        expected = driver_manifest(select_driver(assets, 'mega', stations)[0] if project == 'mega' else assets / 'release.tar.gz')
         if actual != expected and allow_mismatch:
             return (*profile, False)
         if actual != expected:

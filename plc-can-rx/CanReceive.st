@@ -110,11 +110,42 @@ IF (CanTxAcceptedSequence = CanTxResultSequence)
     END_IF;
 END_IF;
 
+(* Each program instance reinitializes only its own CAN block. Failed
+   transaction results and sequence numbers remain available to the host. *)
+CanRecoveryOffTimer(IN := CanRecoveryState = USINT#1, PT := T#2s);
+CanRecoveryOnTimer(IN := CanRecoveryState = USINT#2, PT := T#2s);
+CASE CanRecoveryState OF
+    0:
+        IF CanTxFault OR (CanRxDiag = WORD#16#C414) THEN
+            CanRecoveryDiag := CanRxDiag;
+            CanTxFault := TRUE;
+            CanRecoveryState := USINT#1;
+        END_IF;
+    1:
+        IF NOT CanComm.xActive THEN
+            CanRecoveryState := USINT#2;
+        END_IF;
+    2:
+        IF CanComm.xActive AND NOT CanComm.xError
+            AND NOT CanComm.xCC_BusOff AND (CanComm.wDiagCode = WORD#16#8000) THEN
+            CanTxFault := FALSE;
+            CanRecoveryState := USINT#0;
+        END_IF;
+END_CASE;
+IF ((CanRecoveryState = USINT#1) AND CanRecoveryOffTimer.Q)
+    OR ((CanRecoveryState = USINT#2) AND CanRecoveryOnTimer.Q) THEN
+    CanRecoveryState := USINT#3;
+END_IF;
+CanRecoveryBackoff(IN := CanRecoveryState = USINT#3, PT := T#3s);
+IF CanRecoveryBackoff.Q THEN
+    CanRecoveryState := USINT#1;
+END_IF;
+
 (* Receive mode 2 reserves a slot for every frame, including repeated IDs. *)
 CanInputCopy := CanInputPD;
 CanComm(
-    xActivate := TRUE,
-    xReceive := CanComm.xActive,
+    xActivate := (CanRecoveryState = USINT#0) OR (CanRecoveryState = USINT#2),
+    xReceive := CanComm.xActive AND (CanRecoveryState = USINT#0),
     xReceiveMode := FALSE,
     xSend := CanComm.xActive AND NOT CanTxFault,
     tBusTimeout := T#500ms,
@@ -123,10 +154,13 @@ CanComm(
     udtCanData := CanData
 );
 
-CanRxReady := CanComm.xActive AND NOT CanComm.xError
+CanRxReady := (CanRecoveryState = USINT#0) AND CanComm.xActive AND NOT CanComm.xError
               AND (CanComm.wDiagCode = WORD#16#8000)
               AND NOT CanComm.xCC_BusOff;
 CanRxDiag := CanComm.wDiagCode;
+IF (CanRecoveryState <> USINT#0) AND (CanRecoveryDiag <> WORD#16#0000) THEN
+    CanRxDiag := CanRecoveryDiag;
+END_IF;
 CanRxAddDiag := CanComm.wAddDiagCode;
 CanRxBusOff := CanComm.xCC_BusOff;
 IF CanComm.xCAIN_OVR AND NOT CanFifoPrev THEN

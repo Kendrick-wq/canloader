@@ -41,8 +41,8 @@ except ImportError as exc:  # pragma: no cover - reported when a real PLC is use
 LAST_SEQUENCE = 0xFFFFFFFF
 HISTORY_SIZE = 200
 RX_SAMPLE_US = 25_000
-STATION_PREFIXES = tuple(f"Arp.Plc.Eclr/main{i}." for i in (12, 13, 14))
-STATION_NODES = dict(zip(STATION_PREFIXES, (14, 34, 54)))
+STATION_PREFIXES = tuple(f"Arp.Plc.Eclr/main{i}." for i in (12, 13, 14, 15))
+STATION_NODES = dict(zip(STATION_PREFIXES, (14, 34, 54, 74)))
 HISTORY_MARKER = Path(__file__).with_name("selected_history")
 SELECTED_HISTORY = HISTORY_MARKER.is_file()
 CAN_PROJECT = HISTORY_MARKER.read_text("ascii") if SELECTED_HISTORY else ""
@@ -191,16 +191,24 @@ class PlcGdsCan:
         return f"plcnext-gds:{self.socket_path}"
 
     def _select_history(self) -> None:
-        # Only the dedicated three-station project exposes these unconnected
-        # inputs. Never change CAN stop bits, TX slots or module configuration.
+        # Probe the optional station before including it in the history switch.
         if self.prefix not in STATION_PREFIXES or USE_HTTP2:
             raise PlcGdsError("Invalid Mega Power receive station or transport")
         import fcntl
 
+        optional = STATION_PREFIXES[-1]
+        probe = self._data_stub.Read(
+            data_access.IDataAccessServiceReadRequest(portNames=[optional + "CanRxHistoryMuted"]),
+            timeout=self.timeout,
+        )._ReturnValue
+        has_optional = len(probe) == 1 and not probe[0].Error and probe[0].Value.TypeCode == arp_types.CT_Boolean
+        if self.prefix == optional and not has_optional:
+            raise PlcGdsError("当前 PLC 工程没有配置 BESS4（站 24）的 CAN 接收端口。")
+        prefixes = STATION_PREFIXES if has_optional else STATION_PREFIXES[:-1]
         items = [
             self._write_item(prefix + "CanRxHistoryMuted", arp_types.CT_Boolean,
                              BoolValue=prefix != self.prefix)
-            for prefix in STATION_PREFIXES
+            for prefix in prefixes
         ]
         ports = [item.PortName for item in items]
         def selected():

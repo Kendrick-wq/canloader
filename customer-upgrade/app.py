@@ -42,7 +42,7 @@ from canloader import telemetry_cache
 from canloader.telemetry import ADSC_INDICES
 from canloader.work_state import work_state_frame
 from debug_login import load_debug_login
-from live_data import CanFeed, OverviewCache, index_fields
+from live_data import CanFeed, OverviewCache, decode_frame, index_fields
 from operator_access import OperatorAccess, valid_password
 from template_parser import TemplateError, parse_template
 
@@ -78,6 +78,7 @@ MEGA_COUPLERS = {
     "21": ("bess1", "Arp.Plc.Eclr/main12."),
     "22": ("bess2", "Arp.Plc.Eclr/main13."),
     "23": ("bess3", "Arp.Plc.Eclr/main14."),
+    "24": ("bess4", "Arp.Plc.Eclr/main15."),
 }
 DEFAULT_CAN_PREFIX = "Arp.Plc.Eclr/main12."
 MEGA_OVERVIEW_PROJECTS = {"MegaPower-PN-24-Overview", "MegaPower-PN-24-UpgradeFilter"}
@@ -235,6 +236,29 @@ class DeviceConnection:
         self.error = ""
         self.pms_mode = False
         self.program_name = ""
+        self.mega_stations = None
+
+    def read_station_count(self):
+        if self.project != "mega":
+            return
+        try:
+            with self.client.open_sftp() as files:
+                files.get_channel().settimeout(4)
+                with files.open("/opt/plcnext/projects/PCWE/Plc/Gds/PCWE.gds.config", "rb") as source:
+                    mappings = source.read()
+                fourth = any(name in mappings for name in (
+                    b"Arp.Plc.Eclr/main15.CanInputPD", b"arrInputPD_BSMU4",
+                ))
+                self.mega_stations = 4 if fourth else 3
+                if not fourth:
+                    try:
+                        files.stat("/opt/plcnext/projects/PCWE/Io/Arp.Io.PnC/device-aruid-4.tic")
+                    except FileNotFoundError:
+                        pass
+                    else:
+                        self.mega_stations = 4
+        except (OSError, EOFError, paramiko.SSHException):
+            self.mega_stations = None
 
     def selected_coupler(self):
         if self.bus not in MEGA_COUPLERS:
@@ -266,7 +290,7 @@ class DeviceConnection:
             client = self.client
             if refresh or not self.profile or self.profile[0] is not client:
                 self.profile = None
-                self.profile = (client, detect_environment(client, ASSETS, project=self.project))
+                self.profile = (client, detect_environment(client, ASSETS, project=self.project, stations=self.mega_stations or 3))
             return self.profile[1]
 
     def connected(self):
@@ -276,12 +300,13 @@ class DeviceConnection:
     def open(self):
         try:
             self.client = connect(self.address, self.password)
-            self.state = "connected"
             try:
                 self.program_name = active_project_name(self.client)
             except Exception:
                 self.program_name = ""
             self.pms_mode = self.program_name.lower().startswith("pms")
+            self.read_station_count()
+            self.state = "connected"
         except paramiko.AuthenticationException:
             self.error = "PLC login failed. Check the SSH password for the admin account."
         except paramiko.BadHostKeyException:
@@ -305,12 +330,13 @@ class DeviceConnection:
         except Exception:
             self.program_name = ""
         self.pms_mode = self.program_name.lower().startswith("pms")
+        self.read_station_count()
         return self.client
 
     def snapshot(self):
         state = "dropped" if self.state == "connected" and not self.connected() else self.state
         return dict(state=state, address=self.address, error=self.error, project=self.project, bus=self.bus,
-                    pms_mode=self.pms_mode, program_name=self.program_name)
+                    pms_mode=self.pms_mode, program_name=self.program_name, stations=self.mega_stations)
 
     def close(self):
         if self.client:
@@ -616,11 +642,11 @@ def run_upgrade(job, device, name=None, source=None):
                 info = read_environment(device.client)
                 deps, platform_label = select_runtime(info, ASSETS, device.project)
             elif job.expected_project is not None:
-                deps, platform_label, _ = detect_environment(device.client, ASSETS, allow_mismatch=True, project=device.project)
+                deps, platform_label, _ = detect_environment(device.client, ASSETS, allow_mismatch=True, project=device.project, stations=device.mega_stations or 3)
             else:
                 deps, platform_label, _ = device.environment(refresh=True)
             job.record(platform_label)
-            archive, _ = select_driver(ASSETS, device.project)
+            archive, _ = select_driver(ASSETS, device.project, device.mega_stations or 3)
             release = hashlib.sha256(archive.read_bytes()).hexdigest()
             if job.discover:
                 job.folder = folder
@@ -940,7 +966,7 @@ class MaintenanceJob:
         # LAN can reset several seconds AFTER Runtime reports Running.
         pms = self.action == "exit"
         if not pms:
-            _, expected = select_driver(ASSETS, self.device.project)
+            _, expected = select_driver(ASSETS, self.device.project, self.device.mega_stations or 3)
         stable_after = time.monotonic() + 15
         while True:
             self.phase = "verifying"
@@ -1001,7 +1027,7 @@ class MaintenanceJob:
         self.command(f"rm -rf {quote(self.stage)}", timeout=30)
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
-            with tarfile.open(select_driver(ASSETS, self.device.project)[0]) as archive:
+            with tarfile.open(select_driver(ASSETS, self.device.project, self.device.mega_stations or 3)[0]) as archive:
                 archive.extractall(root)
             package = root / "PCWE"
             if not package.is_dir():
@@ -1322,9 +1348,18 @@ class LocalServer(ThreadingHTTPServer):
             command = (f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} "
                        f"--query {main},0,{length},{int(address)} --release {status['release']} "
                        f"--prefix {quote(device.can_prefix)}")
-            if main in ADSC_INDICES and self.can_feed is not None:
-                self.can_feed.clear_measurements(address, (main, 162))
-            _, stdout, stderr = device.client.exec_command(command, timeout=15)
+            measurement = main in ADSC_INDICES
+            _, stdout, stderr = device.client.exec_command(command, timeout=60 if measurement else 15)
+            if measurement:
+                deadline = time.monotonic() + 60
+                channel = stdout.channel
+                while not channel.exit_status_ready():
+                    if time.monotonic() >= deadline:
+                        channel.close()
+                        raise RuntimeError("ADSC 查询超过等待时间。")
+                    if self.can_feed is not None:
+                        self.can_feed.keepalive()
+                    time.sleep(1)
             output = stdout.read().decode(errors="replace")
             error = stderr.read().decode(errors="replace")
             match = re.search(r"^QUERY_SENT(?: (\d+)(?: (\d+) (\d+))?)?$", output, re.M)
@@ -1333,6 +1368,18 @@ class LocalServer(ThreadingHTTPServer):
             result = {"state": "sent", "main": main, "length": int(match[1]) if match[1] else length}
             if match[2]:
                 result.update(cellsPerBmu=int(match[2]), totalCells=int(match[3]))
+            snapshot_line = next((line for line in output.splitlines() if line.startswith("QUERY_SNAPSHOT ")), None)
+            if main in ADSC_INDICES and snapshot_line is not None:
+                snapshot = json.loads(snapshot_line.removeprefix("QUERY_SNAPSHOT "))
+                values = {}
+                for can_id, payload in snapshot["frames"]:
+                    decoded = decode_frame(self.template_index or {}, can_id, bytes.fromhex(payload))
+                    if decoded is not None and decoded[0] == address:
+                        values.update((key, {"text": text}) for key, text in decoded[1].items())
+                cvow_values = [value["text"] for key, value in values.items() if key.startswith("162:")]
+                result.update(values=values, missing=snapshot["missing"], attempts=snapshot["attempts"],
+                              banks=snapshot["banks"], cvowFrames=snapshot["cvowFrames"],
+                              cvowValid=sum(value != "—" for value in cvow_values))
             return result
 
     def send_work_state(self, action, address, bus=None):
@@ -1371,7 +1418,7 @@ class LocalServer(ThreadingHTTPServer):
     def monitor_environment_status(self, *, prepare_runtime=True):
         """Check the dependencies required by the read-only PMS GDS reader."""
         device = self.device
-        archive, _ = select_driver(ASSETS, device.project)
+        archive, _ = select_driver(ASSETS, device.project, device.mega_stations or 3)
         info = read_environment(device.client)
         deps, platform_label = select_runtime(info, ASSETS, device.project)
         deps_hash = hashlib.sha256((deps / "dependencies.json").read_bytes()).hexdigest()
@@ -1406,7 +1453,7 @@ class LocalServer(ThreadingHTTPServer):
     def can_environment_status(self, *, prepare_runtime=True):
         """Preflight the CAN runtime/dependencies without touching the active PMS project."""
         device = self.device
-        archive, driver_name = select_driver(ASSETS, device.project)
+        archive, driver_name = select_driver(ASSETS, device.project, device.mega_stations or 3)
         release_hash = hashlib.sha256(archive.read_bytes()).hexdigest()
         info = read_environment(device.client)
         deps, platform_label = select_runtime(info, ASSETS, device.project)
@@ -1457,12 +1504,12 @@ class LocalServer(ThreadingHTTPServer):
                 return self.can_environment_status(prepare_runtime=prepare_runtime)
             return {"ready": True, "missing": [], "mode": "pms", "driver": "PMS CAN",
                     "platform": "PMS GDS process image", "release": ""}
-        archive, driver_name = select_driver(ASSETS, device.project)
+        archive, driver_name = select_driver(ASSETS, device.project, device.mega_stations or 3)
         release_hash = hashlib.sha256(archive.read_bytes()).hexdigest()
         if prepare_runtime:
             deps, platform_label, active = device.environment()
         else:
-            deps, platform_label, active = detect_environment(device.client, ASSETS, allow_mismatch=True, project=device.project)
+            deps, platform_label, active = detect_environment(device.client, ASSETS, allow_mismatch=True, project=device.project, stations=device.mega_stations or 3)
         deps_hash = hashlib.sha256((deps / "dependencies.json").read_bytes()).hexdigest()
         missing = [] if active else ["CAN driver"]
         with device.client.open_sftp() as files:
@@ -1633,6 +1680,11 @@ class LocalServer(ThreadingHTTPServer):
             if self.busy():
                 return {"state": "paused"}
             scan = self.discovery
+            if scan and scan.snapshot()["state"] == "failed" and not self.device.pms_mode:
+                failure = next((line for line in reversed(scan.snapshot()["lines"])
+                                if ",ERROR," in line or line.startswith("ERROR ")), "")
+                if "diag=0xC414" in failure:
+                    return {"state": "can-tx-timeout", "station": self.device.bus}
             command = (scan.reader_command if administrator and not self.device.pms_mode
                        and scan and scan.snapshot()["state"] == "success" else None)
             if not command and self.viewer_reader and self.viewer_reader[0] is self.device:
@@ -1740,7 +1792,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.permitted():
             return self.send_error(403)
         admin = self.server.operator.authorized(self.headers.get("X-Operator-Token", ""))
-        data_poll = re.fullmatch(r"/can-data\?(8[0-8])&([0-9a-f]{32})(?:&interval=(1|2|5|10|30))?(?:&bus=(2[123]))?(?:&view=(overview|detail|summary))?", self.path)
+        data_poll = re.fullmatch(r"/can-data\?(8[0-8])&([0-9a-f]{32})(?:&interval=(1|2|5|10|30))?(?:&bus=(2[1234]))?(?:&view=(overview|detail|summary))?", self.path)
         status_poll = re.fullmatch(r"/status\?(\d{1,8})", self.path)
         capture_download = CAPTURE_DOWNLOAD.fullmatch(self.path)
         if not admin and self.path not in self.VIEWER_GET and not data_poll and not status_poll and not capture_download:
@@ -1757,7 +1809,7 @@ class Handler(BaseHTTPRequestHandler):
             device = self.server.device
             profile = device.profile if device else None
             project = device.project if device else "hyper"
-            archive, _ = select_driver(ASSETS, project)
+            archive, _ = select_driver(ASSETS, project, (device.mega_stations or 3) if device else 3)
             deps = profile[1][0] if profile else None
             return self.send_json(200, environment_sizes(ASSETS, deps, archive))
         if self.path in ("/environment", "/environment?target=can"):
@@ -2136,7 +2188,7 @@ class Handler(BaseHTTPRequestHandler):
     def change_coupler(self, data):
         bus = str(data.get("bus") or "")
         if bus not in MEGA_COUPLERS:
-            return self.send_json(400, {"error": "Select coupler 21, 22 or 23."})
+            return self.send_json(400, {"error": "请选择站点 21、22、23 或 24。"})
         with self.server.lock:
             device = self.server.device
             if not device or not device.connected():
@@ -2145,6 +2197,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(409, {"error": "Coupler selection is available for Mega Power only."})
             if self.server.busy():
                 return self.send_json(409, {"error": "Wait for the current operation to finish before switching couplers."})
+            if bus == "24" and device.mega_stations == 3:
+                return self.send_json(409, {"error": "当前 PLC 工程没有配置 BESS4（站 24）。"})
+            if bus == "24" and not device.pms_mode:
+                try:
+                    with device.client.open_sftp() as files:
+                        files.get_channel().settimeout(4)
+                        with files.open("/opt/plcnext/projects/PCWE/Plc/Gds/PCWE.gds.config", "rb") as source:
+                            gds = source.read()
+                except (OSError, EOFError, paramiko.SSHException):
+                    return self.send_json(409, {"error": "无法确认站 24 的 PLC 映射，请选择其他站点。"})
+                if b"Arp.Plc.Eclr/main15.CanInputPD" not in gds:
+                    return self.send_json(409, {"error": "当前 PLC 工程没有配置 BESS4（站 24）。"})
             if device.bus != bus:
                 self.server.stop_capture()
                 self.server.stop_param_job()
@@ -2165,7 +2229,7 @@ class Handler(BaseHTTPRequestHandler):
                     or not scan.reader_command or not device or not device.connected() or device.pms_mode
                     or self.server.can_feed is not None):
                 return self.send_json(200, {"state": "paused"})
-            archive, _ = select_driver(ASSETS, device.project)
+            archive, _ = select_driver(ASSETS, device.project, device.mega_stations or 3)
             release = hashlib.sha256(archive.read_bytes()).hexdigest()
             command = device.reader_command(
                 f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} "
