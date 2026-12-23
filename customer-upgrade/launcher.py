@@ -9,7 +9,7 @@ import sys
 
 
 def main():
-    folder = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PLC-CAN-Upgrader"
+    folder = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PLC-BMS-Data-Console"
     log_path = folder / "startup.log"
     try:
         folder.mkdir(parents=True, exist_ok=True)
@@ -23,7 +23,7 @@ def main():
         format="%(asctime)s %(levelname)s %(message)s",
         handlers=[handler],
     )
-    logging.info("Starting PLC BCMU Upgrader. OS: %s; architecture: %s; Python: %s.",
+    logging.info("Starting PLC BMS Data Console. OS: %s; architecture: %s; Python: %s.",
                  platform.platform(), platform.machine(), platform.python_version())
     try:
         logging.info("Loading application and SSH libraries.")
@@ -33,7 +33,7 @@ def main():
     except Exception:
         logging.exception("Startup or local server failed.")
         if log_path:
-            print(f"PLC BCMU Upgrader failed. See {log_path}", file=sys.stderr)
+            print(f"PLC BMS Data Console failed. See {log_path}", file=sys.stderr)
         return 1
     return 0
 

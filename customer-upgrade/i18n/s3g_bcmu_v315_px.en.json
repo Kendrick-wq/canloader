@@ -1,0 +1,5659 @@
+{
+  "schemaVersion": 1,
+  "locale": "en",
+  "sourceLocale": "zh-CN",
+  "protocol": "S3G BCMU Yidong V1.5 V315 PX 20261215",
+  "sourceSha256": "a6bc4bdb1eca60c4957355b9c1c89baa02769ebcb48776b1162509bc96aab6c4",
+  "keyFormat": {
+    "pages": "Chinese page name",
+    "groups": "main index",
+    "telemetry": "main.sub (inclusive ranges retained)",
+    "enums": "main.sub -> raw code as written in the protocol",
+    "alarms": "address.word.bit",
+    "parameters": "segment.address",
+    "descriptions": "original descriptionKey -> English text"
+  },
+  "reviewNotes": {
+    "162.0-33": "Group and page say CVOW but the source variable says ADSC. The field translation follows the variable name. Verify with the protocol owner.",
+    "50.1,70.0": "Code 8 uses SCO in the source. Translated as SOC to match the paired limit codes."
+  },
+  "pages": {
+    "簇数据": "Cluster data",
+    "单体均衡": "Cell balancing",
+    "连接器温度": "Connector temperature",
+    "参数状态": "Parameter status",
+    "能量数据": "Energy data",
+    "单体电压": "Cell voltage",
+    "单体温度": "Cell temperature",
+    "单体ADSC": "Cell ADSC",
+    "单体CVOW": "Cell CVOW"
+  },
+  "groups": {
+    "50": {
+      "zh": "系统状态信息",
+      "en": "System status"
+    },
+    "51": {
+      "zh": "开关量状态信息",
+      "en": "Digital I/O status"
+    },
+    "52": {
+      "zh": "告警信息",
+      "en": "Warnings"
+    },
+    "53": {
+      "zh": "故障信息",
+      "en": "Faults"
+    },
+    "54": {
+      "zh": "电池组菊花链告警信息",
+      "en": "Cluster daisy-chain warnings"
+    },
+    "60": {
+      "zh": "单体均衡状态信息0",
+      "en": "Cell balancing 0"
+    },
+    "61": {
+      "zh": "单体均衡状态信息1",
+      "en": "Cell balancing 1"
+    },
+    "69": {
+      "zh": "连接器温度信息",
+      "en": "Connector temperatures"
+    },
+    "70": {
+      "zh": "系统控制命令",
+      "en": "System commands"
+    },
+    "71": {
+      "zh": "接触器控制命令",
+      "en": "Contactor commands"
+    },
+    "72": {
+      "zh": "参数异常信息",
+      "en": "Parameter diagnostics"
+    },
+    "73": {
+      "zh": "系统测试数据",
+      "en": "System test data"
+    },
+    "75": {
+      "zh": "系统调试命令",
+      "en": "Debug commands"
+    },
+    "76": {
+      "zh": "接收到的校准数据",
+      "en": "Received calibration data"
+    },
+    "77": {
+      "zh": "Pack电压特征信息",
+      "en": "Pack voltages"
+    },
+    "80": {
+      "zh": "电池组整体信息",
+      "en": "Cluster overview"
+    },
+    "81": {
+      "zh": "电压特征信息",
+      "en": "Voltage statistics"
+    },
+    "82": {
+      "zh": "温度特征信息",
+      "en": "Temperature statistics"
+    },
+    "83": {
+      "zh": "电池组能量信息",
+      "en": "Cluster energy"
+    },
+    "84": {
+      "zh": "绝缘阻值信息",
+      "en": "Insulation resistance"
+    },
+    "85": {
+      "zh": "单体电压信息0",
+      "en": "Cell voltages 0"
+    },
+    "86": {
+      "zh": "单体电压信息1",
+      "en": "Cell voltages 1"
+    },
+    "87": {
+      "zh": "单体温度信息0",
+      "en": "Cell temperatures 0"
+    },
+    "88": {
+      "zh": "单体温度信息1",
+      "en": "Cell temperatures 1"
+    },
+    "89": {
+      "zh": "电池组附加信息",
+      "en": "Additional cluster data"
+    },
+    "90": {
+      "zh": "电流限值信息",
+      "en": "Current limits"
+    },
+    "93": {
+      "zh": "最高五节最低五节信息",
+      "en": "Five highest and lowest readings"
+    },
+    "94": {
+      "zh": "菊花链调试信息",
+      "en": "Daisy-chain diagnostics"
+    },
+    "96": {
+      "zh": "单体温度功能信息",
+      "en": "Cell temperature channel functions"
+    },
+    "97": {
+      "zh": "单体电压功能信息",
+      "en": "Cell voltage channel functions"
+    },
+    "99": {
+      "zh": "母线温度特征信息",
+      "en": "Busbar temperature statistics"
+    },
+    "160": {
+      "zh": "单体ADSC信息0",
+      "en": "Cell ADSC 0"
+    },
+    "161": {
+      "zh": "单体ADSC信息0",
+      "en": "Cell ADSC 0"
+    },
+    "162": {
+      "zh": "单体CVOW信息0",
+      "en": "Cell CVOW 0"
+    },
+    "240": {
+      "zh": "SOC输入U8",
+      "en": "SOC inputs U8"
+    },
+    "241": {
+      "zh": "SOC输入S16",
+      "en": "SOC inputs S16"
+    },
+    "242": {
+      "zh": "SOC输入U32",
+      "en": "SOC inputs U32"
+    },
+    "243": {
+      "zh": "SOC输出U8",
+      "en": "SOC outputs U8"
+    },
+    "244": {
+      "zh": "SOC输出S16",
+      "en": "SOC outputs S16"
+    },
+    "245": {
+      "zh": "SOC输出U32",
+      "en": "SOC outputs U32"
+    }
+  },
+  "telemetry": {
+    "50.0": {
+      "zh": "电池保护状态",
+      "en": "Battery protection status",
+      "descriptionKey": "0:正常,1:请求保护,2:请求待机,3:未就绪"
+    },
+    "50.1": {
+      "zh": "电池组工作状态",
+      "en": "Cluster operating status",
+      "descriptionKey": "0:初始化,1:停止,2:正在启动,3:运行,4:正在停止,5:故障,6:SOC下限开启,7:SOC下限关闭,8:SCO上限开启,9:SOC上限关闭"
+    },
+    "50.2": {
+      "zh": "电池组电池容量状态",
+      "en": "Cluster capacity status",
+      "descriptionKey": "0:正常,1:充满,2:放空,3:充满预警,4:放空预警"
+    },
+    "50.3": {
+      "zh": "电池组充放电状态",
+      "en": "Charge/discharge state",
+      "descriptionKey": "0:空闲,1:充电,2:放电"
+    },
+    "50.4": {
+      "zh": "电池组工作模式",
+      "en": "Operating mode",
+      "descriptionKey": "0:正常,1:核容,2:均衡,8:调试"
+    },
+    "50.5": {
+      "zh": "电池组控制模式",
+      "en": "Control mode",
+      "descriptionKey": "0:远程,1:就地"
+    },
+    "51.0": {
+      "zh": "输出开关量IO状态",
+      "en": "Digital output status",
+      "descriptionKey": "按位表示：0-断开,1-闭合（bit0:负极接触器状态;bit1:主接触器状态;bit2:预充接触器状态;\nbit8:硬接点1状态;bit9:硬接点2状态.）"
+    },
+    "51.1": {
+      "zh": "输入开关量IO状态",
+      "en": "Digital input status",
+      "descriptionKey": "按位表示：每bit(0-低电平,1-高电平):bit0:"
+    },
+    "52.0": {
+      "zh": "电池组外部告警信息0",
+      "en": "External cluster warning word 0",
+      "descriptionKey": "按位表示(见告警列表)0-退出,1-投入"
+    },
+    "52.1": {
+      "zh": "电池组外部告警信息1",
+      "en": "External cluster warning word 1",
+      "descriptionKey": "按位表示(见告警列表)0-退出,1-投入"
+    },
+    "52.2": {
+      "zh": "电池组内部告警信息0",
+      "en": "Internal cluster warning word 0",
+      "descriptionKey": "按位表示(见告警列表)0-退出,1-投入"
+    },
+    "52.3": {
+      "zh": "电池组内部告警信息1",
+      "en": "Internal cluster warning word 1",
+      "descriptionKey": "按位表示(见告警列表)0-退出,1-投入"
+    },
+    "53.0": {
+      "zh": "电池组外部故障信息0",
+      "en": "External cluster fault word 0",
+      "descriptionKey": "按位表示(见故障列表)0-退出,1-投入"
+    },
+    "53.1": {
+      "zh": "电池组外部故障信息1",
+      "en": "External cluster fault word 1",
+      "descriptionKey": "按位表示(见故障列表)0-退出,1-投入"
+    },
+    "53.2": {
+      "zh": "电池组内部故障信息0",
+      "en": "Internal cluster fault word 0",
+      "descriptionKey": "按位表示(见故障列表)0-退出,1-投入"
+    },
+    "53.3": {
+      "zh": "电池组内部故障信息1",
+      "en": "Internal cluster fault word 1",
+      "descriptionKey": "按位表示(见故障列表)0-退出,1-投入"
+    },
+    "54.0-17": {
+      "zh": "菊花链BMU告警信息",
+      "en": "BMU daisy-chain warnings"
+    },
+    "60.0-251": {
+      "zh": "第1-252节单体均衡状态",
+      "en": "Balancing status — cells 1–252",
+      "descriptionKey": "0:空闲;1:均充;2:均放."
+    },
+    "61.0-251": {
+      "zh": "第253-504节单体均衡状态",
+      "en": "Balancing status — cells 253–504",
+      "descriptionKey": "0:空闲;1:均充;2:均放."
+    },
+    "69.0-251": {
+      "zh": "第1-252节连接器温度值",
+      "en": "Connector temperatures 1–252",
+      "descriptionKey": "单位:℃"
+    },
+    "70.0": {
+      "zh": "工作状态控制",
+      "en": "Operating state command",
+      "descriptionKey": "1:启动;2:停止;3:急停,4：清除故障,5:软件复位,6:SOC下限开启,7:SOC下限关闭,8:SCO上限开启,9:SOC上限关闭;10:关机."
+    },
+    "70.1": {
+      "zh": "工作模式切换",
+      "en": "Operating mode selection",
+      "descriptionKey": "0:正常; 4:静默模式 8:调试."
+    },
+    "70.2": {
+      "zh": "控制模式切换(保留)",
+      "en": "Control mode selection (reserved)",
+      "descriptionKey": "0:远程;1:就地."
+    },
+    "71.0": {
+      "zh": "主接触器控制",
+      "en": "Main contactor control",
+      "descriptionKey": "0x00f0:正常吸合; 0x000f:正常断开;0xfff0:强制吸合;0xff0f:强制断开."
+    },
+    "71.1": {
+      "zh": "预充接触器控制",
+      "en": "Precharge contactor control",
+      "descriptionKey": "0x00f0:正常吸合; 0x000f:正常断开;0xfff0:强制吸合;0xff0f:强制断开."
+    },
+    "71.2": {
+      "zh": "负极接触器控制",
+      "en": "Negative contactor control",
+      "descriptionKey": "0x00f0:正常吸合; 0x000f:正常断开;0xfff0:强制吸合;0xff0f:强制断开."
+    },
+    "71.3": {
+      "zh": "BMS供电脱扣控制",
+      "en": "BMS power supply trip",
+      "descriptionKey": "0x00f0:正常吸合; 0x000f:正常断开;0xfff0:强制吸合;0xff0f:强制断开."
+    },
+    "71.4": {
+      "zh": "充电接触器控制",
+      "en": "Charge contactor control",
+      "descriptionKey": "0x00f0:正常吸合; 0x000f:正常断开;"
+    },
+    "71.5": {
+      "zh": "MCCB隔离开关脱扣控制",
+      "en": "MCCB disconnect trip",
+      "descriptionKey": "0x00f0:正常吸合; 0x000f:正常断开;"
+    },
+    "71.6": {
+      "zh": "主控箱风扇控制",
+      "en": "Control box fan control",
+      "descriptionKey": "0x00f0:正常吸合; 0x000f:正常断开;"
+    },
+    "71.7": {
+      "zh": "干接点输出口1控制",
+      "en": "Dry contact output 1 control",
+      "descriptionKey": "0x00f0:正常吸合; 0x000f:正常断开;"
+    },
+    "71.8": {
+      "zh": "干接点输出口2控制",
+      "en": "Dry contact output 2 control",
+      "descriptionKey": "0x00f0:正常吸合; 0x000f:正常断开;"
+    },
+    "71.9": {
+      "zh": "干接点输出口3控制",
+      "en": "Dry contact output 3 control",
+      "descriptionKey": "0x00f0:正常吸合; 0x000f:正常断开;"
+    },
+    "71.10": {
+      "zh": "干接点输出口4控制",
+      "en": "Dry contact output 4 control",
+      "descriptionKey": "0x00f0:正常吸合; 0x000f:正常断开;"
+    },
+    "72.0": {
+      "zh": "容量参数状态",
+      "en": "Capacity status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.1": {
+      "zh": "能量参数状态",
+      "en": "Energy status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.2": {
+      "zh": "充放电次数状态",
+      "en": "Cycle count status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.3": {
+      "zh": "历史充放电量状态",
+      "en": "Cumulative charge and discharge capacity status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.4": {
+      "zh": "历史充放电能状态",
+      "en": "Cumulative charge and discharge energy status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.5": {
+      "zh": "设备号参数状态",
+      "en": "Device ID status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.6": {
+      "zh": "电池堆结构参数状态",
+      "en": "Battery stack topology status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.7": {
+      "zh": "电池串结构参数状态",
+      "en": "String topology status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.8": {
+      "zh": "CAN 1 管理BMU个数参数状态",
+      "en": "BMU count on CAN 1 status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.9": {
+      "zh": "电压采集功能参数状态",
+      "en": "Voltage sensing status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.10": {
+      "zh": "温度采集功能参数状态",
+      "en": "Temperature sensing status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.11": {
+      "zh": "连接器温度异常告警参数状态",
+      "en": "Connector temperature warning status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.12": {
+      "zh": "浮充电压电流值参数状态",
+      "en": "Float voltage and current status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.13": {
+      "zh": "静态功耗参数状态",
+      "en": "Standby power consumption status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.14": {
+      "zh": "自启动参数状态",
+      "en": "Automatic startup status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.15": {
+      "zh": "输入IO检测参数状态",
+      "en": "Digital input monitoring status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.16": {
+      "zh": "电源接触器配置信息",
+      "en": "Power contactor configuration status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.17": {
+      "zh": "故障保护参数状态",
+      "en": "Fault protection status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.18": {
+      "zh": "运行参数一般限值参数状态",
+      "en": "Standard operating limits status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.19": {
+      "zh": "单体偏高偏低参数异常状态",
+      "en": "Cell voltage deviation status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.20": {
+      "zh": "严重限值参数状态",
+      "en": "Critical limits status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.21": {
+      "zh": "电池串控制参数状态",
+      "en": "String control status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.22": {
+      "zh": "接触器检测参数状态",
+      "en": "Contactor monitoring status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.23": {
+      "zh": "漏电参数状态",
+      "en": "Leakage detection status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.24": {
+      "zh": "串口参数状态",
+      "en": "Serial port status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.25": {
+      "zh": "can通讯波特率参数状态",
+      "en": "CAN bit rate status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.26": {
+      "zh": "释放充放电限流值参数状态",
+      "en": "Charge/discharge current limit release status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.27": {
+      "zh": "一般告警释放值参数状态",
+      "en": "Standard warning reset thresholds status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.28": {
+      "zh": "严重参数释放值参数状态",
+      "en": "Critical warning reset thresholds status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.29": {
+      "zh": "电压一致性参数状态",
+      "en": "Voltage consistency status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.30": {
+      "zh": "温场不均参数状态",
+      "en": "Temperature spread status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.31": {
+      "zh": "高低压修正参数状态",
+      "en": "High/low voltage correction status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.32": {
+      "zh": "电池串均衡参数状态",
+      "en": "String balancing status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.33": {
+      "zh": "电流相关参数状态",
+      "en": "Current settings status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.34": {
+      "zh": "容量自动检测参数状态",
+      "en": "Automatic capacity detection status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.35": {
+      "zh": "电池组采样参数状态",
+      "en": "Cluster sensing status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.36": {
+      "zh": "系统类型参数状态",
+      "en": "System type status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.37": {
+      "zh": "主控箱风扇参数状态",
+      "en": "Control box fan status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.38": {
+      "zh": "风扇控制参数状态",
+      "en": "Fan control status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.39": {
+      "zh": "总压采样异常参数状态",
+      "en": "Total voltage sensing fault status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.40": {
+      "zh": "异常检测参数状态",
+      "en": "Fault detection status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.41": {
+      "zh": "充电倍率参数状态",
+      "en": "Charge C-rate status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.42": {
+      "zh": "放电倍率参数状态",
+      "en": "Discharge C-rate status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.43": {
+      "zh": "电压充电电流限值比率参数状态",
+      "en": "Voltage-based charge current limit ratio status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.44": {
+      "zh": "电压放电电流限值比率参数状态",
+      "en": "Voltage-based discharge current limit ratio status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.45": {
+      "zh": "电压充电电流限值电压参数状态",
+      "en": "Charge current limit voltage points status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.46": {
+      "zh": "电压放电电流限值电压参数状态",
+      "en": "Discharge current limit voltage points status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.47": {
+      "zh": "SOC放电电压修正参数状态",
+      "en": "Discharge voltage correction for SOC status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.48": {
+      "zh": "SOC充电电压修正参数状态",
+      "en": "Charge voltage correction for SOC status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.49": {
+      "zh": "SOC放电SOC修正参数状态",
+      "en": "Discharge SOC correction status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.50": {
+      "zh": "SOC充电SOC修正参数状态",
+      "en": "Charge SOC correction status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.51": {
+      "zh": "簇内均衡参数状态",
+      "en": "Intra-cluster balancing status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.52": {
+      "zh": "特殊配置参数状态",
+      "en": "Special settings status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.53": {
+      "zh": "网口配置参数状态",
+      "en": "Ethernet settings status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.54": {
+      "zh": "空调配置参数状态",
+      "en": "Air conditioning status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.55": {
+      "zh": "风扇分区配置参数状态",
+      "en": "Fan zones status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.56": {
+      "zh": "系统锁标志配置参数状态",
+      "en": "System lock flag status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "72.57": {
+      "zh": "系统锁限值配置参数状态",
+      "en": "System lock limits status",
+      "descriptionKey": "0:正常;1:异常"
+    },
+    "73.0": {
+      "zh": "进入主动开启均衡",
+      "en": "Start active balancing"
+    },
+    "73.1": {
+      "zh": "触发被动均衡",
+      "en": "Trigger passive balancing"
+    },
+    "73.2": {
+      "zh": "清除被动均衡",
+      "en": "Clear passive balancing"
+    },
+    "73.3": {
+      "zh": "均衡参数",
+      "en": "Balancing parameters"
+    },
+    "73.4": {
+      "zh": "Bmu均衡控制次数",
+      "en": "BMU balancing command count"
+    },
+    "73.5": {
+      "zh": "启动均衡次数",
+      "en": "Balancing start count"
+    },
+    "73.6": {
+      "zh": "菊花链1均衡下发",
+      "en": "Chain 1 balancing command"
+    },
+    "73.7": {
+      "zh": "菊花链2均衡下发",
+      "en": "Chain 2 balancing command"
+    },
+    "73.8": {
+      "zh": "获取单节均衡数据",
+      "en": "Read individual cell balancing data"
+    },
+    "73.9": {
+      "zh": "获取均衡状态",
+      "en": "Read balancing status"
+    },
+    "73.10": {
+      "zh": "进入均衡停止",
+      "en": "Initiate balancing stop"
+    },
+    "73.11": {
+      "zh": "均衡停止失败",
+      "en": "Balancing stop failed"
+    },
+    "73.12": {
+      "zh": "均衡停止成功",
+      "en": "Balancing stopped"
+    },
+    "73.13": {
+      "zh": "最小压差",
+      "en": "Minimum voltage difference"
+    },
+    "73.14": {
+      "zh": "当前电压",
+      "en": "Present voltage"
+    },
+    "75.0": {
+      "zh": "调试类型",
+      "en": "Debug type",
+      "descriptionKey": "1:均衡调试"
+    },
+    "75.1": {
+      "zh": "调试数据0",
+      "en": "Debug data 0",
+      "descriptionKey": "第几个BMU99：全部BMU"
+    },
+    "75.2": {
+      "zh": "调试数据1",
+      "en": "Debug data 1",
+      "descriptionKey": "0：关闭均衡1：奇数节开均衡 2：偶数节开均衡 3：全部节数开均衡"
+    },
+    "75.3": {
+      "zh": "调试数据2",
+      "en": "Debug data 2",
+      "descriptionKey": "0：关闭均衡1：奇数节开均衡 2：偶数节开均衡 3：全部节数开均衡"
+    },
+    "76.0": {
+      "zh": "校准额定电流值",
+      "en": "Rated calibration current",
+      "descriptionKey": "单位:0.1A"
+    },
+    "76.1": {
+      "zh": "校准额定B+电压值",
+      "en": "Rated B+ calibration voltage",
+      "descriptionKey": "单位:0.1V"
+    },
+    "76.2": {
+      "zh": "校准额定P+电压值",
+      "en": "Rated P+ calibration voltage",
+      "descriptionKey": "单位:0.1V"
+    },
+    "76.3": {
+      "zh": "校准对地电压值",
+      "en": "Calibration voltage to ground",
+      "descriptionKey": "单位:0.1V"
+    },
+    "76.4": {
+      "zh": "校准Hall1电流值",
+      "en": "Hall 1 calibration current",
+      "descriptionKey": "单位:0.1A"
+    },
+    "76.5": {
+      "zh": "校准Hall2电流值",
+      "en": "Hall 2 calibration current",
+      "descriptionKey": "单位:0.1A"
+    },
+    "76.6": {
+      "zh": "校准电流K值",
+      "en": "Current gain K",
+      "descriptionKey": "单位:0.01%"
+    },
+    "76.7": {
+      "zh": "校准B+压K值",
+      "en": "B+ voltage gain K",
+      "descriptionKey": "单位:0.01%"
+    },
+    "76.8": {
+      "zh": "校准P+压K值",
+      "en": "P+ voltage gain K",
+      "descriptionKey": "单位:0.01%"
+    },
+    "76.9": {
+      "zh": "校准对地电压K值",
+      "en": "Voltage-to-ground gain K",
+      "descriptionKey": "单位:0.01%"
+    },
+    "76.10": {
+      "zh": "校准Hall 1电流K值",
+      "en": "Hall 1 current gain K",
+      "descriptionKey": "单位:0.01%"
+    },
+    "76.11": {
+      "zh": "校准Hall 2电流K值",
+      "en": "Hall 2 current gain K",
+      "descriptionKey": "单位:0.01%"
+    },
+    "76.12": {
+      "zh": "校准前分流器电流采样值",
+      "en": "Shunt current before calibration",
+      "descriptionKey": "单位:0.1A"
+    },
+    "76.13": {
+      "zh": "校准前B+电压采样值",
+      "en": "B+ voltage before calibration",
+      "descriptionKey": "单位:0.1V"
+    },
+    "76.14": {
+      "zh": "校准前P+电压采样值",
+      "en": "P+ voltage before calibration",
+      "descriptionKey": "单位:0.1V"
+    },
+    "76.15": {
+      "zh": "校准前负极对地电压采样值",
+      "en": "Negative terminal voltage to ground before calibration",
+      "descriptionKey": "单位:0.1V"
+    },
+    "76.16": {
+      "zh": "校准前Hall_1电流采样值",
+      "en": "Hall 1 current before calibration",
+      "descriptionKey": "单位:0.1A"
+    },
+    "76.17": {
+      "zh": "校准前Hall_2电流采样值",
+      "en": "Hall 2 current before calibration",
+      "descriptionKey": "单位:0.1A"
+    },
+    "76.18": {
+      "zh": "分流器电压采样值",
+      "en": "Measured shunt voltage",
+      "descriptionKey": "单位:0.1V"
+    },
+    "77.0-33": {
+      "zh": "PACK电压值",
+      "en": "Pack voltage",
+      "descriptionKey": "单位:0.1V"
+    },
+    "80.0": {
+      "zh": "总电压",
+      "en": "Total voltage",
+      "descriptionKey": "单位:0.1V"
+    },
+    "80.1": {
+      "zh": "输出电流",
+      "en": "Output current",
+      "descriptionKey": "单位:0.1A(负数表示充电)"
+    },
+    "80.2": {
+      "zh": "输出功率",
+      "en": "Output power",
+      "descriptionKey": "单位:0.1W(负数表示充电)"
+    },
+    "80.3": {
+      "zh": "电池组SOC",
+      "en": "Cluster SOC",
+      "descriptionKey": "单位:0.1%"
+    },
+    "80.4": {
+      "zh": "电池组SOH",
+      "en": "Cluster SOH",
+      "descriptionKey": "单位:0.1%"
+    },
+    "80.5": {
+      "zh": "电池组平均温度",
+      "en": "Average cluster temperature",
+      "descriptionKey": "单位:℃"
+    },
+    "80.6": {
+      "zh": "电池串上半组电压",
+      "en": "Upper half-string voltage",
+      "descriptionKey": "单位:0.1V"
+    },
+    "80.7": {
+      "zh": "电池串下半组电压",
+      "en": "Lower half-string voltage",
+      "descriptionKey": "单位:0.1V"
+    },
+    "80.8": {
+      "zh": "负半轴电流",
+      "en": "Negative branch current",
+      "descriptionKey": "单位:0.1A"
+    },
+    "80.9": {
+      "zh": "BCMU24V采样值",
+      "en": "BCMU 24 V supply reading",
+      "descriptionKey": "单位:0.1V"
+    },
+    "80.10": {
+      "zh": "组平均电压值",
+      "en": "Average cluster voltage",
+      "descriptionKey": "单位:0.1V"
+    },
+    "80.11": {
+      "zh": "硬件版本",
+      "en": "Hardware version",
+      "descriptionKey": "十六进制"
+    },
+    "80.12": {
+      "zh": "HALL 5V电压值",
+      "en": "Hall sensor 5 V supply",
+      "descriptionKey": "单位:0.1V"
+    },
+    "80.13": {
+      "zh": "软件版本",
+      "en": "Software version",
+      "descriptionKey": "十六进制"
+    },
+    "81.0": {
+      "zh": "最低电压电池号",
+      "en": "Lowest-voltage cell ID"
+    },
+    "81.1": {
+      "zh": "最低电压值",
+      "en": "Minimum cell voltage",
+      "descriptionKey": "单位:mV"
+    },
+    "81.2": {
+      "zh": "最低电压电池温度",
+      "en": "Temperature of lowest-voltage cell",
+      "descriptionKey": "单位:℃"
+    },
+    "81.3": {
+      "zh": "最高电压电池号",
+      "en": "Highest-voltage cell ID"
+    },
+    "81.4": {
+      "zh": "最高电压值",
+      "en": "Maximum cell voltage",
+      "descriptionKey": "单位:mV"
+    },
+    "81.5": {
+      "zh": "最高有效电压电池温度",
+      "en": "Temperature of cell with highest valid voltage",
+      "descriptionKey": "单位:℃"
+    },
+    "81.6": {
+      "zh": "最小PACK电压号",
+      "en": "Lowest-voltage pack ID"
+    },
+    "81.7": {
+      "zh": "最小PACK电压值",
+      "en": "Minimum pack voltage",
+      "descriptionKey": "单位:0.1V"
+    },
+    "81.8": {
+      "zh": "最大PACK电压号",
+      "en": "Highest-voltage pack ID"
+    },
+    "81.9": {
+      "zh": "最大PACK电压值",
+      "en": "Maximum pack voltage",
+      "descriptionKey": "单位:0.1V"
+    },
+    "82.0": {
+      "zh": "最低温度电池号",
+      "en": "Coldest cell ID"
+    },
+    "82.1": {
+      "zh": "最低温度值",
+      "en": "Minimum cell temperature",
+      "descriptionKey": "单位:℃"
+    },
+    "82.2": {
+      "zh": "最低温度电池电压",
+      "en": "Voltage of coldest cell",
+      "descriptionKey": "单位:mV"
+    },
+    "82.3": {
+      "zh": "最高温度电池号",
+      "en": "Hottest cell ID"
+    },
+    "82.4": {
+      "zh": "最高温度值",
+      "en": "Maximum cell temperature",
+      "descriptionKey": "单位:℃"
+    },
+    "83.0": {
+      "zh": "充放电次数",
+      "en": "Charge/discharge cycles",
+      "descriptionKey": "单位:1次"
+    },
+    "83.1": {
+      "zh": "剩余电能",
+      "en": "Remaining energy",
+      "descriptionKey": "单位:1WH"
+    },
+    "83.2": {
+      "zh": "总容量",
+      "en": "Total capacity",
+      "descriptionKey": "单位:1mAH"
+    },
+    "83.3": {
+      "zh": "充电电量",
+      "en": "Charge capacity",
+      "descriptionKey": "单位:1AH"
+    },
+    "83.4": {
+      "zh": "放电电量",
+      "en": "Discharge capacity",
+      "descriptionKey": "单位:1AH"
+    },
+    "83.5": {
+      "zh": "历史充电电量",
+      "en": "Cumulative charge capacity",
+      "descriptionKey": "单位:1AH"
+    },
+    "83.6": {
+      "zh": "历史放电电量",
+      "en": "Cumulative discharge capacity",
+      "descriptionKey": "单位:1AH"
+    },
+    "83.7": {
+      "zh": "历史充电电能",
+      "en": "Cumulative charge energy",
+      "descriptionKey": "单位:0.1KWH"
+    },
+    "83.8": {
+      "zh": "历史放电电能",
+      "en": "Cumulative discharge energy",
+      "descriptionKey": "单位:0.1KWH"
+    },
+    "83.9": {
+      "zh": "总能量",
+      "en": "Total energy",
+      "descriptionKey": "单位:0.1KWH"
+    },
+    "83.10": {
+      "zh": "当前容量",
+      "en": "Current capacity",
+      "descriptionKey": "单位:1mAH"
+    },
+    "83.11": {
+      "zh": "平滑容量",
+      "en": "Smoothed capacity",
+      "descriptionKey": "单位:1mAH"
+    },
+    "84.0": {
+      "zh": "BCMU上电时间",
+      "en": "BCMU uptime",
+      "descriptionKey": "单位:1min"
+    },
+    "84.1": {
+      "zh": "母线正极对地电阻Rp",
+      "en": "Positive bus insulation resistance Rp",
+      "descriptionKey": "单位:1KΩ"
+    },
+    "84.2": {
+      "zh": "母线负极对地电阻Rn",
+      "en": "Negative bus insulation resistance Rn",
+      "descriptionKey": "单位:1KΩ"
+    },
+    "84.3": {
+      "zh": "可充电时间",
+      "en": "Remaining charge time"
+    },
+    "84.4": {
+      "zh": "可放电时间",
+      "en": "Remaining discharge time"
+    },
+    "84.5": {
+      "zh": "BMU断线位置",
+      "en": "Disconnected BMU location"
+    },
+    "84.6": {
+      "zh": "BMU内部通信异常位置",
+      "en": "BMU internal communication fault location",
+      "descriptionKey": "按位表示：每个bit表示1个bmu"
+    },
+    "84.7": {
+      "zh": "电压断线位置",
+      "en": "Open voltage sense lead location",
+      "descriptionKey": "按位表示：每个bit表示1个bmu"
+    },
+    "84.8": {
+      "zh": "温度断线位置",
+      "en": "Open temperature sense lead location",
+      "descriptionKey": "按位表示：每个bit表示1个bmu"
+    },
+    "85.0-251": {
+      "zh": "第1-252节单体电压值",
+      "en": "Voltage — cells 1–252",
+      "descriptionKey": "单位:1mV"
+    },
+    "86.0-251": {
+      "zh": "第253-504节单体电压值",
+      "en": "Voltage — cells 253–504",
+      "descriptionKey": "单位:1mV"
+    },
+    "87.0-251": {
+      "zh": "第1-252节单体温度值",
+      "en": "Temperature — cells 1–252",
+      "descriptionKey": "单位:℃"
+    },
+    "88.0-251": {
+      "zh": "第253-504节单体温度值",
+      "en": "Temperature — cells 253–504",
+      "descriptionKey": "单位:℃"
+    },
+    "89.0": {
+      "zh": "电池组采样总电压",
+      "en": "Measured cluster voltage",
+      "descriptionKey": "单位:0.1V"
+    },
+    "89.1": {
+      "zh": "接触器上端采样电压",
+      "en": "Upstream contactor voltage",
+      "descriptionKey": "单位:0.1V"
+    },
+    "89.2": {
+      "zh": "BCMU温度采样1",
+      "en": "BCMU temperature 1",
+      "descriptionKey": "单位:℃"
+    },
+    "89.3": {
+      "zh": "BCMU温度采样2",
+      "en": "BCMU temperature 2",
+      "descriptionKey": "单位:℃"
+    },
+    "89.4": {
+      "zh": "BCMU温度采样3",
+      "en": "BCMU temperature 3",
+      "descriptionKey": "单位:℃"
+    },
+    "89.5": {
+      "zh": "BCMU温度采样4",
+      "en": "BCMU temperature 4",
+      "descriptionKey": "单位:℃"
+    },
+    "89.6": {
+      "zh": "BCMU温度采样5",
+      "en": "BCMU temperature 5",
+      "descriptionKey": "单位:1℃"
+    },
+    "89.7": {
+      "zh": "环境温度采样值",
+      "en": "Ambient temperature",
+      "descriptionKey": "单位:1%"
+    },
+    "89.8": {
+      "zh": "漏电电压1(K1K2闭合时Vp)",
+      "en": "Leakage voltage 1 (Vp, K1 and K2 closed)",
+      "descriptionKey": "单位:1mV"
+    },
+    "89.9": {
+      "zh": "漏电电压2(K1K2闭合时Vn)",
+      "en": "Leakage voltage 2 (Vn, K1 and K2 closed)",
+      "descriptionKey": "单位:1mV"
+    },
+    "89.10": {
+      "zh": "漏电电压3(K1闭合时Vp)",
+      "en": "Leakage voltage 3 (Vp, K1 closed)",
+      "descriptionKey": "单位:1mV"
+    },
+    "89.11": {
+      "zh": "漏电电压4(K2闭合时Vn)",
+      "en": "Leakage voltage 4 (Vn, K2 closed)",
+      "descriptionKey": "单位:1mV"
+    },
+    "89.12": {
+      "zh": "B+电压采样值",
+      "en": "Measured B+ voltage",
+      "descriptionKey": "单位:0.1V"
+    },
+    "89.13": {
+      "zh": "B-接地电压采样值",
+      "en": "Measured B− voltage to ground",
+      "descriptionKey": "单位:0.1V"
+    },
+    "90.0": {
+      "zh": "充电电流限值",
+      "en": "Charge current limit",
+      "descriptionKey": "单位:0.1A"
+    },
+    "90.1": {
+      "zh": "放电电流限值",
+      "en": "Discharge current limit",
+      "descriptionKey": "单位:0.1A"
+    },
+    "90.2": {
+      "zh": "充电功率限值",
+      "en": "Charge power limit",
+      "descriptionKey": "单位:0.1KW"
+    },
+    "90.3": {
+      "zh": "放电功率限值",
+      "en": "Discharge power limit",
+      "descriptionKey": "单位:0.1KW"
+    },
+    "90.4": {
+      "zh": "充放电高低压状态",
+      "en": "Charge/discharge voltage limit status",
+      "descriptionKey": "0=正常1异常, bit0 充电高压 bit1=放电低压"
+    },
+    "93.0": {
+      "zh": "最高单体电压1",
+      "en": "Highest cell voltage #1",
+      "descriptionKey": "单位:1mV"
+    },
+    "93.1": {
+      "zh": "最高单体电压2",
+      "en": "Highest cell voltage #2",
+      "descriptionKey": "单位:1mV"
+    },
+    "93.2": {
+      "zh": "最高单体电压3",
+      "en": "Highest cell voltage #3",
+      "descriptionKey": "单位:1mV"
+    },
+    "93.3": {
+      "zh": "最高单体电压4",
+      "en": "Highest cell voltage #4",
+      "descriptionKey": "单位:1mV"
+    },
+    "93.4": {
+      "zh": "最高单体电压5",
+      "en": "Highest cell voltage #5",
+      "descriptionKey": "单位:1mV"
+    },
+    "93.5": {
+      "zh": "最高单体1电池号",
+      "en": "Highest cell voltage #1 — cell ID"
+    },
+    "93.6": {
+      "zh": "最高单体2电池号",
+      "en": "Highest cell voltage #2 — cell ID"
+    },
+    "93.7": {
+      "zh": "最高单体3电池号",
+      "en": "Highest cell voltage #3 — cell ID"
+    },
+    "93.8": {
+      "zh": "最高单体4电池号",
+      "en": "Highest cell voltage #4 — cell ID"
+    },
+    "93.9": {
+      "zh": "最高单体5电池号",
+      "en": "Highest cell voltage #5 — cell ID"
+    },
+    "93.10": {
+      "zh": "最高单体1电池包号",
+      "en": "Highest cell voltage #1 — pack ID"
+    },
+    "93.11": {
+      "zh": "最高单体2电池包号",
+      "en": "Highest cell voltage #2 — pack ID"
+    },
+    "93.12": {
+      "zh": "最高单体3电池包号",
+      "en": "Highest cell voltage #3 — pack ID"
+    },
+    "93.13": {
+      "zh": "最高单体4电池包号",
+      "en": "Highest cell voltage #4 — pack ID"
+    },
+    "93.14": {
+      "zh": "最高单体5电池包号",
+      "en": "Highest cell voltage #5 — pack ID"
+    },
+    "93.15": {
+      "zh": "最低单体电压1",
+      "en": "Lowest cell voltage #1",
+      "descriptionKey": "单位:1mV"
+    },
+    "93.16": {
+      "zh": "最低单体电压2",
+      "en": "Lowest cell voltage #2",
+      "descriptionKey": "单位:1mV"
+    },
+    "93.17": {
+      "zh": "最低单体电压3",
+      "en": "Lowest cell voltage #3",
+      "descriptionKey": "单位:1mV"
+    },
+    "93.18": {
+      "zh": "最低单体电压4",
+      "en": "Lowest cell voltage #4",
+      "descriptionKey": "单位:1mV"
+    },
+    "93.19": {
+      "zh": "最低单体电压5",
+      "en": "Lowest cell voltage #5",
+      "descriptionKey": "单位:1mV"
+    },
+    "93.20": {
+      "zh": "最低单体1电池号",
+      "en": "Lowest cell voltage #1 — cell ID"
+    },
+    "93.21": {
+      "zh": "最低单体2电池号",
+      "en": "Lowest cell voltage #2 — cell ID"
+    },
+    "93.22": {
+      "zh": "最低单体3电池号",
+      "en": "Lowest cell voltage #3 — cell ID"
+    },
+    "93.23": {
+      "zh": "最低单体4电池号",
+      "en": "Lowest cell voltage #4 — cell ID"
+    },
+    "93.24": {
+      "zh": "最低单体5电池号",
+      "en": "Lowest cell voltage #5 — cell ID"
+    },
+    "93.25": {
+      "zh": "最低单体1电池包号",
+      "en": "Lowest cell voltage #1 — pack ID"
+    },
+    "93.26": {
+      "zh": "最低单体2电池包号",
+      "en": "Lowest cell voltage #2 — pack ID"
+    },
+    "93.27": {
+      "zh": "最低单体3电池包号",
+      "en": "Lowest cell voltage #3 — pack ID"
+    },
+    "93.28": {
+      "zh": "最低单体4电池包号",
+      "en": "Lowest cell voltage #4 — pack ID"
+    },
+    "93.29": {
+      "zh": "最低单体5电池包号",
+      "en": "Lowest cell voltage #5 — pack ID"
+    },
+    "93.30": {
+      "zh": "最高温度1",
+      "en": "Highest temperature #1",
+      "descriptionKey": "单位:1℃"
+    },
+    "93.31": {
+      "zh": "最高温度2",
+      "en": "Highest temperature #2",
+      "descriptionKey": "单位:1℃"
+    },
+    "93.32": {
+      "zh": "最高温度3",
+      "en": "Highest temperature #3",
+      "descriptionKey": "单位:1℃"
+    },
+    "93.33": {
+      "zh": "最高温度4",
+      "en": "Highest temperature #4",
+      "descriptionKey": "单位:1℃"
+    },
+    "93.34": {
+      "zh": "最高温度5",
+      "en": "Highest temperature #5",
+      "descriptionKey": "单位:1℃"
+    },
+    "93.35": {
+      "zh": "最高温度1电池号",
+      "en": "Highest temperature #1 — cell ID"
+    },
+    "93.36": {
+      "zh": "最高温度2电池号",
+      "en": "Highest temperature #2 — cell ID"
+    },
+    "93.37": {
+      "zh": "最高温度3电池号",
+      "en": "Highest temperature #3 — cell ID"
+    },
+    "93.38": {
+      "zh": "最高温度4电池号",
+      "en": "Highest temperature #4 — cell ID"
+    },
+    "93.39": {
+      "zh": "最高温度5电池号",
+      "en": "Highest temperature #5 — cell ID"
+    },
+    "93.40": {
+      "zh": "最高温度1电池包号",
+      "en": "Highest temperature #1 — pack ID"
+    },
+    "93.41": {
+      "zh": "最高温度2电池包号",
+      "en": "Highest temperature #2 — pack ID"
+    },
+    "93.42": {
+      "zh": "最高温度3电池包号",
+      "en": "Highest temperature #3 — pack ID"
+    },
+    "93.43": {
+      "zh": "最高温度4电池包号",
+      "en": "Highest temperature #4 — pack ID"
+    },
+    "93.44": {
+      "zh": "最高温度5电池包号",
+      "en": "Highest temperature #5 — pack ID"
+    },
+    "93.45": {
+      "zh": "最低温度1",
+      "en": "Lowest temperature #1",
+      "descriptionKey": "单位:1℃"
+    },
+    "93.46": {
+      "zh": "最低温度2",
+      "en": "Lowest temperature #2",
+      "descriptionKey": "单位:1℃"
+    },
+    "93.47": {
+      "zh": "最低温度3",
+      "en": "Lowest temperature #3",
+      "descriptionKey": "单位:1℃"
+    },
+    "93.48": {
+      "zh": "最低温度4",
+      "en": "Lowest temperature #4",
+      "descriptionKey": "单位:1℃"
+    },
+    "93.49": {
+      "zh": "最低温度5",
+      "en": "Lowest temperature #5",
+      "descriptionKey": "单位:1℃"
+    },
+    "93.50": {
+      "zh": "最低温度1电池号",
+      "en": "Lowest temperature #1 — cell ID"
+    },
+    "93.51": {
+      "zh": "最低温度2电池号",
+      "en": "Lowest temperature #2 — cell ID"
+    },
+    "93.52": {
+      "zh": "最低温度3电池号",
+      "en": "Lowest temperature #3 — cell ID"
+    },
+    "93.53": {
+      "zh": "最低温度4电池号",
+      "en": "Lowest temperature #4 — cell ID"
+    },
+    "93.54": {
+      "zh": "最低温度5电池号",
+      "en": "Lowest temperature #5 — cell ID"
+    },
+    "93.55": {
+      "zh": "最低温度1电池包号",
+      "en": "Lowest temperature #1 — pack ID"
+    },
+    "93.56": {
+      "zh": "最低温度2电池包号",
+      "en": "Lowest temperature #2 — pack ID"
+    },
+    "93.57": {
+      "zh": "最低温度3电池包号",
+      "en": "Lowest temperature #3 — pack ID"
+    },
+    "93.58": {
+      "zh": "最低温度4电池包号",
+      "en": "Lowest temperature #4 — pack ID"
+    },
+    "93.59": {
+      "zh": "最低温度5电池包号",
+      "en": "Lowest temperature #5 — pack ID"
+    },
+    "94.0": {
+      "zh": "链1故障计数",
+      "en": "Chain 1 fault count"
+    },
+    "94.1": {
+      "zh": "链1故障标志",
+      "en": "Chain 1 fault flag"
+    },
+    "94.2": {
+      "zh": "链1故障IC索引",
+      "en": "Chain 1 faulty IC index"
+    },
+    "94.3": {
+      "zh": "链1读到IC个数",
+      "en": "Chain 1 detected IC count"
+    },
+    "94.4": {
+      "zh": "链2故障计数",
+      "en": "Chain 2 fault count"
+    },
+    "94.5": {
+      "zh": "链2故障标志",
+      "en": "Chain 2 fault flag"
+    },
+    "94.6": {
+      "zh": "链2故障IC索引",
+      "en": "Chain 2 faulty IC index"
+    },
+    "94.7": {
+      "zh": "链2读到IC个数",
+      "en": "Chain 2 detected IC count"
+    },
+    "96.0": {
+      "zh": "第1路单体温度功能状态",
+      "en": "Cell temperature channel 1 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.1": {
+      "zh": "第2路单体温度功能状态",
+      "en": "Cell temperature channel 2 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.2": {
+      "zh": "第3路单体温度功能状态",
+      "en": "Cell temperature channel 3 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.3": {
+      "zh": "第4路单体温度功能状态",
+      "en": "Cell temperature channel 4 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.4": {
+      "zh": "第5路单体温度功能状态",
+      "en": "Cell temperature channel 5 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.5": {
+      "zh": "第6路单体温度功能状态",
+      "en": "Cell temperature channel 6 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.6": {
+      "zh": "第7路单体温度功能状态",
+      "en": "Cell temperature channel 7 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.7": {
+      "zh": "第8路单体温度功能状态",
+      "en": "Cell temperature channel 8 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.8": {
+      "zh": "第9路单体温度功能状态",
+      "en": "Cell temperature channel 9 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.9": {
+      "zh": "第10路单体温度功能状态",
+      "en": "Cell temperature channel 10 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.10": {
+      "zh": "第11路单体温度功能状态",
+      "en": "Cell temperature channel 11 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.11": {
+      "zh": "第12路单体温度功能状态",
+      "en": "Cell temperature channel 12 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.12": {
+      "zh": "第13路单体温度功能状态",
+      "en": "Cell temperature channel 13 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.13": {
+      "zh": "第14路单体温度功能状态",
+      "en": "Cell temperature channel 14 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.14": {
+      "zh": "第15路单体温度功能状态",
+      "en": "Cell temperature channel 15 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.15": {
+      "zh": "第16路单体温度功能状态",
+      "en": "Cell temperature channel 16 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.16": {
+      "zh": "第17路单体温度功能状态",
+      "en": "Cell temperature channel 17 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.17": {
+      "zh": "第18路单体温度功能状态",
+      "en": "Cell temperature channel 18 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.18": {
+      "zh": "第19路单体温度功能状态",
+      "en": "Cell temperature channel 19 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.19": {
+      "zh": "第20路单体温度功能状态",
+      "en": "Cell temperature channel 20 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.20": {
+      "zh": "第21路单体温度功能状态",
+      "en": "Cell temperature channel 21 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.21": {
+      "zh": "第22路单体温度功能状态",
+      "en": "Cell temperature channel 22 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.22": {
+      "zh": "第23路单体温度功能状态",
+      "en": "Cell temperature channel 23 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "96.23": {
+      "zh": "第24路单体温度功能状态",
+      "en": "Cell temperature channel 24 function",
+      "descriptionKey": "0=不使用1采集电芯温度,2:采集母线温度 3:预留"
+    },
+    "97.0": {
+      "zh": "第1路单体电压功能状态",
+      "en": "Cell voltage channel 1 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.1": {
+      "zh": "第2路单体电压功能状态",
+      "en": "Cell voltage channel 2 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.2": {
+      "zh": "第3路单体电压功能状态",
+      "en": "Cell voltage channel 3 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.3": {
+      "zh": "第4路单体电压功能状态",
+      "en": "Cell voltage channel 4 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.4": {
+      "zh": "第5路单体电压功能状态",
+      "en": "Cell voltage channel 5 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.5": {
+      "zh": "第6路单体电压功能状态",
+      "en": "Cell voltage channel 6 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.6": {
+      "zh": "第7路单体电压功能状态",
+      "en": "Cell voltage channel 7 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.7": {
+      "zh": "第8路单体电压功能状态",
+      "en": "Cell voltage channel 8 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.8": {
+      "zh": "第9路单体电压功能状态",
+      "en": "Cell voltage channel 9 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.9": {
+      "zh": "第10路单体电压功能状态",
+      "en": "Cell voltage channel 10 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.10": {
+      "zh": "第11路单体电压功能状态",
+      "en": "Cell voltage channel 11 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.11": {
+      "zh": "第12路单体电压功能状态",
+      "en": "Cell voltage channel 12 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.12": {
+      "zh": "第13路单体电压功能状态",
+      "en": "Cell voltage channel 13 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.13": {
+      "zh": "第14路单体电压功能状态",
+      "en": "Cell voltage channel 14 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.14": {
+      "zh": "第15路单体电压功能状态",
+      "en": "Cell voltage channel 15 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.15": {
+      "zh": "第16路单体电压功能状态",
+      "en": "Cell voltage channel 16 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.16": {
+      "zh": "第17路单体电压功能状态",
+      "en": "Cell voltage channel 17 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.17": {
+      "zh": "第18路单体电压功能状态",
+      "en": "Cell voltage channel 18 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.18": {
+      "zh": "第19路单体电压功能状态",
+      "en": "Cell voltage channel 19 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.19": {
+      "zh": "第20路单体电压功能状态",
+      "en": "Cell voltage channel 20 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.20": {
+      "zh": "第21路单体电压功能状态",
+      "en": "Cell voltage channel 21 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.21": {
+      "zh": "第22路单体电压功能状态",
+      "en": "Cell voltage channel 22 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.22": {
+      "zh": "第23路单体电压功能状态",
+      "en": "Cell voltage channel 23 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "97.23": {
+      "zh": "第24路单体电压功能状态",
+      "en": "Cell voltage channel 24 function",
+      "descriptionKey": "0=不使用1采集电芯电压,2:预留 3:预留"
+    },
+    "99.0": {
+      "zh": "连接器温度最大值",
+      "en": "Maximum connector temperature",
+      "descriptionKey": "单位:1℃"
+    },
+    "99.1": {
+      "zh": "连接器温度最大号",
+      "en": "Hottest connector ID"
+    },
+    "99.2": {
+      "zh": "连接器温度最小值",
+      "en": "Minimum connector temperature",
+      "descriptionKey": "单位:1℃"
+    },
+    "99.3": {
+      "zh": "连接器温度最小号",
+      "en": "Coldest connector ID"
+    },
+    "160.0-251": {
+      "zh": "第1-252节单体ADSC值",
+      "en": "ADSC — cells 1–252",
+      "descriptionKey": "单位:1mV"
+    },
+    "161.0-251": {
+      "zh": "第253-504节单体ADSC值",
+      "en": "ADSC — cells 253–504",
+      "descriptionKey": "单位:1mV"
+    },
+    "162.0-33": {
+      "zh": "第1-34节单体ADSC值",
+      "en": "Cell ADSC 1–34",
+      "descriptionKey": "单位:1mV"
+    },
+    "240.0": {
+      "zh": "Vsx_NVMsocbusChk_fail",
+      "en": "Vsx_NVMsocbusChk_fail",
+      "descriptionKey": "SOC初始化输入变量，gParaReadExp_72[0]参数异常信息Eep"
+    },
+    "240.1": {
+      "zh": "Vsx_rcvSCU_fail",
+      "en": "Vsx_rcvSCU_fail",
+      "descriptionKey": "SOC初始化输入变量，1表示初始化时BMU数据异常"
+    },
+    "240.2": {
+      "zh": "Vsx_large_current_flag",
+      "en": "Vsx_large_current_flag",
+      "descriptionKey": "SOC初始化输入变量，1表示上电时电流大（超过30A）"
+    },
+    "240.3": {
+      "zh": "Vsx_NVMHisSumCapBusChk_fail",
+      "en": "Vsx_NVMHisSumCapBusChk_fail",
+      "descriptionKey": "历史充放电量数据初始化输入变量，gParaReadExp_72[3]参数异常信息Eep"
+    },
+    "240.4": {
+      "zh": "Vsx_NVMCycNumBusChk_fail",
+      "en": "Vsx_NVMCycNumBusChk_fail",
+      "descriptionKey": "历史循环次数初始化输入变量，gParaReadExp_72[2]参数异常信息Eep"
+    },
+    "240.5": {
+      "zh": "Vsx_NVMSohBusChk_fail",
+      "en": "Vsx_NVMSohBusChk_fail",
+      "descriptionKey": "SOH初始化输入变量，gParaReadExp_72[1]参数异常信息Eep"
+    },
+    "240.6": {
+      "zh": "Mxx_soh_FCC_Coefficient",
+      "en": "Mxx_soh_FCC_Coefficient",
+      "descriptionKey": "核容偏置系数上电数据（Eep），范围[0,10]"
+    },
+    "240.7": {
+      "zh": "Vsx_FullChargeFlag",
+      "en": "Vsx_FullChargeFlag",
+      "descriptionKey": "满充标志，1表示满充"
+    },
+    "240.8": {
+      "zh": "Vsx_FullDischargeFlag",
+      "en": "Vsx_FullDischargeFlag",
+      "descriptionKey": "放空标志，1表示放空"
+    },
+    "240.9": {
+      "zh": "Vsx_NVMHisSumEngBusChk_fail",
+      "en": "Vsx_NVMHisSumEngBusChk_fail",
+      "descriptionKey": "历史充放电能数据初始化输入变量，gParaReadExp_72[4]参数异常信息Eep"
+    },
+    "241.0": {
+      "zh": "Mxx_pack_bsoc",
+      "en": "Mxx_pack_bsoc",
+      "descriptionKey": "BSOC上电数据，单位0.01%"
+    },
+    "241.1": {
+      "zh": "Mxx_tsoc_disp",
+      "en": "Mxx_tsoc_disp",
+      "descriptionKey": "TSOC_Disp上电数据，单位0.01%"
+    },
+    "241.2": {
+      "zh": "Vxx_cell_v_max",
+      "en": "Vxx_cell_v_max",
+      "descriptionKey": "模型实时输入变量：电池串内最高单体电压值，单位mV"
+    },
+    "241.3": {
+      "zh": "Vxx_cell_v_min",
+      "en": "Vxx_cell_v_min",
+      "descriptionKey": "模型实时输入变量：电池串内最低单体电压值，单位mV"
+    },
+    "241.4": {
+      "zh": "Vxx_temp_min",
+      "en": "Vxx_temp_min",
+      "descriptionKey": "模型实时输入变量：电池串内最低单体温度值，单位℃"
+    },
+    "241.5": {
+      "zh": "Mxx_delta_tsoc_disp",
+      "en": "Mxx_delta_tsoc_disp",
+      "descriptionKey": "Delta_TSOC_Disp上电数据，单位0.01%，范围[0,16000]"
+    },
+    "241.6": {
+      "zh": "Mxx_soh_FCC",
+      "en": "Mxx_soh_FCC",
+      "descriptionKey": "SOH_FCC上电数据，单位0.1%，值含义为满充容量除以额定容量"
+    },
+    "241.7": {
+      "zh": "Vxx_SumVCell",
+      "en": "Vxx_SumVCell",
+      "descriptionKey": "模型实时输入变量：电池串采集电压加和（总压），单位0.1V"
+    },
+    "241.8": {
+      "zh": "Vxx_BOL_soh_FCC",
+      "en": "Vxx_BOL_soh_FCC",
+      "descriptionKey": "参数配置数据，模组成组时的容量相对于单电芯容量的比值，单位0.1%"
+    },
+    "241.9": {
+      "zh": "S16_CurrIntg_mAh",
+      "en": "S16_CurrIntg_mAh",
+      "descriptionKey": "模型实时输入变量：在电流采集时同步计算的电量值，单位mAh"
+    },
+    "242.0": {
+      "zh": "Mxx_HisChgSumCap",
+      "en": "Mxx_HisChgSumCap",
+      "descriptionKey": "历史充电电量上电数据，单位mAh"
+    },
+    "242.1": {
+      "zh": "Mxx_HisDisChgSumCap",
+      "en": "Mxx_HisDisChgSumCap",
+      "descriptionKey": "历史放电电量上电数据，单位mAh"
+    },
+    "242.2": {
+      "zh": "Mxx_HisSumCycNum",
+      "en": "Mxx_HisSumCycNum",
+      "descriptionKey": "历史充放循环次数上电数据（次）"
+    },
+    "242.3": {
+      "zh": "Vxx_pack_current",
+      "en": "Vxx_pack_current",
+      "descriptionKey": "模型实时输入变量：经过Pack的电流，单位10mA"
+    },
+    "242.4": {
+      "zh": "Mxx_HisChgSumEng",
+      "en": "Mxx_HisChgSumEng",
+      "descriptionKey": "历史充电电能上电数据，单位0.1kWh"
+    },
+    "242.5": {
+      "zh": "Mxx_HisDisChgSumEng",
+      "en": "Mxx_HisDisChgSumEng",
+      "descriptionKey": "历史放电电能上电数据，单位0.1kWh"
+    },
+    "242.6": {
+      "zh": "SubstituteObj_U32In_6",
+      "en": "SubstituteObj_U32In_6"
+    },
+    "242.7": {
+      "zh": "SubstituteObj_U32In_7",
+      "en": "SubstituteObj_U32In_7"
+    },
+    "243.0": {
+      "zh": "SubstituteObj_U8Out_0",
+      "en": "SubstituteObj_U8Out_0"
+    },
+    "243.1": {
+      "zh": "Vsx_poweron_crct_sta",
+      "en": "Vsx_poweron_crct_sta",
+      "descriptionKey": "SOC上电校正状态：0.未发生校正 <DEF_NOT_OCV_CRCT> 1.强制50%%校正<DEF_DEFAULT_VALUE_CRCT> 2.降级电压校正（bsoc/tsoc_disp）<DEF_DEGRADE_OCV_CRCT>"
+    },
+    "243.2": {
+      "zh": "Vsx_bsoc_init_sta",
+      "en": "Vsx_bsoc_init_sta",
+      "descriptionKey": "BSOC初始值状态：0.使用无效值作为初始值<DEF_SOC_INVLD_VALUE> 1.使用NVM数据作为初始值<DEF_SOC_NVM_VALUE> 2.使用50%%作为初始值<DEF_SOC_5000_VALUE> 3.强制电压校正作为初始值<DEF_DEGRADE_SOC_VALUE>"
+    },
+    "243.3": {
+      "zh": "SubstituteObj_U8Out_3",
+      "en": "SubstituteObj_U8Out_3"
+    },
+    "243.4": {
+      "zh": "SubstituteObj_U8Out_4",
+      "en": "SubstituteObj_U8Out_4"
+    },
+    "243.5": {
+      "zh": "SubstituteObj_U8Out_5",
+      "en": "SubstituteObj_U8Out_5"
+    },
+    "243.6": {
+      "zh": "SubstituteObj_U8Out_6",
+      "en": "SubstituteObj_U8Out_6"
+    },
+    "243.7": {
+      "zh": "SubstituteObj_U8Out_7",
+      "en": "SubstituteObj_U8Out_7"
+    },
+    "243.8": {
+      "zh": "SubstituteObj_U8Out_8",
+      "en": "SubstituteObj_U8Out_8"
+    },
+    "243.9": {
+      "zh": "SubstituteObj_U8Out_9",
+      "en": "SubstituteObj_U8Out_9"
+    },
+    "243.10": {
+      "zh": "Vsx_Fcc_update_flag",
+      "en": "Vsx_Fcc_update_flag",
+      "descriptionKey": "满充放核容计算完成标志，维持20秒"
+    },
+    "243.11": {
+      "zh": "SubstituteObj_U8Out_11",
+      "en": "SubstituteObj_U8Out_11"
+    },
+    "243.12": {
+      "zh": "Sxx_soh_FCC_Coefficient",
+      "en": "Sxx_soh_FCC_Coefficient",
+      "descriptionKey": "核容偏置系数数据，范围[0,10]"
+    },
+    "243.13": {
+      "zh": "SubstituteObj_U8Out_13",
+      "en": "SubstituteObj_U8Out_13"
+    },
+    "243.14": {
+      "zh": "SubstituteObj_U8Out_14",
+      "en": "SubstituteObj_U8Out_14"
+    },
+    "243.15": {
+      "zh": "SubstituteObj_U8Out_15",
+      "en": "SubstituteObj_U8Out_15"
+    },
+    "243.16": {
+      "zh": "SubstituteObj_U8Out_16",
+      "en": "SubstituteObj_U8Out_16"
+    },
+    "243.17": {
+      "zh": "Vsx_NVMStoreFlag",
+      "en": "Vsx_NVMStoreFlag",
+      "descriptionKey": "当满足：1）BSOC变化2%，2）TSOC_Disp变化2%，3）SOH_FCC或SOH_FCC_Coef变化，4）系统充放状态发生变化，5）充满SOC100%或放空SOC0%时，该标志置1并维持1秒，基础代码或接口交互文件中需要编写逻辑判断是否存储"
+    },
+    "243.18": {
+      "zh": "SubstituteObj_U8Out_18",
+      "en": "SubstituteObj_U8Out_18"
+    },
+    "243.19": {
+      "zh": "SubstituteObj_U8Out_19",
+      "en": "SubstituteObj_U8Out_19"
+    },
+    "243.20": {
+      "zh": "Vsx_CycNumInc",
+      "en": "Vsx_CycNumInc",
+      "descriptionKey": "当Delta_TSOC_Disp≥16000时，该变量置1并维持1秒表示逻辑已执行充放循环次数+1"
+    },
+    "244.0": {
+      "zh": "Vxx_pack_bsoc_wkup",
+      "en": "Vxx_pack_bsoc_wkup",
+      "descriptionKey": "BSOC初始化值，与Vsx_poweron_crct_sta和Vsx_bsoc_init_sta相关，单位0.01%"
+    },
+    "244.1": {
+      "zh": "Vxx_tsoc_disp_wkup",
+      "en": "Vxx_tsoc_disp_wkup",
+      "descriptionKey": "TSOC_Disp初始化值，与Vsx_poweron_crct_sta和Vsx_bsoc_init_sta相关，单位0.01%"
+    },
+    "244.2": {
+      "zh": "SubstituteObj_S16Out_2",
+      "en": "SubstituteObj_S16Out_2"
+    },
+    "244.3": {
+      "zh": "Vxx_IntgBSOC",
+      "en": "Vxx_IntgBSOC",
+      "descriptionKey": "自上电起的积分BSOC，单位0.01%"
+    },
+    "244.4": {
+      "zh": "Sxx_pack_bsoc",
+      "en": "Sxx_pack_bsoc",
+      "descriptionKey": "BSOC计算值，受修正影响，单位0.01%"
+    },
+    "244.5": {
+      "zh": "Vxx_pack_tsoc",
+      "en": "Vxx_pack_tsoc",
+      "descriptionKey": "TSOC计算值，使用BSOC和温度计算出的相对SOC，单位0.01%"
+    },
+    "244.6": {
+      "zh": "Vxx_CV_Est",
+      "en": "Vxx_CV_Est",
+      "descriptionKey": "发生修正时算法计算出的估计电压，单位mV"
+    },
+    "244.7": {
+      "zh": "Sxx_tsoc_disp",
+      "en": "Sxx_tsoc_disp",
+      "descriptionKey": "TSOC_Disp计算值（显示SOC），采用平滑策略跟踪TSOC，单位0.01%"
+    },
+    "244.8": {
+      "zh": "Sxx_delta_tsoc_disp",
+      "en": "Sxx_delta_tsoc_disp",
+      "descriptionKey": "Delta_TSOC_Disp计算值，单位0.01%，范围[0,16000]，满160%清零循环+1"
+    },
+    "244.9": {
+      "zh": "Vxx_pack_soh",
+      "en": "Vxx_pack_soh",
+      "descriptionKey": "参与积分BSOC计算的容量与额定容量的比率，受SOH_FCC和SOH_FCC_Coef以及SOH_Cycle的影响，单位0.01%"
+    },
+    "244.10": {
+      "zh": "Vxx_pack_soh_disp",
+      "en": "Vxx_pack_soh_disp",
+      "descriptionKey": "显示SOH，一般按一定比例增大Vxx_pack_soh，或是被循环次数限制显示SOH不能低于限值，单位0.01%"
+    },
+    "244.11": {
+      "zh": "Sxx_soh_FCC",
+      "en": "Sxx_soh_FCC",
+      "descriptionKey": "SOH_FCC计算值，单位0.1%，值含义为满充容量除以额定容量"
+    },
+    "244.12": {
+      "zh": "Vxx_soe_disp",
+      "en": "Vxx_soe_disp",
+      "descriptionKey": "显示SOE计算值，单位0.01%，显示SOC和SOE对应表查表得出"
+    },
+    "244.13": {
+      "zh": "SubstituteObj_S16Out_13",
+      "en": "SubstituteObj_S16Out_13"
+    },
+    "244.14": {
+      "zh": "SubstituteObj_S16Out_14",
+      "en": "SubstituteObj_S16Out_14"
+    },
+    "244.15": {
+      "zh": "SubstituteObj_S16Out_15",
+      "en": "SubstituteObj_S16Out_15"
+    },
+    "244.16": {
+      "zh": "SubstituteObj_S16Out_16",
+      "en": "SubstituteObj_S16Out_16"
+    },
+    "245.0": {
+      "zh": "Vxx_cell_current",
+      "en": "Vxx_cell_current",
+      "descriptionKey": "使用经过Pack的电流除以电芯并联数量并将单位转化为mA"
+    },
+    "245.1": {
+      "zh": "Vxx_PackChgIntgCap",
+      "en": "Vxx_PackChgIntgCap",
+      "descriptionKey": "自每次BMS上电起Pack充电的总积分电量，单位mAh"
+    },
+    "245.2": {
+      "zh": "Vxx_PackDisChgIntgCap",
+      "en": "Vxx_PackDisChgIntgCap",
+      "descriptionKey": "自每次BMS上电起Pack放电的总积分电量，单位mAh"
+    },
+    "245.3": {
+      "zh": "Sxx_HisChgSumCap",
+      "en": "Sxx_HisChgSumCap",
+      "descriptionKey": "历史充电电量数据，单位mAh"
+    },
+    "245.4": {
+      "zh": "Sxx_HisDisChgSumCap",
+      "en": "Sxx_HisDisChgSumCap",
+      "descriptionKey": "历史放电电量数据，单位mAh"
+    },
+    "245.5": {
+      "zh": "Sxx_HisSumCycNum",
+      "en": "Sxx_HisSumCycNum",
+      "descriptionKey": "历史充放循环次数数据（次）"
+    },
+    "245.6": {
+      "zh": "Vxx_FCC",
+      "en": "Vxx_FCC",
+      "descriptionKey": "通过额定容量和计算出的SOH_FCC换算出的满充容量值，单位mAh"
+    },
+    "245.7": {
+      "zh": "Sxx_HisChgSumEng",
+      "en": "Sxx_HisChgSumEng",
+      "descriptionKey": "历史充电电能数据，单位0.1kWh"
+    },
+    "245.8": {
+      "zh": "Sxx_HisDisChgSumEng",
+      "en": "Sxx_HisDisChgSumEng",
+      "descriptionKey": "历史放电电能数据，单位0.1kWh"
+    },
+    "245.9": {
+      "zh": "Vxx_ResChgTime",
+      "en": "Vxx_ResChgTime",
+      "descriptionKey": "剩余充电时间（可充电时间），单位min，随功率变化，无功率时输出0xFFFFFFFE"
+    },
+    "245.10": {
+      "zh": "Vxx_ResDisChgTime",
+      "en": "Vxx_ResDisChgTime",
+      "descriptionKey": "剩余放电时间（可放电时间），单位min，随功率变化，无功率时输出0xFFFFFFFE"
+    },
+    "245.11": {
+      "zh": "Vxx_ResCapacity",
+      "en": "Vxx_ResCapacity",
+      "descriptionKey": "剩余容量值，单位mAh，额定容量（100/102,280/280,70/72）乘上当前显示SOC的结果"
+    },
+    "245.12": {
+      "zh": "Vxx_RatedCapacity",
+      "en": "Vxx_RatedCapacity",
+      "descriptionKey": "额定容量（100/102,280/280,70/72），单位mAh"
+    },
+    "245.13": {
+      "zh": "Vxx_OnceSumChgCap",
+      "en": "Vxx_OnceSumChgCap",
+      "descriptionKey": "单次充电容量，当系统充放状态为放电时清零，否则保持，单位mAh"
+    },
+    "245.14": {
+      "zh": "Vxx_OnceSumDhgCap",
+      "en": "Vxx_OnceSumDhgCap",
+      "descriptionKey": "单次放电容量，当系统充放状态为充电时清零，否则保持，单位mAh"
+    },
+    "245.15": {
+      "zh": "ModInfo_MVN",
+      "en": "ModInfo_MVN",
+      "descriptionKey": "输出模型版本（发布模型代码时的版本信息，通过通讯协议发出方便排查问题）"
+    },
+    "245.16": {
+      "zh": "SubstituteObj_U32Out_16",
+      "en": "SubstituteObj_U32Out_16"
+    },
+    "245.17": {
+      "zh": "SubstituteObj_U32Out_17",
+      "en": "SubstituteObj_U32Out_17"
+    },
+    "245.18": {
+      "zh": "SubstituteObj_U32Out_18",
+      "en": "SubstituteObj_U32Out_18"
+    },
+    "245.19": {
+      "zh": "SubstituteObj_U32Out_19",
+      "en": "SubstituteObj_U32Out_19"
+    },
+    "245.20": {
+      "zh": "SubstituteObj_U32Out_20",
+      "en": "SubstituteObj_U32Out_20"
+    },
+    "245.21": {
+      "zh": "SubstituteObj_U32Out_21",
+      "en": "SubstituteObj_U32Out_21"
+    },
+    "245.22": {
+      "zh": "SubstituteObj_U32Out_22",
+      "en": "SubstituteObj_U32Out_22"
+    },
+    "245.23": {
+      "zh": "SubstituteObj_U32Out_23",
+      "en": "SubstituteObj_U32Out_23"
+    },
+    "245.24": {
+      "zh": "SubstituteObj_U32Out_24",
+      "en": "SubstituteObj_U32Out_24"
+    },
+    "245.25": {
+      "zh": "SubstituteObj_U32Out_25",
+      "en": "SubstituteObj_U32Out_25"
+    }
+  },
+  "enums": {
+    "50.0": {
+      "0": "Normal",
+      "1": "Protection requested",
+      "2": "Standby requested",
+      "3": "Not ready"
+    },
+    "50.1": {
+      "0": "Initializing",
+      "1": "Stopped",
+      "2": "Starting",
+      "3": "Running",
+      "4": "Stopping",
+      "5": "Fault",
+      "6": "Lower SOC limit enabled",
+      "7": "Lower SOC limit disabled",
+      "8": "Upper SOC limit enabled",
+      "9": "Upper SOC limit disabled"
+    },
+    "50.2": {
+      "0": "Normal",
+      "1": "Fully charged",
+      "2": "Fully discharged",
+      "3": "Near full charge",
+      "4": "Near full discharge"
+    },
+    "50.3": {
+      "0": "Idle",
+      "1": "Charging",
+      "2": "Discharging"
+    },
+    "50.4": {
+      "0": "Normal",
+      "1": "Capacity test",
+      "2": "Balancing",
+      "8": "Debug"
+    },
+    "50.5": {
+      "0": "Remote",
+      "1": "Local"
+    },
+    "60.0-251": {
+      "0": "Idle",
+      "1": "Balancing charge",
+      "2": "Balancing discharge"
+    },
+    "61.0-251": {
+      "0": "Idle",
+      "1": "Balancing charge",
+      "2": "Balancing discharge"
+    },
+    "70.0": {
+      "1": "Start",
+      "2": "Stop",
+      "3": "Emergency stop",
+      "4": "Clear faults",
+      "5": "Software reset",
+      "6": "Enable lower SOC limit",
+      "7": "Disable lower SOC limit",
+      "8": "Enable upper SOC limit",
+      "9": "Disable upper SOC limit",
+      "10": "Shut down"
+    },
+    "70.1": {
+      "0": "Normal",
+      "4": "Silent mode",
+      "8": "Debug"
+    },
+    "70.2": {
+      "0": "Remote",
+      "1": "Local"
+    },
+    "71.0": {
+      "0x00f0": "Close",
+      "0x000f": "Open",
+      "0xfff0": "Force closed",
+      "0xff0f": "Force open"
+    },
+    "71.1": {
+      "0x00f0": "Close",
+      "0x000f": "Open",
+      "0xfff0": "Force closed",
+      "0xff0f": "Force open"
+    },
+    "71.2": {
+      "0x00f0": "Close",
+      "0x000f": "Open",
+      "0xfff0": "Force closed",
+      "0xff0f": "Force open"
+    },
+    "71.3": {
+      "0x00f0": "Close",
+      "0x000f": "Open",
+      "0xfff0": "Force closed",
+      "0xff0f": "Force open"
+    },
+    "71.4": {
+      "0x00f0": "Close",
+      "0x000f": "Open"
+    },
+    "71.5": {
+      "0x00f0": "Close",
+      "0x000f": "Open"
+    },
+    "71.6": {
+      "0x00f0": "Close",
+      "0x000f": "Open"
+    },
+    "71.7": {
+      "0x00f0": "Close",
+      "0x000f": "Open"
+    },
+    "71.8": {
+      "0x00f0": "Close",
+      "0x000f": "Open"
+    },
+    "71.9": {
+      "0x00f0": "Close",
+      "0x000f": "Open"
+    },
+    "71.10": {
+      "0x00f0": "Close",
+      "0x000f": "Open"
+    },
+    "72.0": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.1": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.2": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.3": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.4": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.5": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.6": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.7": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.8": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.9": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.10": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.11": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.12": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.13": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.14": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.15": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.16": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.17": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.18": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.19": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.20": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.21": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.22": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.23": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.24": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.25": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.26": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.27": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.28": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.29": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.30": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.31": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.32": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.33": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.34": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.35": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.36": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.37": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.38": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.39": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.40": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.41": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.42": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.43": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.44": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.45": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.46": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.47": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.48": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.49": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.50": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.51": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.52": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.53": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.54": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.55": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.56": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "72.57": {
+      "0": "Normal",
+      "1": "Abnormal"
+    },
+    "75.0": {
+      "1": "Balancing debug"
+    },
+    "75.2": {
+      "0": "Balancing off",
+      "1": "Balance odd cells",
+      "2": "Balance even cells",
+      "3": "Balance all cells"
+    },
+    "75.3": {
+      "0": "Balancing off",
+      "1": "Balance odd cells",
+      "2": "Balance even cells",
+      "3": "Balance all cells"
+    },
+    "96.0": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.1": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.2": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.3": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.4": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.5": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.6": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.7": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.8": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.9": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.10": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.11": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.12": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.13": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.14": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.15": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.16": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.17": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.18": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.19": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.20": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.21": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.22": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "96.23": {
+      "0": "Unused",
+      "1": "Cell temperature",
+      "2": "Busbar temperature",
+      "3": "Reserved"
+    },
+    "97.0": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.1": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.2": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.3": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.4": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.5": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.6": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.7": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.8": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.9": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.10": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.11": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.12": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.13": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.14": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.15": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.16": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.17": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.18": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.19": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.20": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.21": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.22": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "97.23": {
+      "0": "Unused",
+      "1": "Cell voltage",
+      "2": "Reserved",
+      "3": "Reserved"
+    },
+    "243.1": {
+      "0": "No correction",
+      "1": "Forced correction to 50%",
+      "2": "Fallback voltage correction (BSOC/TSOC_Disp)"
+    },
+    "243.2": {
+      "0": "Invalid initial value",
+      "1": "NVM value",
+      "2": "50% initial value",
+      "3": "Forced voltage correction"
+    }
+  },
+  "alarms": {
+    "52.0.0": {
+      "zh": "电池簇充电一般过流",
+      "en": "Cluster charge overcurrent (standard)",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.0.1": {
+      "zh": "电池簇放电一般过流",
+      "en": "Cluster discharge overcurrent (standard)",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.0.2": {
+      "zh": "电池簇电池过压",
+      "en": "Cell overvoltage",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.0.3": {
+      "zh": "电池簇电池欠压",
+      "en": "Cell undervoltage",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.0.4": {
+      "zh": "电池簇电池充电一般过温",
+      "en": "Cell overtemperature during charging (standard)",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.0.5": {
+      "zh": "电池簇电池充电一般低温",
+      "en": "Cell undertemperature during charging (standard)",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.0.6": {
+      "zh": "电池簇隔离开关未闭合",
+      "en": "Cluster disconnect switch not closed",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.0.7": {
+      "zh": "电池簇总电压过高",
+      "en": "High cluster voltage",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.0.8": {
+      "zh": "电池簇总电压过低",
+      "en": "Low cluster voltage",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.0.9": {
+      "zh": "电池簇BMU采样异常",
+      "en": "BMU sensing error",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.0.10": {
+      "zh": "电池簇主控箱温度采样异常",
+      "en": "Control box temperature sensing error",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.0.11": {
+      "zh": "电池簇漏电检测失效",
+      "en": "Leakage detection failure",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.0.12": {
+      "zh": "电池簇预充过温",
+      "en": "Precharge overtemperature",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.0.13": {
+      "zh": "电池簇接触器过温",
+      "en": "Contactor overtemperature",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.0.14": {
+      "zh": "电池簇熔断器过温",
+      "en": "Fuse overtemperature",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.0.15": {
+      "zh": "电池簇启动失败",
+      "en": "Cluster startup failed",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.1.0": {
+      "zh": "电池组自行保护",
+      "en": "Cluster self-protection",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.1.1": {
+      "zh": "与高压检测模块通信异常",
+      "en": "High-voltage monitoring module communication error",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.1.2": {
+      "zh": "系统回路异常",
+      "en": "System circuit fault",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.1.3": {
+      "zh": "BCMU模块供电异常",
+      "en": "BCMU supply fault",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.1.4": {
+      "zh": "上半组与下半组压差过大",
+      "en": "Excessive voltage difference between half-strings",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.1.5": {
+      "zh": "总电压与累加电压误差大",
+      "en": "Total voltage differs from summed cell voltages",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.1.6": {
+      "zh": "菊花链1断线",
+      "en": "Daisy chain 1 disconnected",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.1.7": {
+      "zh": "菊花链2断线",
+      "en": "Daisy chain 2 disconnected",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.1.8": {
+      "zh": "连接器温度过高",
+      "en": "High connector temperature",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.1.9": {
+      "zh": "BCMU参数异常",
+      "en": "Invalid BCMU parameters",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.1.10": {
+      "zh": "簇间预充过温",
+      "en": "Inter-cluster precharge overtemperature",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.1.11": {
+      "zh": "连接器温度严重过高",
+      "en": "Critical connector overtemperature",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.1.12": {
+      "zh": "分流器断线",
+      "en": "Shunt disconnected",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.1.13": {
+      "zh": "熔断器过温",
+      "en": "Fuse overtemperature",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.1.14": {
+      "zh": "硬件急停信号触发",
+      "en": "Hardware emergency stop activated",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.1.15": {
+      "zh": "门禁信号触发",
+      "en": "Door interlock activated",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.2.2": {
+      "zh": "充电严重过流",
+      "en": "Critical charge overcurrent",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.2.3": {
+      "zh": "放电严重过流",
+      "en": "Critical discharge overcurrent",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.2.4": {
+      "zh": "电池严重高压",
+      "en": "Critical cell overvoltage",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.2.5": {
+      "zh": "电池严重低压",
+      "en": "Critical cell undervoltage",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.2.6": {
+      "zh": "电池充电严重低温保护",
+      "en": "Critical low-temperature protection during charging",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.2.7": {
+      "zh": "电压一致性下降",
+      "en": "Reduced voltage consistency",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.2.8": {
+      "zh": "温场分布不均",
+      "en": "Uneven temperature distribution",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.2.9": {
+      "zh": "容量衰减异常",
+      "en": "Abnormal capacity loss",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.2.10": {
+      "zh": "系统锁定",
+      "en": "System locked",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.2.11": {
+      "zh": "BMU内部温度采样断线告警",
+      "en": "BMU internal temperature sense lead open",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.2.12": {
+      "zh": "主回路脱扣",
+      "en": "Main circuit tripped",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.2.15": {
+      "zh": "电池放电严重低温保护",
+      "en": "Critical low-temperature protection during discharge",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.3.0": {
+      "zh": "BMU均衡回检电路异常",
+      "en": "BMU balancing feedback circuit error",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.3.1": {
+      "zh": "BMU均衡控制电路异常",
+      "en": "BMU balancing control circuit error",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.3.8": {
+      "zh": "电压高预告警",
+      "en": "High voltage prewarning",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.3.9": {
+      "zh": "电压低预告警",
+      "en": "Low voltage prewarning",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.3.11": {
+      "zh": "电池放电一般高温",
+      "en": "Discharge overtemperature (standard)",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.3.12": {
+      "zh": "电池放电一般低温",
+      "en": "Discharge undertemperature (standard)",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.3.13": {
+      "zh": "系统锁定",
+      "en": "System locked",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.3.14": {
+      "zh": "组停止失败",
+      "en": "Cluster stop failed",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "52.3.15": {
+      "zh": "欠压关机",
+      "en": "Undervoltage shutdown",
+      "descriptionKey": "0：正常 1：告警"
+    },
+    "53.0.0": {
+      "zh": "BMU采样电路异常",
+      "en": "BMU sensing circuit fault",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.0.1": {
+      "zh": "BMU采样线断线",
+      "en": "BMU sense lead open",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.0.2": {
+      "zh": "与BMU模块通讯CAN断线",
+      "en": "CAN communication lost with BMU",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.0.3": {
+      "zh": "外部与BSMU通讯CAN断线",
+      "en": "External CAN communication lost with BSMU",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.0.4": {
+      "zh": "电流采样电路异常",
+      "en": "Current sensing circuit fault",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.0.5": {
+      "zh": "接触器回检电路异常",
+      "en": "Contactor feedback circuit fault",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.0.6": {
+      "zh": "熔断器熔断",
+      "en": "Blown fuse",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.0.7": {
+      "zh": "烟雾报警",
+      "en": "Smoke alarm",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.0.8": {
+      "zh": "电池组一般漏电",
+      "en": "Cluster leakage (standard)",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.0.9": {
+      "zh": "电池充电严重过温保护",
+      "en": "Critical high-temperature protection during charging",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.0.10": {
+      "zh": "电池单体失效",
+      "en": "Cell failure",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.0.11": {
+      "zh": "负极接触器异常",
+      "en": "Negative contactor fault",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.0.12": {
+      "zh": "主接触器异常",
+      "en": "Main contactor fault",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.0.13": {
+      "zh": "预充接触器异常",
+      "en": "Precharge contactor fault",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.0.14": {
+      "zh": "充电瞬时过流保护",
+      "en": "Instantaneous charge overcurrent protection",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.0.15": {
+      "zh": "放电短路保护",
+      "en": "Discharge short-circuit protection",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.1.5": {
+      "zh": "分流器采样短路",
+      "en": "Shunt sensing short circuit",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.1.10": {
+      "zh": "BMU数据未就绪",
+      "en": "BMU data not ready",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.1.11": {
+      "zh": "高压数据未就绪",
+      "en": "High-voltage data not ready",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.1.12": {
+      "zh": "BCMU数据未就绪",
+      "en": "BCMU data not ready",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.1.13": {
+      "zh": "BMU单体电压数据错误",
+      "en": "Invalid BMU cell voltage data",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.1.14": {
+      "zh": "BMU单体温度数据错误",
+      "en": "Invalid BMU cell temperature data",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.1.15": {
+      "zh": "放电严重高温",
+      "en": "Critical discharge overtemperature",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.2.0": {
+      "zh": "电池组严重漏电",
+      "en": "Critical cluster leakage",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.2.1": {
+      "zh": "负极接触器回检异常",
+      "en": "Negative contactor feedback fault",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.2.2": {
+      "zh": "主接触器回检异常",
+      "en": "Main contactor feedback fault",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.2.3": {
+      "zh": "预充接触器回检异常",
+      "en": "Precharge contactor feedback fault",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.2.4": {
+      "zh": "隔离开关回检异常",
+      "en": "Disconnect switch feedback fault",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.3.0": {
+      "zh": "BMU内部采样电路异常",
+      "en": "BMU internal sensing circuit fault",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.3.1": {
+      "zh": "BMU内部电压采样断线",
+      "en": "BMU internal voltage sense lead open",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.3.2": {
+      "zh": "BMU内部多根温度采样断线",
+      "en": "Multiple BMU internal temperature sense leads open",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.3.5": {
+      "zh": "电池组AC回检异常",
+      "en": "Cluster AC feedback fault",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.3.8": {
+      "zh": "BMU内部CAN断线",
+      "en": "BMU internal CAN disconnected",
+      "descriptionKey": "0：正常1：故障"
+    },
+    "53.3.14": {
+      "zh": "电池反接故障",
+      "en": "Reversed battery polarity",
+      "descriptionKey": "0：正常1：故障"
+    }
+  },
+  "parameters": {
+    "1.1006": {
+      "zh": "电池堆结构配置标志",
+      "en": "Battery stack topology flag"
+    },
+    "1.1008": {
+      "zh": "与BSMU通讯使能",
+      "en": "Enable BSMU communication"
+    },
+    "1.1010": {
+      "zh": "BSMU设备地址[110,129]",
+      "en": "BSMU address [110,129]"
+    },
+    "1.1012": {
+      "zh": "主控箱类型  0:大储能 1:网能 2:家储",
+      "en": "Control box type (0: utility-scale storage, 1: grid energy, 2: residential storage)"
+    },
+    "2.1014": {
+      "zh": "电池组结构配置标志-CAN通信BMU",
+      "en": "Cluster topology flag for CAN BMUs"
+    },
+    "2.1016": {
+      "zh": "BMU数目[1,32]",
+      "en": "BMU count [1,32]"
+    },
+    "2.1018": {
+      "zh": "一个BMU电压采样节数[1,18]",
+      "en": "Voltage channels per BMU [1,18]"
+    },
+    "2.1020": {
+      "zh": "一个BMU电芯温度节数[1,18]",
+      "en": "Cell temperature channels per BMU [1,18]"
+    },
+    "2.1022": {
+      "zh": "一个BMU连接器温度节数[1,18]",
+      "en": "Connector temperature channels per BMU [1,18]"
+    },
+    "2.1024": {
+      "zh": "电压采样总节数[1,576]",
+      "en": "Total voltage channels [1,576]"
+    },
+    "2.1026": {
+      "zh": "电芯温度采样总节数[1,576]",
+      "en": "Total cell temperature channels [1,576]"
+    },
+    "2.1028": {
+      "zh": "连接器温度采样总节数[1,576]",
+      "en": "Total connector temperature channels [1,576]"
+    },
+    "3.1030": {
+      "zh": "输入IO检测配置标志",
+      "en": "Digital input monitoring flag"
+    },
+    "3.1032": {
+      "zh": "拨码开关信号检测端口(按位表示)",
+      "en": "DIP switch inputs (bitmap)"
+    },
+    "3.1034": {
+      "zh": "隔离开关信号检测端口(按位表示)",
+      "en": "Disconnect switch inputs (bitmap)"
+    },
+    "3.1036": {
+      "zh": "熔断器信号检测端口(按位表示)",
+      "en": "Fuse inputs (bitmap)"
+    },
+    "3.1038": {
+      "zh": "消防信号检测端口(按位表示)",
+      "en": "Fire protection inputs (bitmap)"
+    },
+    "4.1040": {
+      "zh": "电源接触器控制类型配置标志",
+      "en": "Power contactor control flag"
+    },
+    "4.1042": {
+      "zh": "电源接触器控制类型 0禁用 1=脉冲控制 2=电平控制",
+      "en": "Power contactor control (0: disabled, 1: pulse, 2: level)"
+    },
+    "4.1044": {
+      "zh": "首次上电低压延迟断开电源接触器时间,单位0.1s",
+      "en": "Low-voltage delay before opening power contactor at first startup (0.1 s)",
+      "descriptionKey": "0.1s"
+    },
+    "4.1046": {
+      "zh": "电源接触器强制断开单体电压，单位mv",
+      "en": "Cell voltage for forced power contactor opening (mV)",
+      "descriptionKey": "mv"
+    },
+    "5.1050": {
+      "zh": "故障保护时间配置标志",
+      "en": "Fault protection timing flag"
+    },
+    "5.1052": {
+      "zh": "一般高压保护时间[0,600]s,0表示不保护",
+      "en": "Standard overvoltage protection delay (s, 0 disables protection) [0,600]"
+    },
+    "5.1054": {
+      "zh": "一般低压保护时间[0,600]s,0表示不保护",
+      "en": "Standard undervoltage protection delay (s, 0 disables protection) [0,600]"
+    },
+    "5.1056": {
+      "zh": "严重高低压保护时间[0,600]s,0表示不保护",
+      "en": "Critical overvoltage/undervoltage protection delay (s, 0 disables protection) [0,600]"
+    },
+    "5.1058": {
+      "zh": "一般过流保护时间[0,600]s,0表示不保护",
+      "en": "Standard overcurrent protection delay (s, 0 disables protection) [0,600]"
+    },
+    "5.1060": {
+      "zh": "严重过流保护时间[0,600]s,0表示不保护",
+      "en": "Critical overcurrent protection delay (s, 0 disables protection) [0,600]"
+    },
+    "5.1062": {
+      "zh": "一般过温保护时间[0,600]s,0表示不保护",
+      "en": "Standard overtemperature protection delay (s, 0 disables protection) [0,600]"
+    },
+    "5.1064": {
+      "zh": "系统故障保护时间[0,600]s,0表示不保护",
+      "en": "System fault protection delay (s, 0 disables protection) [0,600]"
+    },
+    "5.1066": {
+      "zh": "严重过温保护时间[0,600]s,0表示不保护",
+      "en": "Critical overtemperature protection delay (s, 0 disables protection) [0,600]"
+    },
+    "6.1070": {
+      "zh": "运行参数配置标志",
+      "en": "Operating settings flag"
+    },
+    "6.1072": {
+      "zh": "一般过压限值[2000,5000]mv",
+      "en": "Standard overvoltage limit (mV) [2000,5000]"
+    },
+    "6.1074": {
+      "zh": "一般欠压限值[1000,4000]mv",
+      "en": "Standard undervoltage limit (mV) [1000,4000]"
+    },
+    "6.1076": {
+      "zh": "充电一般过流限值[10,10000]0.1A",
+      "en": "Standard charge overcurrent limit (0.1 A) [10,10000]"
+    },
+    "6.1078": {
+      "zh": "放电一般过流限值[10,10000]0.1A",
+      "en": "Standard discharge overcurrent limit (0.1 A) [10,10000]"
+    },
+    "6.1080": {
+      "zh": "充电一般过温限值[60,140]℃ -40℃偏移",
+      "en": "Standard charge overtemperature limit (°C, −40 °C offset) [60,140]"
+    },
+    "6.1082": {
+      "zh": "放电一般过温限值[60,140]℃ -40℃偏移",
+      "en": "Standard discharge overtemperature limit (°C, −40 °C offset) [60,140]"
+    },
+    "6.1084": {
+      "zh": "充电一般低温限值[20,70]℃ -40℃偏移",
+      "en": "Standard charge undertemperature limit (°C, −40 °C offset) [20,70]"
+    },
+    "6.1086": {
+      "zh": "放电一般低温限值[20,70]℃ -40℃偏移",
+      "en": "Standard discharge undertemperature limit (°C, −40 °C offset) [20,70]"
+    },
+    "6.1088": {
+      "zh": "可用充电过流限值比率[1,1000]",
+      "en": "Available charge overcurrent limit ratio [1,1000]"
+    },
+    "6.1090": {
+      "zh": "可用放电过流限值比率[1,1000]",
+      "en": "Available discharge overcurrent limit ratio [1,1000]"
+    },
+    "7.1092": {
+      "zh": "限值参数配置标志",
+      "en": "Limit settings flag"
+    },
+    "7.1094": {
+      "zh": "严重过压限值[2000,5000]mv",
+      "en": "Critical overvoltage limit (mV) [2000,5000]"
+    },
+    "7.1096": {
+      "zh": "严重欠压限值[1000,4000]mv",
+      "en": "Critical undervoltage limit (mV) [1000,4000]"
+    },
+    "7.1098": {
+      "zh": "充电严重过流限值[10,10000]0.1A",
+      "en": "Critical charge overcurrent limit (0.1 A) [10,10000]"
+    },
+    "7.1100": {
+      "zh": "放电严重过流限值[10,10000]0.1A",
+      "en": "Critical discharge overcurrent limit (0.1 A) [10,10000]"
+    },
+    "7.1102": {
+      "zh": "充电严重过温限值[60,140]℃ -40℃偏移",
+      "en": "Critical charge overtemperature limit (°C, −40 °C offset) [60,140]"
+    },
+    "7.1104": {
+      "zh": "放电严重过温限值[60,140]℃ -40℃偏移",
+      "en": "Critical discharge overtemperature limit (°C, −40 °C offset) [60,140]"
+    },
+    "7.1106": {
+      "zh": "充电严重低温限值[0,70]℃ -40℃偏移",
+      "en": "Critical charge undertemperature limit (°C, −40 °C offset) [0,70]"
+    },
+    "7.1108": {
+      "zh": "放电严重低温限值[0,70]℃ -40℃偏移",
+      "en": "Critical discharge undertemperature limit (°C, −40 °C offset) [0,70]"
+    },
+    "7.1110": {
+      "zh": "放电短路过流限值[10,10000]0.1A",
+      "en": "Discharge short-circuit overcurrent limit (0.1 A) [10,10000]"
+    },
+    "7.1112": {
+      "zh": "充电瞬时过流限值[10,10000]0.1A",
+      "en": "Instantaneous charge overcurrent limit (0.1 A) [10,10000]"
+    },
+    "8.1114": {
+      "zh": "异常低温过滤配置标志",
+      "en": "Low-temperature outlier filter flag"
+    },
+    "8.1116": {
+      "zh": "异常低温过滤个数",
+      "en": "Number of low-temperature outliers to filter"
+    },
+    "8.1118": {
+      "zh": "异常温度判定阈值（与平均温度差值）",
+      "en": "Temperature outlier threshold relative to average"
+    },
+    "9.1120": {
+      "zh": "严重低温触发电芯数配置标志",
+      "en": "Critical low-temperature cell count flag"
+    },
+    "9.1122": {
+      "zh": "严重低温触发电芯数",
+      "en": "Cell count to trigger critical low temperature"
+    },
+    "10.1130": {
+      "zh": "接触器检测参数配置标志",
+      "en": "Contactor monitoring flag"
+    },
+    "10.1132": {
+      "zh": "接触器上电自检使能",
+      "en": "Enable contactor startup self-test"
+    },
+    "10.1134": {
+      "zh": "总电压一致允许差值[0,200]0.1V(HVMU与BMU电压)",
+      "en": "Permitted total voltage difference between HVMU and BMU (0.1 V) [0,200]",
+      "descriptionKey": "0.1V"
+    },
+    "10.1136": {
+      "zh": "接触器未闭合P+最大电压值[0,1000]0.1V",
+      "en": "Maximum P+ voltage with contactor open (0.1 V) [0,1000]",
+      "descriptionKey": "0.1V"
+    },
+    "11.1146": {
+      "zh": "漏电检测参数配置标志",
+      "en": "Leakage detection flag"
+    },
+    "11.1148": {
+      "zh": "一般漏电阀值[1,60000]1Ω/V",
+      "en": "Standard leakage threshold (1 Ω/V) [1,60000]"
+    },
+    "11.1150": {
+      "zh": "严重漏电阀值[1,60000]1Ω/V",
+      "en": "Critical leakage threshold (1 Ω/V) [1,60000]"
+    },
+    "11.1152": {
+      "zh": "绝缘检测K1闭合时间[1,60]s",
+      "en": "Insulation test K1 closed duration (s) [1,60]"
+    },
+    "11.1154": {
+      "zh": "绝缘检测K2闭合时间[1,60]s",
+      "en": "Insulation test K2 closed duration (s) [1,60]"
+    },
+    "11.1156": {
+      "zh": "漏电释放差值[1,60000]1Ω/V",
+      "en": "Leakage reset differential (1 Ω/V) [1,60000]"
+    },
+    "11.1158": {
+      "zh": "漏电检测使能",
+      "en": "Enable leakage detection"
+    },
+    "12.1160": {
+      "zh": "串口通讯配置标志",
+      "en": "Serial communication flag"
+    },
+    "12.1162": {
+      "zh": "远程端口站地址[1,250]",
+      "en": "Remote port station address [1,250]"
+    },
+    "12.1164": {
+      "zh": "远程端口波特率[9600,19200,38400,57600]bps",
+      "en": "Remote port baud rate (bps) [9600,19200,38400,57600]",
+      "descriptionKey": "bps"
+    },
+    "12.1166": {
+      "zh": "就地端口站地址[1,250]",
+      "en": "Local port station address [1,250]"
+    },
+    "12.1168": {
+      "zh": "就地端口波特率[9600,19200,38400]bps",
+      "en": "Local port baud rate (bps) [9600,19200,38400]",
+      "descriptionKey": "bps"
+    },
+    "13.1184": {
+      "zh": "Can通信波特率配置标志",
+      "en": "CAN bit rate flag"
+    },
+    "13.1186": {
+      "zh": "BCMU对外can通信波特率125,250,500(与BSMU之间)",
+      "en": "External BCMU CAN bit rate (BSMU, 125/250/500)"
+    },
+    "13.1188": {
+      "zh": "BCMU对内can通信波特率125,250,500(与BMU、HVMU)",
+      "en": "Internal BCMU CAN bit rate (BMU and HVMU, 125/250/500)"
+    },
+    "14.1190": {
+      "zh": "释放充电电流限值电压配置标志",
+      "en": "Charge current limit release voltage flag"
+    },
+    "14.1192": {
+      "zh": "释放充电电流限值最大电压值[2000,5000]mv",
+      "en": "Maximum voltage for releasing charge current limit (mV) [2000,5000]"
+    },
+    "14.1194": {
+      "zh": "释放放电电流限值最小电压值[1000,4000]mv",
+      "en": "Minimum voltage for releasing discharge current limit (mV) [1000,4000]"
+    },
+    "15.1200": {
+      "zh": "一般告警释放回差配置标志",
+      "en": "Standard warning reset hysteresis flag"
+    },
+    "15.1202": {
+      "zh": "一般过压释放电压值[2000,5000]mv",
+      "en": "Standard overvoltage reset (mV) [2000,5000]"
+    },
+    "15.1204": {
+      "zh": "一般欠压释放电压值[1000,4000]mv",
+      "en": "Standard undervoltage reset (mV) [1000,4000]"
+    },
+    "15.1206": {
+      "zh": "充电一般过流释放电流值[10,10000]0.1A",
+      "en": "Standard charge overcurrent reset (0.1 A) [10,10000]"
+    },
+    "15.1208": {
+      "zh": "放电一般过流释放电流值[10,10000]0.1A",
+      "en": "Standard discharge overcurrent reset (0.1 A) [10,10000]"
+    },
+    "15.1210": {
+      "zh": "充电一般过温释放温度值[20,60]℃ -40℃偏移",
+      "en": "Standard charge overtemperature reset (°C, −40 °C offset) [20,60]"
+    },
+    "15.1212": {
+      "zh": "放电一般过温释放温度值[20,60]℃ -40℃偏移",
+      "en": "Standard discharge overtemperature reset (°C, −40 °C offset) [20,60]"
+    },
+    "15.1214": {
+      "zh": "充电一般低温释放温度值[-20,30]℃ -40℃偏移",
+      "en": "Standard charge undertemperature reset (°C, −40 °C offset) [-20,30]"
+    },
+    "15.1216": {
+      "zh": "放电一般低温释放温度值[-20,30]℃ -40℃偏移",
+      "en": "Standard discharge undertemperature reset (°C, −40 °C offset) [-20,30]"
+    },
+    "16.1220": {
+      "zh": "严重告警释放回差配置标志",
+      "en": "Critical warning reset hysteresis flag"
+    },
+    "16.1222": {
+      "zh": "严重过压释放电压值[2000,5000]mv",
+      "en": "Critical overvoltage reset (mV) [2000,5000]"
+    },
+    "16.1224": {
+      "zh": "严重欠压释放电压值[1000,4000]mv",
+      "en": "Critical undervoltage reset (mV) [1000,4000]"
+    },
+    "16.1226": {
+      "zh": "充电严重过流释放电流值[10,10000]0.1A",
+      "en": "Critical charge overcurrent reset (0.1 A) [10,10000]"
+    },
+    "16.1228": {
+      "zh": "放电严重过流释放电流值[10,10000]0.1A",
+      "en": "Critical discharge overcurrent reset (0.1 A) [10,10000]"
+    },
+    "16.1230": {
+      "zh": "充电严重过温释放温度值[60,120]℃ -40℃偏移",
+      "en": "Critical charge overtemperature reset (°C, −40 °C offset) [60,120]"
+    },
+    "16.1232": {
+      "zh": "放电严重过温释放温度值[60,120]℃ -40℃偏移",
+      "en": "Critical discharge overtemperature reset (°C, −40 °C offset) [60,120]"
+    },
+    "16.1234": {
+      "zh": "充电严重低温释放温度值[0,70]℃ -40℃偏移",
+      "en": "Critical charge undertemperature reset (°C, −40 °C offset) [0,70]"
+    },
+    "16.1236": {
+      "zh": "放电严重低温释放温度值[0,70]℃ -40℃偏移",
+      "en": "Critical discharge undertemperature reset (°C, −40 °C offset) [0,70]"
+    },
+    "17.1240": {
+      "zh": "电压一致性检测配置标志",
+      "en": "Voltage consistency monitoring flag"
+    },
+    "17.1242": {
+      "zh": "检测区间上边界电压值[2000,5000]mv",
+      "en": "Upper monitoring voltage (mV) [2000,5000]"
+    },
+    "17.1244": {
+      "zh": "检测区间下边界电压值[1000,4000]mv",
+      "en": "Lower monitoring voltage (mV) [1000,4000]"
+    },
+    "17.1246": {
+      "zh": "充放电时一致性报警阈值[1,5000]mv",
+      "en": "Voltage imbalance warning during charge/discharge (mV) [1,5000]"
+    },
+    "17.1248": {
+      "zh": "充放电时一致性报警释放值[1,5000]mv",
+      "en": "Voltage imbalance reset during charge/discharge (mV) [1,5000]"
+    },
+    "17.1250": {
+      "zh": "一致性报警阀值[1,5000]mv",
+      "en": "Voltage imbalance warning (mV) [1,5000]"
+    },
+    "17.1252": {
+      "zh": "一致性报警释放值[1,5000]mv",
+      "en": "Voltage imbalance reset (mV) [1,5000]"
+    },
+    "18.1266": {
+      "zh": "总电压异常配置标志",
+      "en": "Total voltage fault flag"
+    },
+    "18.1268": {
+      "zh": "总电压过高异常产生阈值[20,50]*电池节数0.1v",
+      "en": "High total voltage trip (× cell count × 0.1 V) [20,50]"
+    },
+    "18.1270": {
+      "zh": "总电压过高异常消失阈值[20,50]*电池节数0.1v",
+      "en": "High total voltage reset (× cell count × 0.1 V) [20,50]"
+    },
+    "18.1272": {
+      "zh": "总电压过低异常产生阈值[20,50]*电池节数0.1v",
+      "en": "Low total voltage trip (× cell count × 0.1 V) [20,50]"
+    },
+    "18.1274": {
+      "zh": "总电压过低异常消失阈值[20,50]*电池节数0.1v",
+      "en": "Low total voltage reset (× cell count × 0.1 V) [20,50]"
+    },
+    "19.1276": {
+      "zh": "BCMU的CAN口管理BMU数目配置标志",
+      "en": "BMU allocation per BCMU CAN port flag"
+    },
+    "19.1278": {
+      "zh": "BCMU对下CAN1管理BMU数目[0,32]",
+      "en": "BMUs on downstream CAN 1 [0,32]"
+    },
+    "19.1280": {
+      "zh": "bcmu自动编址使能[0,1]1=使能",
+      "en": "BCMU auto-addressing (1: enabled) [0,1]"
+    },
+    "20.1282": {
+      "zh": "电压偏移配置标志",
+      "en": "Voltage deviation flag"
+    },
+    "20.1284": {
+      "zh": "电压过高偏移异常产生阈值[1000,5000]mv",
+      "en": "High voltage deviation trip (mV) [1000,5000]"
+    },
+    "20.1286": {
+      "zh": "电压过低偏移异常产生阈值[1000,5000]mv",
+      "en": "Low voltage deviation trip (mV) [1000,5000]"
+    },
+    "20.1288": {
+      "zh": "电压过高偏移异常消失阈值[1000,5000]mv",
+      "en": "High voltage deviation reset (mV) [1000,5000]"
+    },
+    "20.1290": {
+      "zh": "电压过低偏移异常消失阈值[1000,5000]mv",
+      "en": "Low voltage deviation reset (mV) [1000,5000]"
+    },
+    "21.1296": {
+      "zh": "满充电压电流偏移配置标志",
+      "en": "Full charge voltage and current offset flag"
+    },
+    "21.1298": {
+      "zh": "充满总压电压偏移值(0.1V)",
+      "en": "Full charge total voltage offset (0.1 V)"
+    },
+    "21.1300": {
+      "zh": "满充电流(1A）",
+      "en": "Full charge current (1 A)"
+    },
+    "21.1302": {
+      "zh": "逆变器种类[0,5]",
+      "en": "Inverter type [0,5]"
+    },
+    "21.1304": {
+      "zh": "充电最大限压值[650,700]1V",
+      "en": "Maximum charging voltage (1 V) [650,700]"
+    },
+    "22.1310": {
+      "zh": "自启动使能配置标志",
+      "en": "Automatic startup configuration flag"
+    },
+    "22.1312": {
+      "zh": "自启动使能[0,1]",
+      "en": "Enable automatic startup [0,1]"
+    },
+    "23.1314": {
+      "zh": "系统静态功耗配置标志",
+      "en": "System quiescent power flag"
+    },
+    "23.1316": {
+      "zh": "静置下功耗mA",
+      "en": "Idle current consumption (mA)"
+    },
+    "23.1318": {
+      "zh": "运行下功耗mA",
+      "en": "Operating current consumption (mA)"
+    },
+    "24.1410": {
+      "zh": "单体电压功能配置标志-CAN通信BMU",
+      "en": "Cell voltage function flag for CAN BMUs"
+    },
+    "24.1412": {
+      "zh": "1-8节单体电压功能配置(按位表示 ，2bit表示一节电芯)",
+      "en": "Cell voltage function, cells 1–8 (2 bits per cell)"
+    },
+    "24.1414": {
+      "zh": "9-16节单体电压功能配置(按位表示 ，2bit表示一节电芯)",
+      "en": "Cell voltage function, cells 9–16 (2 bits per cell)"
+    },
+    "24.1416": {
+      "zh": "17-24节单体电压功能配置(按位表示 ，2bit表示一节电芯)",
+      "en": "Cell voltage function, cells 17–24 (2 bits per cell)"
+    },
+    "25.1420": {
+      "zh": "单体温度功能配置标志-CAN通信BMU",
+      "en": "Cell temperature function flag for CAN BMUs"
+    },
+    "25.1422": {
+      "zh": "1-8节单体温度功能配置(按位表示 ，2bit表示一节电芯)",
+      "en": "Cell temperature function, cells 1–8 (2 bits per cell)"
+    },
+    "25.1424": {
+      "zh": "9-16节单体温度功能配置(按位表示 ，2bit表示一节电芯)",
+      "en": "Cell temperature function, cells 9–16 (2 bits per cell)"
+    },
+    "25.1426": {
+      "zh": "17-24节单体温度功能配置(按位表示 ，2bit表示一节电芯)",
+      "en": "Cell temperature function, cells 17–24 (2 bits per cell)"
+    },
+    "26.1428": {
+      "zh": "网口子网掩码参数配置标志",
+      "en": "Ethernet subnet mask flag"
+    },
+    "26.1430": {
+      "zh": "子网掩码第1位",
+      "en": "Subnet mask octet 1"
+    },
+    "26.1432": {
+      "zh": "子网掩码第2位",
+      "en": "Subnet mask octet 2"
+    },
+    "26.1434": {
+      "zh": "子网掩码第3位",
+      "en": "Subnet mask octet 3"
+    },
+    "26.1436": {
+      "zh": "子网掩码第4位",
+      "en": "Subnet mask octet 4"
+    },
+    "27.1470": {
+      "zh": "连接器温度异常检测配置标志",
+      "en": "Connector temperature monitoring flag"
+    },
+    "27.1472": {
+      "zh": "连接器温度一般异常检测类型",
+      "en": "Standard connector temperature detection type"
+    },
+    "27.1474": {
+      "zh": "连接器一般过温值限值",
+      "en": "Standard connector overtemperature limit"
+    },
+    "27.1476": {
+      "zh": "连接器一般过温值释放值",
+      "en": "Standard connector overtemperature reset"
+    },
+    "27.1478": {
+      "zh": "连接器温度严重异常检测类型",
+      "en": "Critical connector temperature detection type"
+    },
+    "27.1480": {
+      "zh": "连接器严重过温值限值",
+      "en": "Critical connector overtemperature limit"
+    },
+    "27.1482": {
+      "zh": "连接器严重过温值释放值",
+      "en": "Critical connector overtemperature reset"
+    },
+    "28.1484": {
+      "zh": "单体电压功能配置标志-菊花链通信BMU",
+      "en": "Cell voltage function flag for daisy-chain BMUs"
+    },
+    "28.1486": {
+      "zh": "1-8节单体电压功能配置(按位表示 ，2bit表示一节电芯)",
+      "en": "Cell voltage function, cells 1–8 (2 bits per cell)"
+    },
+    "28.1488": {
+      "zh": "9-16节单体电压功能配置(按位表示 ，2bit表示一节电芯)",
+      "en": "Cell voltage function, cells 9–16 (2 bits per cell)"
+    },
+    "28.1490": {
+      "zh": "17-24节单体电压功能配置(按位表示 ，2bit表示一节电芯)",
+      "en": "Cell voltage function, cells 17–24 (2 bits per cell)"
+    },
+    "29.1492": {
+      "zh": "单体温度功能配置标志-菊花链通信BMU",
+      "en": "Cell temperature function flag for daisy-chain BMUs"
+    },
+    "29.1494": {
+      "zh": "1-8节单体温度功能配置(按位表示 ，2bit表示一节电芯)",
+      "en": "Cell temperature function, cells 1–8 (2 bits per cell)"
+    },
+    "29.1496": {
+      "zh": "9-16节单体温度功能配置(按位表示 ，2bit表示一节电芯)",
+      "en": "Cell temperature function, cells 9–16 (2 bits per cell)"
+    },
+    "29.1498": {
+      "zh": "17-24节单体温度功能配置(按位表示 ，2bit表示一节电芯)",
+      "en": "Cell temperature function, cells 17–24 (2 bits per cell)"
+    },
+    "30.1500": {
+      "zh": "电池均衡配置标志",
+      "en": "Cell balancing flag"
+    },
+    "30.1502": {
+      "zh": "电池均衡电路[0,3]0 均衡禁止 1仅被动放电均衡 3主动均衡+被动均衡",
+      "en": "Balancing circuit (0: disabled, 1: passive discharge only, 3: active and passive) [0,3]"
+    },
+    "30.1504": {
+      "zh": "均衡检测周期[1,6000] 100ms",
+      "en": "Balancing check interval (100 ms) [1,6000]",
+      "descriptionKey": "100ms"
+    },
+    "30.1506": {
+      "zh": "主动均衡压差[5,250]mv",
+      "en": "Active balancing voltage difference (mV) [5,250]",
+      "descriptionKey": "mv"
+    },
+    "30.1508": {
+      "zh": "被动均衡压差[5,250]mv",
+      "en": "Passive balancing voltage difference (mV) [5,250]",
+      "descriptionKey": "mv"
+    },
+    "30.1510": {
+      "zh": "均衡电压范围的下限电压值[2000,3800]1mV",
+      "en": "Minimum balancing voltage (1 mV) [2000,3800]",
+      "descriptionKey": "1mV"
+    },
+    "30.1512": {
+      "zh": "均衡电压范围的上限电压值[2000,3800]1mV",
+      "en": "Maximum balancing voltage (1 mV) [2000,3800]",
+      "descriptionKey": "1mV"
+    },
+    "31.1514": {
+      "zh": "电流零飘值配置标志",
+      "en": "Current zero drift flag"
+    },
+    "31.1516": {
+      "zh": "充放电空闲电流0.1A",
+      "en": "Idle current (0.1 A)"
+    },
+    "31.1518": {
+      "zh": "电流霍尔比率[1,100]",
+      "en": "Hall current sensor ratio [1,100]"
+    },
+    "31.1520": {
+      "zh": "积分零飘值[0,100]10mA",
+      "en": "Integration zero drift (10 mA) [0,100]"
+    },
+    "31.1522": {
+      "zh": "分流器满量程电流值[0,400]A",
+      "en": "Shunt full-scale current (A) [0,400]"
+    },
+    "31.1524": {
+      "zh": "电流采样器件 1:HALL 0:分流器",
+      "en": "Current sensor (1: Hall, 0: shunt)"
+    },
+    "31.1526": {
+      "zh": "分流器最大断线电压[0,20]",
+      "en": "Maximum shunt open-circuit voltage [0,20]"
+    },
+    "31.1528": {
+      "zh": "分流器工作电压值[0,100]mV",
+      "en": "Shunt operating voltage (mV) [0,100]"
+    },
+    "32.1540": {
+      "zh": "高压温度采样端口配置标志",
+      "en": "High-voltage temperature input flag"
+    },
+    "32.1542": {
+      "zh": "负极接触器温度采样通道(按位表示)",
+      "en": "Negative contactor temperature channel (bitmap)"
+    },
+    "32.1544": {
+      "zh": "正极主接触器温度采样通道(按位表示)",
+      "en": "Positive main contactor temperature channel (bitmap)"
+    },
+    "32.1546": {
+      "zh": "熔断器温度采样通道(按位表示)",
+      "en": "Fuse temperature channel (bitmap)"
+    },
+    "32.1548": {
+      "zh": "预充电阻采样通道(按位表示)",
+      "en": "Precharge resistor sensing channel (bitmap)"
+    },
+    "32.1550": {
+      "zh": "主控箱出风口温度采样通道(按位表示)",
+      "en": "Control box outlet temperature channel (bitmap)"
+    },
+    "32.1552": {
+      "zh": "接触器与二极管电阻温度报警温度值[0,120]℃",
+      "en": "Contactor and diode resistor temperature warning (°C) [0,120]"
+    },
+    "32.1554": {
+      "zh": "预充接触器报警温度值[0,120]℃",
+      "en": "Precharge contactor temperature warning (°C) [0,120]"
+    },
+    "33.1560": {
+      "zh": "系统类型配置参数",
+      "en": "System type settings"
+    },
+    "33.1562": {
+      "zh": "系统是否带中线(0:不带中线,1:带中线)",
+      "en": "Neutral conductor (0: absent, 1: present)"
+    },
+    "33.1564": {
+      "zh": "系统是否检测负半轴电流(0:不检测,1:检测)",
+      "en": "Negative branch current sensing (0: disabled, 1: enabled)"
+    },
+    "33.1566": {
+      "zh": "两路电流误差大异常  0.1A",
+      "en": "Current channel mismatch threshold (0.1 A)"
+    },
+    "33.1568": {
+      "zh": "两路电流误差大异常消失值 0.1A",
+      "en": "Current channel mismatch reset (0.1 A)"
+    },
+    "34.1570": {
+      "zh": "主控箱温度配置标志",
+      "en": "Control box temperature flag"
+    },
+    "34.1572": {
+      "zh": "主控箱开启风扇最大温度",
+      "en": "Maximum temperature for fan startup"
+    },
+    "34.1574": {
+      "zh": "主控箱开启风扇平均温度",
+      "en": "Average temperature for fan startup"
+    },
+    "34.1576": {
+      "zh": "主控箱关闭风扇最大温度",
+      "en": "Maximum temperature for fan shutdown"
+    },
+    "34.1578": {
+      "zh": "主控箱关闭风扇平均温度",
+      "en": "Average temperature for fan shutdown"
+    },
+    "35.1580": {
+      "zh": "电池簇内均衡配置标志",
+      "en": "Intra-cluster balancing flag"
+    },
+    "35.1582": {
+      "zh": "簇内均衡电路[0,1]0 均衡禁止 1簇内被动放电均衡",
+      "en": "Intra-cluster balancing circuit (0: disabled, 1: passive discharge) [0,1]"
+    },
+    "35.1584": {
+      "zh": "簇内均衡检测周期[1,6000]100ms",
+      "en": "Intra-cluster balancing check interval (100 ms) [1,6000]"
+    },
+    "35.1586": {
+      "zh": "单节被动均衡压差[5,250]mv 簇内均衡压差 = 单节均衡压差*Pack电芯数目",
+      "en": "Passive balancing difference per cell (mV). Cluster difference = cell difference × cells per pack [5,250]"
+    },
+    "36.1588": {
+      "zh": "特殊功能配置标志",
+      "en": "Special functions flag"
+    },
+    "36.1590": {
+      "zh": "LED驱动引脚[0,1]  0 推挽输出  1浮空输入",
+      "en": "LED driver pin (0: push-pull output, 1: floating input) [0,1]"
+    },
+    "36.1592": {
+      "zh": "霍尔量程类型选择[0,400]  A",
+      "en": "Hall sensor range (A) [0,400]"
+    },
+    "36.1594": {
+      "zh": "串口数据长度配置[17,34] 1 8位数据长度 2 9位数据长度",
+      "en": "Serial data length (1: 8 bits, 2: 9 bits) [17,34]"
+    },
+    "36.1596": {
+      "zh": "串口停止位配置[17,136]1 1位停止位 2 0.5位停止位",
+      "en": "Serial stop bits (1: 1 bit, 2: 0.5 bits) [17,136]"
+    },
+    "36.1598": {
+      "zh": "串口奇偶校验位配置[17,68] 1 无奇偶校验 2 偶校验 3 奇校验",
+      "en": "Serial parity (1: none, 2: even, 3: odd) [17,68]"
+    },
+    "37.1600": {
+      "zh": "BMU异常检测配置标志",
+      "en": "BMU error detection flag"
+    },
+    "37.1601": {
+      "zh": "BMU异常故障类型",
+      "en": "BMU error response type"
+    },
+    "37.1602": {
+      "zh": "检测时间",
+      "en": "Detection time"
+    },
+    "37.1603": {
+      "zh": "恢复时间",
+      "en": "Recovery time"
+    },
+    "38.1604": {
+      "zh": "采样断线检测配置标志",
+      "en": "Open sense lead detection flag"
+    },
+    "38.1605": {
+      "zh": "采样断线故障类型",
+      "en": "Open sense lead response type"
+    },
+    "38.1606": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "38.1607": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "39.1608": {
+      "zh": "BMUCAN断线检测配置标志",
+      "en": "BMU CAN loss detection flag"
+    },
+    "39.1609": {
+      "zh": "BMUCAN断线故障类型",
+      "en": "BMU CAN loss response type"
+    },
+    "39.1610": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "39.1611": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "40.1612": {
+      "zh": "BCMUCAN断线检测配置标志",
+      "en": "BCMU CAN loss detection flag"
+    },
+    "40.1613": {
+      "zh": "BCMUCAN断线检测类型",
+      "en": "BCMU CAN loss response type"
+    },
+    "40.1614": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "40.1615": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "41.1616": {
+      "zh": "电流采样失效检测配置标志",
+      "en": "Current sensing failure detection flag"
+    },
+    "41.1617": {
+      "zh": "电流采样失效故障类型",
+      "en": "Current sensing failure response type"
+    },
+    "41.1618": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "41.1619": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "42.1620": {
+      "zh": "BCMU采样失效检测配置标志",
+      "en": "BCMU sensing failure detection flag"
+    },
+    "42.1621": {
+      "zh": "BCMU采样失效故障类型",
+      "en": "BCMU sensing failure response type"
+    },
+    "42.1622": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "42.1623": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "43.1624": {
+      "zh": "接触器回检异常故障检测配置标志",
+      "en": "Contactor feedback error detection flag"
+    },
+    "43.1625": {
+      "zh": "接触器回检异常故障类型",
+      "en": "Contactor feedback error response type"
+    },
+    "43.1626": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "43.1627": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "44.1628": {
+      "zh": "熔断器故障检测配置标志",
+      "en": "Fuse fault detection flag"
+    },
+    "44.1629": {
+      "zh": "熔断器故障类型",
+      "en": "Fuse fault response type"
+    },
+    "44.1630": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "44.1631": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "45.1632": {
+      "zh": "烟雾报警检测配置标志",
+      "en": "Smoke alarm detection flag"
+    },
+    "45.1633": {
+      "zh": "烟雾报警类型",
+      "en": "Smoke alarm response type"
+    },
+    "45.1634": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "45.1635": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "46.1636": {
+      "zh": "隔离开关检测配置标志",
+      "en": "Disconnect switch fault detection flag"
+    },
+    "46.1637": {
+      "zh": "隔离开关异常类型",
+      "en": "Disconnect switch fault response type"
+    },
+    "46.1638": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "46.1639": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "47.1640": {
+      "zh": "电流瞬时保护检测配置标志",
+      "en": "Instantaneous current protection detection flag"
+    },
+    "47.1641": {
+      "zh": "电流瞬时保护异常类型",
+      "en": "Instantaneous current protection response type"
+    },
+    "47.1642": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "47.1643": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "48.1644": {
+      "zh": "电池差值过大故障检测配置标志",
+      "en": "Excessive cell difference detection flag"
+    },
+    "48.1645": {
+      "zh": "电池差值过大故障异常类型",
+      "en": "Excessive cell difference response type"
+    },
+    "48.1646": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "48.1647": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "49.1652": {
+      "zh": "一般漏电检测配置标志",
+      "en": "Standard leakage detection flag"
+    },
+    "49.1653": {
+      "zh": "一般漏电检测类型",
+      "en": "Standard leakage response type"
+    },
+    "49.1654": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "49.1655": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "50.1656": {
+      "zh": "严重漏电检测配置标志",
+      "en": "Critical leakage detection flag"
+    },
+    "50.1657": {
+      "zh": "严重漏电检测类型",
+      "en": "Critical leakage response type"
+    },
+    "50.1658": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "50.1659": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "51.1660": {
+      "zh": "一般过压检测配置标志",
+      "en": "Standard overvoltage detection flag"
+    },
+    "51.1661": {
+      "zh": "一般过压检测类型",
+      "en": "Standard overvoltage response type"
+    },
+    "51.1662": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "51.1663": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "52.1664": {
+      "zh": "严重过压检测配置标志",
+      "en": "Critical overvoltage detection flag"
+    },
+    "52.1665": {
+      "zh": "严重过压检测类型",
+      "en": "Critical overvoltage response type"
+    },
+    "52.1666": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "52.1667": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "53.1668": {
+      "zh": "一般欠压检测配置标志",
+      "en": "Standard undervoltage detection flag"
+    },
+    "53.1669": {
+      "zh": "一般欠压检测类型",
+      "en": "Standard undervoltage response type"
+    },
+    "53.1670": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "53.1671": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "54.1672": {
+      "zh": "严重欠压检测配置标志",
+      "en": "Critical undervoltage detection flag"
+    },
+    "54.1673": {
+      "zh": "严重欠压检测类型",
+      "en": "Critical undervoltage response type"
+    },
+    "54.1674": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "54.1675": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "55.1676": {
+      "zh": "一般过温检测配置标志",
+      "en": "Standard overtemperature detection flag"
+    },
+    "55.1677": {
+      "zh": "一般过温检测类型",
+      "en": "Standard overtemperature response type"
+    },
+    "55.1678": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "55.1679": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "56.1680": {
+      "zh": "严重过温检测配置标志",
+      "en": "Critical overtemperature detection flag"
+    },
+    "56.1681": {
+      "zh": "严重过温检测类型",
+      "en": "Critical overtemperature response type"
+    },
+    "56.1682": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "56.1683": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "57.1684": {
+      "zh": "一般低温检测配置标志",
+      "en": "Standard undertemperature detection flag"
+    },
+    "57.1685": {
+      "zh": "一般低温检测类型",
+      "en": "Standard undertemperature response type"
+    },
+    "57.1686": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "57.1687": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "58.1688": {
+      "zh": "严重低温检测配置标志",
+      "en": "Critical undertemperature detection flag"
+    },
+    "58.1689": {
+      "zh": "严重低温检测类型",
+      "en": "Critical undertemperature response type"
+    },
+    "58.1690": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "58.1691": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "59.1692": {
+      "zh": "一般过流检测配置标志",
+      "en": "Standard overcurrent detection flag"
+    },
+    "59.1693": {
+      "zh": "一般过流检测类型",
+      "en": "Standard overcurrent response type"
+    },
+    "59.1694": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "59.1695": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "60.1696": {
+      "zh": "严重过流检测配置标志",
+      "en": "Critical overcurrent detection flag"
+    },
+    "60.1697": {
+      "zh": "严重过流检测类型",
+      "en": "Critical overcurrent response type"
+    },
+    "60.1698": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "60.1699": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "61.1704": {
+      "zh": "接触器异常检测配置标志",
+      "en": "Contactor fault detection flag"
+    },
+    "61.1705": {
+      "zh": "接触器异常检测类型",
+      "en": "Contactor fault response type"
+    },
+    "61.1706": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "61.1707": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "62.1708": {
+      "zh": "接触器过温检测配置标志",
+      "en": "Contactor overtemperature detection flag"
+    },
+    "62.1709": {
+      "zh": "接触器过温检测类型",
+      "en": "Contactor overtemperature response type"
+    },
+    "62.1710": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "62.1711": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "63.1716": {
+      "zh": "高压检测模块通讯检测配置标志",
+      "en": "High-voltage monitor communication loss detection flag"
+    },
+    "63.1717": {
+      "zh": "高压采样通讯故障类型",
+      "en": "High-voltage monitor communication loss response type"
+    },
+    "63.1718": {
+      "zh": "检测时间",
+      "en": "Detection time",
+      "descriptionKey": "s"
+    },
+    "63.1719": {
+      "zh": "恢复时间",
+      "en": "Recovery time",
+      "descriptionKey": "s"
+    },
+    "64.1720": {
+      "zh": "不同温度下电池的充电功率表配置标志(用于计算充电电流限值)",
+      "en": "Charge power table flag for temperature-based current limits"
+    },
+    "64.1722": {
+      "zh": "-20°C以下充电功率[0,5000]0.1KW",
+      "en": "Charge power below -20 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "64.1724": {
+      "zh": "-10°C以下充电功率[0,5000]0.1KW",
+      "en": "Charge power below -10 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "64.1726": {
+      "zh": "-5°C以下充电功率[0,5000]0.1KW",
+      "en": "Charge power below -5 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "64.1728": {
+      "zh": "0°C以下充电功率[0,5000]0.1KW",
+      "en": "Charge power below 0 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "64.1730": {
+      "zh": "5°C以下充电功率[0,5000]0.1KW",
+      "en": "Charge power below 5 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "64.1732": {
+      "zh": "10°C以下充电功率[0,5000]0.1KW",
+      "en": "Charge power below 10 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "64.1734": {
+      "zh": "20°C以下充电功率[0,5000]0.1KW",
+      "en": "Charge power below 20 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "64.1736": {
+      "zh": "30°C以下充电功率[0,5000]0.1KW",
+      "en": "Charge power below 30 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "64.1738": {
+      "zh": "40°C以下充电功率[0,5000]0.1KW",
+      "en": "Charge power below 40 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "64.1740": {
+      "zh": "50°C以下充电功率[0,5000]0.1KW",
+      "en": "Charge power below 50 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "64.1742": {
+      "zh": "60°C以下充电功率[0,5000]0.1KW",
+      "en": "Charge power below 60 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "64.1744": {
+      "zh": "70°C以下充电功率[0,5000]0.1KW",
+      "en": "Charge power below 70 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "64.1746": {
+      "zh": "70°C以上充电功率[0,5000]0.1KW",
+      "en": "Charge power above 70 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "65.1748": {
+      "zh": "不同温度下电池的放电功率表配置标志(用于计算放电电流限值)",
+      "en": "Discharge power table flag for temperature-based current limits"
+    },
+    "65.1750": {
+      "zh": "-20°C以下放电功率[0,5000]0.1KW",
+      "en": "Discharge power below -20 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "65.1752": {
+      "zh": "-10°C以下放电功率[0,5000]0.1KW",
+      "en": "Discharge power below -10 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "65.1754": {
+      "zh": "-5°C以下放电功率[0,5000]0.1KW",
+      "en": "Discharge power below -5 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "65.1756": {
+      "zh": "0°C以下放电功率[0,5000]0.1KW",
+      "en": "Discharge power below 0 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "65.1758": {
+      "zh": "5°C以下放电功率[0,5000]0.1KW",
+      "en": "Discharge power below 5 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "65.1760": {
+      "zh": "10°C以下放电功率[0,5000]0.1KW",
+      "en": "Discharge power below 10 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "65.1762": {
+      "zh": "20°C以下放电功率[0,5000]0.1KW",
+      "en": "Discharge power below 20 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "65.1764": {
+      "zh": "30°C以下放电功率[0,5000]0.1KW",
+      "en": "Discharge power below 30 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "65.1766": {
+      "zh": "40°C以下放电功率[0,5000]0.1KW",
+      "en": "Discharge power below 40 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "65.1768": {
+      "zh": "50°C以下放电功率[0,5000]0.1KW",
+      "en": "Discharge power below 50 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "65.1770": {
+      "zh": "60°C以下放电功率[0,5000]0.1KW",
+      "en": "Discharge power below 60 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "65.1772": {
+      "zh": "70°C以下放电功率[0,5000]0.1KW",
+      "en": "Discharge power below 70 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "65.1774": {
+      "zh": "70°C以上放电功率[0,5000]0.1KW",
+      "en": "Discharge power above 70 °C (0.1 kW) [0,5000]",
+      "descriptionKey": "0.1KW"
+    },
+    "66.1784": {
+      "zh": "温场不均检测配置标志",
+      "en": "Temperature spread monitoring flag"
+    },
+    "66.1786": {
+      "zh": "温场不均告警阀值[1,50]℃",
+      "en": "Temperature spread warning (°C) [1,50]"
+    },
+    "66.1788": {
+      "zh": "温场不均告警释放值[1,50]℃",
+      "en": "Temperature spread reset (°C) [1,50]"
+    },
+    "67.1796": {
+      "zh": "电压限制充电电流限值比率表配置标志",
+      "en": "Charge current limit ratio table flag (voltage-based)"
+    },
+    "67.1798": {
+      "zh": "第1个点平滑充电电流限值比率[0,1000]0.1%",
+      "en": "Point 1 — smoothed charge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "67.1800": {
+      "zh": "第2个点平滑充电电流限值比率[0,1000]0.1%",
+      "en": "Point 2 — smoothed charge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "67.1802": {
+      "zh": "第3个点平滑充电电流限值比率[0,1000]0.1%",
+      "en": "Point 3 — smoothed charge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "67.1804": {
+      "zh": "第4个点平滑充电电流限值比率[0,1000]0.1%",
+      "en": "Point 4 — smoothed charge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "67.1806": {
+      "zh": "第5个点平滑充电电流限值比率[0,1000]0.1%",
+      "en": "Point 5 — smoothed charge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "67.1808": {
+      "zh": "第6个点平滑充电电流限值比率[0,1000]0.1%",
+      "en": "Point 6 — smoothed charge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "67.1810": {
+      "zh": "第7个点平滑充电电流限值比率[0,1000]0.1%",
+      "en": "Point 7 — smoothed charge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "67.1812": {
+      "zh": "第8个点平滑充电电流限值比率[0,1000]0.1%",
+      "en": "Point 8 — smoothed charge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "67.1814": {
+      "zh": "第9个点平滑充电电流限值比率[0,1000]0.1%",
+      "en": "Point 9 — smoothed charge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "67.1816": {
+      "zh": "第10个点平滑充电电流限值比率[0,1000]0.1%",
+      "en": "Point 10 — smoothed charge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "68.1818": {
+      "zh": "电压限制放电电流限值比率表配置标志",
+      "en": "Discharge current limit ratio table flag (voltage-based)"
+    },
+    "68.1820": {
+      "zh": "第1个点平滑放电电流限值比率[0,1000]0.1%",
+      "en": "Point 1 — smoothed discharge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "68.1822": {
+      "zh": "第2个点平滑放电电流限值比率[0,1000]0.1%",
+      "en": "Point 2 — smoothed discharge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "68.1824": {
+      "zh": "第3个点平滑放电电流限值比率[0,1000]0.1%",
+      "en": "Point 3 — smoothed discharge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "68.1826": {
+      "zh": "第4个点平滑放电电流限值比率[0,1000]0.1%",
+      "en": "Point 4 — smoothed discharge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "68.1828": {
+      "zh": "第5个点平滑放电电流限值比率[0,1000]0.1%",
+      "en": "Point 5 — smoothed discharge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "68.1830": {
+      "zh": "第6个点平滑放电电流限值比率[0,1000]0.1%",
+      "en": "Point 6 — smoothed discharge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "68.1832": {
+      "zh": "第7个点平滑放电电流限值比率[0,1000]0.1%",
+      "en": "Point 7 — smoothed discharge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "68.1834": {
+      "zh": "第8个点平滑放电电流限值比率[0,1000]0.1%",
+      "en": "Point 8 — smoothed discharge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "68.1836": {
+      "zh": "第9个点平滑放电电流限值比率[0,1000]0.1%",
+      "en": "Point 9 — smoothed discharge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "68.1838": {
+      "zh": "第10个点平滑放电电流限值比率[0,1000]0.1%",
+      "en": "Point 10 — smoothed discharge current limit ratio (0.1%) [0,1000]",
+      "descriptionKey": "0.001"
+    },
+    "69.1840": {
+      "zh": "电压限制充电电流限值电压值配置标志",
+      "en": "Charge current limit target voltage table flag (voltage-based)"
+    },
+    "69.1842": {
+      "zh": "第1个点电压平滑充电电流限值目标电压[0,5000]1mv",
+      "en": "Point 1 — smoothed charge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "69.1844": {
+      "zh": "第2个点电压平滑充电电流限值目标电压[0,5000]1mv",
+      "en": "Point 2 — smoothed charge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "69.1846": {
+      "zh": "第3个点电压平滑充电电流限值目标电压[0,5000]1mv",
+      "en": "Point 3 — smoothed charge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "69.1848": {
+      "zh": "第4个点电压平滑充电电流限值目标电压[0,5000]1mv",
+      "en": "Point 4 — smoothed charge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "69.1850": {
+      "zh": "第5个点电压平滑充电电流限值目标电压[0,5000]1mv",
+      "en": "Point 5 — smoothed charge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "69.1852": {
+      "zh": "第6个点电压平滑充电电流限值目标电压[0,5000]1mv",
+      "en": "Point 6 — smoothed charge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "69.1854": {
+      "zh": "第7个点电压平滑充电电流限值目标电压[0,5000]1mv",
+      "en": "Point 7 — smoothed charge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "69.1856": {
+      "zh": "第8个点电压平滑充电电流限值目标电压[0,5000]1mv",
+      "en": "Point 8 — smoothed charge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "69.1858": {
+      "zh": "第9个点电压平滑充电电流限值目标电压[0,5000]1mv",
+      "en": "Point 9 — smoothed charge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "69.1860": {
+      "zh": "第10个点电压平滑充电电流限值目标电压[0,5000]1mv",
+      "en": "Point 10 — smoothed charge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "70.1862": {
+      "zh": "电压限制放电电流限值电压值配置标志",
+      "en": "Discharge current limit target voltage table flag (voltage-based)"
+    },
+    "70.1864": {
+      "zh": "第1个点电压平滑放电电流限值目标电压[0,5000]1mv",
+      "en": "Point 1 — smoothed discharge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "70.1866": {
+      "zh": "第2个点电压平滑放电电流限值目标电压[0,5000]1mv",
+      "en": "Point 2 — smoothed discharge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "70.1868": {
+      "zh": "第3个点电压平滑放电电流限值目标电压[0,5000]1mv",
+      "en": "Point 3 — smoothed discharge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "70.1870": {
+      "zh": "第4个点电压平滑放电电流限值目标电压[0,5000]1mv",
+      "en": "Point 4 — smoothed discharge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "70.1872": {
+      "zh": "第5个点电压平滑放电电流限值目标电压[0,5000]1mv",
+      "en": "Point 5 — smoothed discharge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "70.1874": {
+      "zh": "第6个点电压平滑放电电流限值目标电压[0,5000]1mv",
+      "en": "Point 6 — smoothed discharge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "70.1876": {
+      "zh": "第7个点电压平滑放电电流限值目标电压[0,5000]1mv",
+      "en": "Point 7 — smoothed discharge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "70.1878": {
+      "zh": "第8个点电压平滑放电电流限值目标电压[0,5000]1mv",
+      "en": "Point 8 — smoothed discharge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "70.1880": {
+      "zh": "第9个点电压平滑放电电流限值目标电压[0,5000]1mv",
+      "en": "Point 9 — smoothed discharge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "70.1882": {
+      "zh": "第10个点电压平滑放电电流限值目标电压[0,5000]1mv",
+      "en": "Point 10 — smoothed discharge current limit target voltage (1 mV) [0,5000]",
+      "descriptionKey": "1mv"
+    },
+    "71.1900": {
+      "zh": "电池组结构配置标志-菊花链通信BMU",
+      "en": "Cluster topology flag for daisy-chain BMUs"
+    },
+    "71.1902": {
+      "zh": "BMU数目[1,32]",
+      "en": "BMU count [1,32]"
+    },
+    "71.1904": {
+      "zh": "一个BMU电压采样节数[1,18]",
+      "en": "Voltage channels per BMU [1,18]"
+    },
+    "71.1906": {
+      "zh": "一个BMU电芯温度节数[1,18]",
+      "en": "Cell temperature channels per BMU [1,18]"
+    },
+    "71.1908": {
+      "zh": "一个BMU连接器温度节数[1,18]",
+      "en": "Connector temperature channels per BMU [1,18]"
+    },
+    "71.1910": {
+      "zh": "电压采样总节数[1,576]",
+      "en": "Total voltage channels [1,576]"
+    },
+    "71.1912": {
+      "zh": "电芯温度采样总节数[1,576]",
+      "en": "Total cell temperature channels [1,576]"
+    },
+    "71.1914": {
+      "zh": "连接器温度采样总节数[1,576]",
+      "en": "Total connector temperature channels [1,576]"
+    },
+    "72.1916": {
+      "zh": "风冷电池箱-不同分区风扇对应占比",
+      "en": "Air-cooled battery enclosure fan duty by zone"
+    },
+    "72.1917": {
+      "zh": "正常区",
+      "en": "Normal zone",
+      "descriptionKey": "[0,90]"
+    },
+    "72.1918": {
+      "zh": "低温1区",
+      "en": "Low-temperature zone 1"
+    },
+    "72.1919": {
+      "zh": "低温2区",
+      "en": "Low-temperature zone 2"
+    },
+    "72.1920": {
+      "zh": "高温1区",
+      "en": "High-temperature zone 1"
+    },
+    "72.1921": {
+      "zh": "高温2区",
+      "en": "High-temperature zone 2"
+    },
+    "72.1922": {
+      "zh": "高温3区",
+      "en": "High-temperature zone 3"
+    },
+    "73.1926": {
+      "zh": "空调参数配置标志",
+      "en": "Air conditioning flag"
+    },
+    "73.1928": {
+      "zh": "空调数目配置",
+      "en": "Air conditioner count"
+    },
+    "73.1930": {
+      "zh": "空调开关机控制(0:关机,1:开机)",
+      "en": "Air conditioner power (0: off, 1: on)"
+    },
+    "73.1932": {
+      "zh": "空调回风温度值配置",
+      "en": "Return air temperature setpoint"
+    },
+    "73.1934": {
+      "zh": "空调模式配置(0:电芯温度设置,1:回风温湿度设置)",
+      "en": "Control mode (0: cell temperature, 1: return air temperature and humidity)"
+    },
+    "73.1936": {
+      "zh": "电芯温度模式运行时最低温度值T1",
+      "en": "Minimum running temperature T1 in cell mode"
+    },
+    "73.1938": {
+      "zh": "电芯温度模式运行时最高温度值T2",
+      "en": "Maximum running temperature T2 in cell mode"
+    },
+    "73.1940": {
+      "zh": "电芯温度模式停止时最低温度值T3",
+      "en": "Minimum stop temperature T3 in cell mode"
+    },
+    "73.1942": {
+      "zh": "电芯温度模式停止时最高温度值T4",
+      "en": "Maximum stop temperature T4 in cell mode"
+    },
+    "74.5000": {
+      "zh": "控制参数配置标志",
+      "en": "Control settings flag"
+    },
+    "74.5002": {
+      "zh": "主接触器安全电流[0,5000]0.1A",
+      "en": "Main contactor safe current (0.1 A) [0,5000]",
+      "descriptionKey": "0.1A"
+    },
+    "74.5004": {
+      "zh": "预充接触器安全电流[0,500]0.1A",
+      "en": "Precharge contactor safe current (0.1 A) [0,500]",
+      "descriptionKey": "0.1A"
+    },
+    "74.5006": {
+      "zh": "预充完成外端压差(充电接触器闭合压差)[0,10000]0.1V",
+      "en": "External voltage difference at precharge completion for closing the charge contactor (0.1 V) [0,10000]",
+      "descriptionKey": "0.1V"
+    },
+    "74.5008": {
+      "zh": "电流至少预充时间[0,600]0.1s(注：预充时间需要低于预充超时时间)",
+      "en": "Minimum precharge duration (0.1 s), must be less than the precharge timeout [0,600]",
+      "descriptionKey": "0.1s"
+    },
+    "74.5010": {
+      "zh": "电流预充超时时间[5,600]0.1s",
+      "en": "Precharge timeout (0.1 s) [5,600]",
+      "descriptionKey": "0.1s"
+    },
+    "74.5012": {
+      "zh": "自启动前等待时间[0,600]0.1s",
+      "en": "Delay before automatic startup (0.1 s) [0,600]",
+      "descriptionKey": "0.1s"
+    },
+    "74.5014": {
+      "zh": "BCMU启机方式,0=上层设备控制接触器 1=自己控制接触器",
+      "en": "BCMU startup contactor control (0: supervisory controller, 1: BCMU)"
+    },
+    "74.5016": {
+      "zh": "主接触器回检方式,0:不回检 1=板级回检 2:外部回检",
+      "en": "Main contactor feedback (0: none, 1: onboard, 2: external)"
+    },
+    "74.5018": {
+      "zh": "负极接触器回检方式,0:不回检 1=板级回检 2:外部回检",
+      "en": "Negative contactor feedback (0: none, 1: onboard, 2: external)"
+    },
+    "74.5020": {
+      "zh": "初始化最长时间[100,500]0.1S",
+      "en": "Maximum initialization time (0.1 s) [100,500]",
+      "descriptionKey": "0.1S"
+    },
+    "75.5034": {
+      "zh": "系统锁定参数限值配置标志位",
+      "en": "System lock limits flag"
+    },
+    "75.5036": {
+      "zh": "系统锁定使能位",
+      "en": "Enable system lock"
+    },
+    "75.5038": {
+      "zh": "系统锁定故障检测时间",
+      "en": "System lock fault detection time"
+    },
+    "75.5040": {
+      "zh": "充电过压保护限值(三级故障)",
+      "en": "Charge overvoltage protection limit (level 3 fault)",
+      "descriptionKey": "三级故障"
+    },
+    "75.5042": {
+      "zh": "放电欠压保护限值(三级故障)",
+      "en": "Discharge undervoltage protection limit (level 3 fault)",
+      "descriptionKey": "三级故障"
+    },
+    "75.5044": {
+      "zh": "充电过流保护限值(三级故障)",
+      "en": "Charge overcurrent protection limit (level 3 fault)",
+      "descriptionKey": "三级故障"
+    },
+    "75.5046": {
+      "zh": "放电过流保护限值(三级故障)",
+      "en": "Discharge overcurrent protection limit (level 3 fault)",
+      "descriptionKey": "三级故障"
+    },
+    "75.5048": {
+      "zh": "充电高温保护限值(三级故障)(40°C偏移)",
+      "en": "Charge overtemperature protection limit (level 3 fault, 40 °C offset)",
+      "descriptionKey": "三级故障40°C偏移"
+    },
+    "75.5050": {
+      "zh": "充电低温保护限值(三级故障)(40°C偏移)",
+      "en": "Charge undertemperature protection limit (level 3 fault, 40 °C offset)",
+      "descriptionKey": "三级故障40°C偏移"
+    },
+    "75.5052": {
+      "zh": "放电高温保护限值(三级故障)(40°C偏移)",
+      "en": "Discharge overtemperature protection limit (level 3 fault, 40 °C offset)",
+      "descriptionKey": "三级故障40°C偏移"
+    },
+    "75.5054": {
+      "zh": "放电低温保护限值(三级故障)(40°C偏移)",
+      "en": "Discharge undertemperature protection limit (level 3 fault, 40 °C offset)",
+      "descriptionKey": "三级故障40°C偏移"
+    },
+    "76.5060": {
+      "zh": "网口参数配置标志",
+      "en": "Ethernet configuration flag"
+    },
+    "76.5062": {
+      "zh": "服务器第一地址网段",
+      "en": "First server address network portion"
+    },
+    "76.5064": {
+      "zh": "服务器第二地址主机标识",
+      "en": "Second server address host ID"
+    },
+    "76.5066": {
+      "zh": "服务器IP地址网段",
+      "en": "Server IP network portion"
+    },
+    "76.5068": {
+      "zh": "服务器IP地址主机标识",
+      "en": "Server IP host ID"
+    },
+    "76.5070": {
+      "zh": "硬件MAC地址",
+      "en": "Hardware MAC address"
+    },
+    "76.5072": {
+      "zh": "本地站点号",
+      "en": "Local station number"
+    },
+    "77.5080": {
+      "zh": "项目参数配置标志",
+      "en": "Project settings flag"
+    },
+    "77.5082": {
+      "zh": "项目编号",
+      "en": "Project ID"
+    },
+    "77.5084": {
+      "zh": "参数配置表版本",
+      "en": "Parameter table version",
+      "descriptionKey": "0.1H"
+    },
+    "77.5086": {
+      "zh": "参数配置表对应软件版本",
+      "en": "Software version for this parameter table",
+      "descriptionKey": "0.1H"
+    },
+    "78.5100": {
+      "zh": "电池SOC参数配置标志",
+      "en": "Battery SOC configuration flag"
+    },
+    "78.5102": {
+      "zh": "电芯并联数量",
+      "en": "Number of parallel cells"
+    },
+    "78.5104": {
+      "zh": "最大积分电流限值(单位10mA)",
+      "en": "Maximum integration current (10 mA)"
+    },
+    "78.5106": {
+      "zh": "SOC最大变化步长(单位0.01%)",
+      "en": "Maximum SOC step (0.01%)"
+    },
+    "78.5108": {
+      "zh": "维持稳定电流最大变化值(单位mA)",
+      "en": "Maximum stable current variation (mA)"
+    },
+    "78.5110": {
+      "zh": "维持稳定电流最大变化比例值(单位0.1%)",
+      "en": "Maximum relative stable current variation (0.1%)"
+    },
+    "78.5112": {
+      "zh": "维持电流稳定时间(单位0.1S)",
+      "en": "Current stability duration (0.1 s)"
+    },
+    "78.5114": {
+      "zh": "电芯参数选择",
+      "en": "Cell parameter selection"
+    },
+    "78.5116": {
+      "zh": "常温单体欠压值[1000,3600]",
+      "en": "Cell undervoltage at room temperature [1000,3600]"
+    },
+    "78.5118": {
+      "zh": "常温单体过压值[2000,4500]",
+      "en": "Cell overvoltage at room temperature [2000,4500]"
+    },
+    "79.6000": {
+      "zh": "风扇控制温度配置标志",
+      "en": "Fan control temperature flag"
+    },
+    "79.6002": {
+      "zh": "高温开启风扇最大温度[0,120]℃ -40℃偏移",
+      "en": "High-temperature fan startup, maximum temperature (°C, −40 °C offset) [0,120]"
+    },
+    "79.6004": {
+      "zh": "高温开启风扇平均温度[0,120]℃ -40℃偏移",
+      "en": "High-temperature fan startup, average temperature (°C, −40 °C offset) [0,120]"
+    },
+    "79.6006": {
+      "zh": "高温关闭风扇最大温度[0,120]℃ -40℃偏移",
+      "en": "High-temperature fan shutdown, maximum temperature (°C, −40 °C offset) [0,120]"
+    },
+    "79.6008": {
+      "zh": "高温关闭风扇平均温度[0,120]℃ -40℃偏移",
+      "en": "High-temperature fan shutdown, average temperature (°C, −40 °C offset) [0,120]"
+    },
+    "79.6010": {
+      "zh": "低温开启风扇最小温度[0,120]℃ -40℃偏移",
+      "en": "Low-temperature fan startup, minimum temperature (°C, −40 °C offset) [0,120]"
+    },
+    "79.6012": {
+      "zh": "低温开启风扇平均温度[0,120]℃ -40℃偏移",
+      "en": "Low-temperature fan startup, average temperature (°C, −40 °C offset) [0,120]"
+    },
+    "79.6014": {
+      "zh": "低温关闭风扇最大温度[0,120]℃ -40℃偏移",
+      "en": "Low-temperature fan shutdown, minimum temperature (°C, −40 °C offset) [0,120]"
+    },
+    "79.6016": {
+      "zh": "低温关闭风扇平均温度[0,120]℃ -40℃偏移",
+      "en": "Low-temperature fan shutdown, average temperature (°C, −40 °C offset) [0,120]"
+    },
+    "80.6020": {
+      "zh": "总电压高低异常检测配置标志",
+      "en": "Total voltage monitoring flag"
+    },
+    "80.6022": {
+      "zh": "总电压过高一般异常检测类型(0:不检,1:告警,2:待机,3:故障)",
+      "en": "High total voltage response (0: disabled, 1: warning, 2: standby, 3: fault)"
+    },
+    "80.6024": {
+      "zh": "总电压过高偏移限值(单位:1mV)",
+      "en": "High total voltage deviation limit (1 mV)"
+    },
+    "80.6026": {
+      "zh": "总电压过高偏移释放值(单位:1mV)",
+      "en": "High total voltage deviation reset (1 mV)"
+    },
+    "80.6028": {
+      "zh": "总电压过低一般异常检测类型(0:不检,1:告警,2:待机,3:故障)",
+      "en": "Low total voltage response (0: disabled, 1: warning, 2: standby, 3: fault)"
+    },
+    "80.6030": {
+      "zh": "总电压过低偏移限值(单位:1mV)",
+      "en": "Low total voltage deviation limit (1 mV)"
+    },
+    "80.6032": {
+      "zh": "总电压过低偏移释放值(单位:1mV)",
+      "en": "Low total voltage deviation reset (1 mV)"
+    },
+    "81.6040": {
+      "zh": "平滑显示SOC测试配置标志",
+      "en": "Smoothed SOC display test flag"
+    },
+    "81.6042": {
+      "zh": "充电电流补偿值 单位/10mA（配置值500为0点，520为520-500 = 20）",
+      "en": "Charge current compensation (10 mA). Zero at 500, example 520 − 500 = 20"
+    },
+    "81.6044": {
+      "zh": "放电电流补偿值 单位/10mA（配置值500为0点，470为470-500 = -30）",
+      "en": "Discharge current compensation (10 mA). Zero at 500, example 470 − 500 = −30"
+    },
+    "82.6060": {
+      "zh": "低温过放偏移值配置标志",
+      "en": "Low-temperature overdischarge offset flag"
+    },
+    "82.6062": {
+      "zh": "低温下过放偏移值1对应的温度点1(40°C偏移)",
+      "en": "Temperature point 1 for low-temperature overdischarge offset 1 (40 °C offset)",
+      "descriptionKey": "40°C偏移"
+    },
+    "82.6064": {
+      "zh": "低温下过放偏移值2对应的温度点2(40°C偏移)",
+      "en": "Temperature point 2 for low-temperature overdischarge offset 2 (40 °C offset)",
+      "descriptionKey": "40°C偏移"
+    },
+    "82.6066": {
+      "zh": "低温下过放偏移值3对应的温度点3(40°C偏移)",
+      "en": "Temperature point 3 for low-temperature overdischarge offset 3 (40 °C offset)",
+      "descriptionKey": "40°C偏移"
+    },
+    "82.6068": {
+      "zh": "低温下过放偏移值4对应的温度点4(40°C偏移)",
+      "en": "Temperature point 4 for low-temperature overdischarge offset 4 (40 °C offset)",
+      "descriptionKey": "40°C偏移"
+    },
+    "82.6070": {
+      "zh": "低温下过放偏移值1",
+      "en": "Low-temperature overdischarge offset 1",
+      "descriptionKey": "mv"
+    },
+    "82.6072": {
+      "zh": "低温下过放偏移值2",
+      "en": "Low-temperature overdischarge offset 2",
+      "descriptionKey": "mv"
+    },
+    "82.6074": {
+      "zh": "低温下过放偏移值3",
+      "en": "Low-temperature overdischarge offset 3",
+      "descriptionKey": "mv"
+    },
+    "82.6076": {
+      "zh": "低温下过放偏移值4",
+      "en": "Low-temperature overdischarge offset 4",
+      "descriptionKey": "mv"
+    }
+  },
+  "descriptions": {
+    "0:正常,1:请求保护,2:请求待机,3:未就绪": "0: Normal, 1: Protection requested, 2: Standby requested, 3: Not ready",
+    "0:初始化,1:停止,2:正在启动,3:运行,4:正在停止,5:故障,6:SOC下限开启,7:SOC下限关闭,8:SCO上限开启,9:SOC上限关闭": "0: Initializing, 1: Stopped, 2: Starting, 3: Running, 4: Stopping, 5: Fault, 6: Lower SOC limit enabled, 7: Lower SOC limit disabled, 8: Upper SOC limit enabled, 9: Upper SOC limit disabled",
+    "0:正常,1:充满,2:放空,3:充满预警,4:放空预警": "0: Normal, 1: Fully charged, 2: Fully discharged, 3: Near full charge, 4: Near full discharge",
+    "0:空闲,1:充电,2:放电": "0: Idle, 1: Charging, 2: Discharging",
+    "0:正常,1:核容,2:均衡,8:调试": "0: Normal, 1: Capacity test, 2: Balancing, 8: Debug",
+    "0:远程,1:就地": "0: Remote, 1: Local",
+    "按位表示：0-断开,1-闭合（bit0:负极接触器状态;bit1:主接触器状态;bit2:预充接触器状态;\nbit8:硬接点1状态;bit9:硬接点2状态.）": "Per bit, 0 = open and 1 = closed. Bits 0, 1 and 2 indicate negative, main and precharge contactors. Bits 8 and 9 indicate hardwired contacts 1 and 2.",
+    "按位表示：每bit(0-低电平,1-高电平):bit0:": "Per bit, 0 = low and 1 = high. Bit 0 is unspecified.",
+    "按位表示(见告警列表)0-退出,1-投入": "Warning bitmap. 0 = inactive, 1 = active. See warning list.",
+    "按位表示(见故障列表)0-退出,1-投入": "Fault bitmap. 0 = inactive, 1 = active. See fault list.",
+    "0:空闲;1:均充;2:均放.": "0: Idle, 1: Balancing charge, 2: Balancing discharge",
+    "单位:℃": "Unit: °C",
+    "1:启动;2:停止;3:急停,4：清除故障,5:软件复位,6:SOC下限开启,7:SOC下限关闭,8:SCO上限开启,9:SOC上限关闭;10:关机.": "1: Start, 2: Stop, 3: Emergency stop, 4: Clear faults, 5: Software reset, 6: Enable lower SOC limit, 7: Disable lower SOC limit, 8: Enable upper SOC limit, 9: Disable upper SOC limit, 10: Shut down",
+    "0:正常; 4:静默模式 8:调试.": "0: Normal, 4: Silent mode, 8: Debug",
+    "0:远程;1:就地.": "0: Remote, 1: Local",
+    "0x00f0:正常吸合; 0x000f:正常断开;0xfff0:强制吸合;0xff0f:强制断开.": "0x00f0: Close, 0x000f: Open, 0xfff0: Force closed, 0xff0f: Force open",
+    "0x00f0:正常吸合; 0x000f:正常断开;": "0x00f0: Close, 0x000f: Open",
+    "0:正常;1:异常": "0: Normal, 1: Abnormal",
+    "1:均衡调试": "1: Balancing debug",
+    "第几个BMU99：全部BMU": "BMU number (99 = all BMUs)",
+    "0：关闭均衡1：奇数节开均衡 2：偶数节开均衡 3：全部节数开均衡": "0: Balancing off, 1: Balance odd cells, 2: Balance even cells, 3: Balance all cells",
+    "单位:0.1A": "Unit: 0.1 A",
+    "单位:0.1V": "Unit: 0.1 V",
+    "单位:0.01%": "Unit: 0.01%",
+    "单位:0.1A(负数表示充电)": "Unit: 0.1 A (negative for charging)",
+    "单位:0.1W(负数表示充电)": "Unit: 0.1 W (negative for charging)",
+    "单位:0.1%": "Unit: 0.1%",
+    "十六进制": "Hexadecimal",
+    "单位:mV": "Unit: mV",
+    "单位:1次": "Unit: 1 cycle",
+    "单位:1WH": "Unit: 1 Wh",
+    "单位:1mAH": "Unit: 1 mAh",
+    "单位:1AH": "Unit: 1 Ah",
+    "单位:0.1KWH": "Unit: 0.1 kWh",
+    "单位:1min": "Unit: 1 min",
+    "单位:1KΩ": "Unit: 1 kΩ",
+    "按位表示：每个bit表示1个bmu": "One bit per BMU.",
+    "单位:1mV": "Unit: 1 mV",
+    "单位:1℃": "Unit: 1 °C",
+    "单位:1%": "Unit: 1%",
+    "单位:0.1KW": "Unit: 0.1 kW",
+    "0=正常1异常, bit0 充电高压 bit1=放电低压": "0 = normal, 1 = abnormal. Bit 0: high voltage during charging. Bit 1: low voltage during discharge.",
+    "0=不使用1采集电芯温度,2:采集母线温度 3:预留": "0: Unused, 1: Cell temperature, 2: Busbar temperature, 3: Reserved",
+    "0=不使用1采集电芯电压,2:预留 3:预留": "0: Unused, 1: Cell voltage, 2: Reserved, 3: Reserved",
+    "SOC初始化输入变量，gParaReadExp_72[0]参数异常信息Eep": "SOC initialization input, EEPROM parameter error gParaReadExp_72[0]",
+    "SOC初始化输入变量，1表示初始化时BMU数据异常": "SOC initialization input. 1 = invalid BMU data at startup.",
+    "SOC初始化输入变量，1表示上电时电流大（超过30A）": "SOC initialization input. 1 = startup current above 30 A.",
+    "历史充放电量数据初始化输入变量，gParaReadExp_72[3]参数异常信息Eep": "Cumulative charge/discharge capacity initialization input, EEPROM parameter error gParaReadExp_72[3]",
+    "历史循环次数初始化输入变量，gParaReadExp_72[2]参数异常信息Eep": "Cycle count initialization input, EEPROM parameter error gParaReadExp_72[2]",
+    "SOH初始化输入变量，gParaReadExp_72[1]参数异常信息Eep": "SOH initialization input, EEPROM parameter error gParaReadExp_72[1]",
+    "核容偏置系数上电数据（Eep），范围[0,10]": "Capacity test offset coefficient at startup (EEPROM), range [0,10]",
+    "满充标志，1表示满充": "Full charge flag. 1 = fully charged.",
+    "放空标志，1表示放空": "Full discharge flag. 1 = fully discharged.",
+    "历史充放电能数据初始化输入变量，gParaReadExp_72[4]参数异常信息Eep": "Cumulative charge/discharge energy initialization input, EEPROM parameter error gParaReadExp_72[4]",
+    "BSOC上电数据，单位0.01%": "BSOC at startup (0.01%)",
+    "TSOC_Disp上电数据，单位0.01%": "TSOC_Disp at startup (0.01%)",
+    "模型实时输入变量：电池串内最高单体电压值，单位mV": "Live input: maximum cell voltage in the string (mV)",
+    "模型实时输入变量：电池串内最低单体电压值，单位mV": "Live input: minimum cell voltage in the string (mV)",
+    "模型实时输入变量：电池串内最低单体温度值，单位℃": "Live input: minimum cell temperature in the string (°C)",
+    "Delta_TSOC_Disp上电数据，单位0.01%，范围[0,16000]": "Delta_TSOC_Disp at startup (0.01%), range [0,16000]",
+    "SOH_FCC上电数据，单位0.1%，值含义为满充容量除以额定容量": "SOH_FCC at startup (0.1%), full charge capacity divided by rated capacity",
+    "模型实时输入变量：电池串采集电压加和（总压），单位0.1V": "Live input: sum of measured cell voltages in the string (0.1 V)",
+    "参数配置数据，模组成组时的容量相对于单电芯容量的比值，单位0.1%": "Configured ratio of assembled module capacity to individual cell capacity (0.1%)",
+    "模型实时输入变量：在电流采集时同步计算的电量值，单位mAh": "Live input: charge integrated during current sampling (mAh)",
+    "历史充电电量上电数据，单位mAh": "Cumulative charge capacity at startup (mAh)",
+    "历史放电电量上电数据，单位mAh": "Cumulative discharge capacity at startup (mAh)",
+    "历史充放循环次数上电数据（次）": "Cumulative charge/discharge cycles at startup",
+    "模型实时输入变量：经过Pack的电流，单位10mA": "Live input: pack current (10 mA)",
+    "历史充电电能上电数据，单位0.1kWh": "Cumulative charge energy at startup (0.1 kWh)",
+    "历史放电电能上电数据，单位0.1kWh": "Cumulative discharge energy at startup (0.1 kWh)",
+    "SOC上电校正状态：0.未发生校正 <DEF_NOT_OCV_CRCT> 1.强制50%%校正<DEF_DEFAULT_VALUE_CRCT> 2.降级电压校正（bsoc/tsoc_disp）<DEF_DEGRADE_OCV_CRCT>": "SOC correction at startup. 0: no correction <DEF_NOT_OCV_CRCT>, 1: forced 50% <DEF_DEFAULT_VALUE_CRCT>, 2: fallback voltage correction (BSOC/TSOC_Disp) <DEF_DEGRADE_OCV_CRCT>",
+    "BSOC初始值状态：0.使用无效值作为初始值<DEF_SOC_INVLD_VALUE> 1.使用NVM数据作为初始值<DEF_SOC_NVM_VALUE> 2.使用50%%作为初始值<DEF_SOC_5000_VALUE> 3.强制电压校正作为初始值<DEF_DEGRADE_SOC_VALUE>": "Initial BSOC source. 0: invalid <DEF_SOC_INVLD_VALUE>, 1: NVM <DEF_SOC_NVM_VALUE>, 2: 50% <DEF_SOC_5000_VALUE>, 3: forced voltage correction <DEF_DEGRADE_SOC_VALUE>",
+    "满充放核容计算完成标志，维持20秒": "Full charge/discharge capacity test calculation complete. Flag held for 20 seconds.",
+    "核容偏置系数数据，范围[0,10]": "Capacity test offset coefficient, range [0,10]",
+    "当满足：1）BSOC变化2%，2）TSOC_Disp变化2%，3）SOH_FCC或SOH_FCC_Coef变化，4）系统充放状态发生变化，5）充满SOC100%或放空SOC0%时，该标志置1并维持1秒，基础代码或接口交互文件中需要编写逻辑判断是否存储": "Flag set for 1 second when BSOC or TSOC_Disp changes by 2%, SOH_FCC or SOH_FCC_Coef changes, the charge/discharge state changes, or SOC reaches 100% or 0%. The integration code determines whether to save the data.",
+    "当Delta_TSOC_Disp≥16000时，该变量置1并维持1秒表示逻辑已执行充放循环次数+1": "When Delta_TSOC_Disp reaches 16000 or higher, the flag is set for 1 second to indicate a cycle count increment.",
+    "BSOC初始化值，与Vsx_poweron_crct_sta和Vsx_bsoc_init_sta相关，单位0.01%": "Initial BSOC (0.01%), determined by Vsx_poweron_crct_sta and Vsx_bsoc_init_sta",
+    "TSOC_Disp初始化值，与Vsx_poweron_crct_sta和Vsx_bsoc_init_sta相关，单位0.01%": "Initial TSOC_Disp (0.01%), determined by Vsx_poweron_crct_sta and Vsx_bsoc_init_sta",
+    "自上电起的积分BSOC，单位0.01%": "Integrated BSOC since startup (0.01%)",
+    "BSOC计算值，受修正影响，单位0.01%": "Calculated BSOC including corrections (0.01%)",
+    "TSOC计算值，使用BSOC和温度计算出的相对SOC，单位0.01%": "Relative TSOC based on BSOC and temperature (0.01%)",
+    "发生修正时算法计算出的估计电压，单位mV": "Estimated voltage at correction (mV)",
+    "TSOC_Disp计算值（显示SOC），采用平滑策略跟踪TSOC，单位0.01%": "Displayed SOC (TSOC_Disp) follows smoothed TSOC (0.01%)",
+    "Delta_TSOC_Disp计算值，单位0.01%，范围[0,16000]，满160%清零循环+1": "Calculated Delta_TSOC_Disp (0.01%), range [0,16000]. Resets at 160% and increments the cycle count.",
+    "参与积分BSOC计算的容量与额定容量的比率，受SOH_FCC和SOH_FCC_Coef以及SOH_Cycle的影响，单位0.01%": "Ratio of capacity used for BSOC integration to rated capacity (0.01%), affected by SOH_FCC, SOH_FCC_Coef and SOH_Cycle",
+    "显示SOH，一般按一定比例增大Vxx_pack_soh，或是被循环次数限制显示SOH不能低于限值，单位0.01%": "Displayed SOH (0.01%), scaled up from Vxx_pack_soh or subject to a cycle-based lower limit",
+    "SOH_FCC计算值，单位0.1%，值含义为满充容量除以额定容量": "Calculated SOH_FCC (0.1%), full charge capacity divided by rated capacity",
+    "显示SOE计算值，单位0.01%，显示SOC和SOE对应表查表得出": "Displayed SOE from the displayed SOC to SOE lookup table (0.01%)",
+    "使用经过Pack的电流除以电芯并联数量并将单位转化为mA": "Pack current divided by the number of parallel cells, converted to mA",
+    "自每次BMS上电起Pack充电的总积分电量，单位mAh": "Integrated pack charge capacity since BMS startup (mAh)",
+    "自每次BMS上电起Pack放电的总积分电量，单位mAh": "Integrated pack discharge capacity since BMS startup (mAh)",
+    "历史充电电量数据，单位mAh": "Cumulative charge capacity (mAh)",
+    "历史放电电量数据，单位mAh": "Cumulative discharge capacity (mAh)",
+    "历史充放循环次数数据（次）": "Cumulative charge/discharge cycles",
+    "通过额定容量和计算出的SOH_FCC换算出的满充容量值，单位mAh": "Full charge capacity from rated capacity and calculated SOH_FCC (mAh)",
+    "历史充电电能数据，单位0.1kWh": "Cumulative charge energy (0.1 kWh)",
+    "历史放电电能数据，单位0.1kWh": "Cumulative discharge energy (0.1 kWh)",
+    "剩余充电时间（可充电时间），单位min，随功率变化，无功率时输出0xFFFFFFFE": "Remaining charge time (min), varies with power. Output is 0xFFFFFFFE at zero power.",
+    "剩余放电时间（可放电时间），单位min，随功率变化，无功率时输出0xFFFFFFFE": "Remaining discharge time (min), varies with power. Output is 0xFFFFFFFE at zero power.",
+    "剩余容量值，单位mAh，额定容量（100/102,280/280,70/72）乘上当前显示SOC的结果": "Remaining capacity (mAh), rated capacity (100/102, 280/280, 70/72) multiplied by displayed SOC",
+    "额定容量（100/102,280/280,70/72），单位mAh": "Rated capacity (100/102, 280/280, 70/72) in mAh",
+    "单次充电容量，当系统充放状态为放电时清零，否则保持，单位mAh": "Charge capacity this session (mAh). Resets during discharge and holds otherwise.",
+    "单次放电容量，当系统充放状态为充电时清零，否则保持，单位mAh": "Discharge capacity this session (mAh). Resets during charging and holds otherwise.",
+    "输出模型版本（发布模型代码时的版本信息，通过通讯协议发出方便排查问题）": "Model release version transmitted for diagnostics",
+    "0：正常 1：告警": "0: Normal, 1: Warning",
+    "0：正常1：故障": "0: Normal, 1: Fault",
+    "三级故障": "Level 3 fault",
+    "三级故障40°C偏移": "Level 3 fault, 40 °C offset",
+    "40°C偏移": "40 °C offset",
+    "0.1s": "0.1s",
+    "mv": "mV",
+    "0.1V": "0.1V",
+    "bps": "bps",
+    "100ms": "100ms",
+    "1mV": "1mV",
+    "s": "s",
+    "0.1KW": "0.1 kW",
+    "0.001": "0.001",
+    "1mv": "1 mV",
+    "[0,90]": "[0,90]",
+    "0.1A": "0.1A",
+    "0.1S": "0.1 s",
+    "0.1H": "0.1H"
+  },
+  "bitfields": {
+    "51.0": {
+      "values": {
+        "0": "Open",
+        "1": "Closed"
+      },
+      "bits": {
+        "0": "Negative contactor",
+        "1": "Main contactor",
+        "2": "Precharge contactor",
+        "8": "Hardwired contact 1",
+        "9": "Hardwired contact 2"
+      }
+    },
+    "51.1": {
+      "values": {
+        "0": "Low",
+        "1": "High"
+      }
+    },
+    "52.0": {
+      "values": {
+        "0": "Inactive",
+        "1": "Active"
+      },
+      "bits": {
+        "0": "Cluster charge overcurrent (standard)",
+        "1": "Cluster discharge overcurrent (standard)",
+        "2": "Cell overvoltage",
+        "3": "Cell undervoltage",
+        "4": "Cell overtemperature during charging (standard)",
+        "5": "Cell undertemperature during charging (standard)",
+        "6": "Cluster disconnect switch not closed",
+        "7": "High cluster voltage",
+        "8": "Low cluster voltage",
+        "9": "BMU sensing error",
+        "10": "Control box temperature sensing error",
+        "11": "Leakage detection failure",
+        "12": "Precharge overtemperature",
+        "13": "Contactor overtemperature",
+        "14": "Fuse overtemperature",
+        "15": "Cluster startup failed"
+      }
+    },
+    "52.1": {
+      "values": {
+        "0": "Inactive",
+        "1": "Active"
+      },
+      "bits": {
+        "0": "Cluster self-protection",
+        "1": "High-voltage monitoring module communication error",
+        "2": "System circuit fault",
+        "3": "BCMU supply fault",
+        "4": "Excessive voltage difference between half-strings",
+        "5": "Total voltage differs from summed cell voltages",
+        "6": "Daisy chain 1 disconnected",
+        "7": "Daisy chain 2 disconnected",
+        "8": "High connector temperature",
+        "9": "Invalid BCMU parameters",
+        "10": "Inter-cluster precharge overtemperature",
+        "11": "Critical connector overtemperature",
+        "12": "Shunt disconnected",
+        "13": "Fuse overtemperature",
+        "14": "Hardware emergency stop activated",
+        "15": "Door interlock activated"
+      }
+    },
+    "52.2": {
+      "values": {
+        "0": "Inactive",
+        "1": "Active"
+      },
+      "bits": {
+        "2": "Critical charge overcurrent",
+        "3": "Critical discharge overcurrent",
+        "4": "Critical cell overvoltage",
+        "5": "Critical cell undervoltage",
+        "6": "Critical low-temperature protection during charging",
+        "7": "Reduced voltage consistency",
+        "8": "Uneven temperature distribution",
+        "9": "Abnormal capacity loss",
+        "10": "System locked",
+        "11": "BMU internal temperature sense lead open",
+        "12": "Main circuit tripped",
+        "15": "Critical low-temperature protection during discharge"
+      }
+    },
+    "52.3": {
+      "values": {
+        "0": "Inactive",
+        "1": "Active"
+      },
+      "bits": {
+        "0": "BMU balancing feedback circuit error",
+        "1": "BMU balancing control circuit error",
+        "8": "High voltage prewarning",
+        "9": "Low voltage prewarning",
+        "11": "Discharge overtemperature (standard)",
+        "12": "Discharge undertemperature (standard)",
+        "13": "System locked",
+        "14": "Cluster stop failed",
+        "15": "Undervoltage shutdown"
+      }
+    },
+    "53.0": {
+      "values": {
+        "0": "Inactive",
+        "1": "Active"
+      },
+      "bits": {
+        "0": "BMU sensing circuit fault",
+        "1": "BMU sense lead open",
+        "2": "CAN communication lost with BMU",
+        "3": "External CAN communication lost with BSMU",
+        "4": "Current sensing circuit fault",
+        "5": "Contactor feedback circuit fault",
+        "6": "Blown fuse",
+        "7": "Smoke alarm",
+        "8": "Cluster leakage (standard)",
+        "9": "Critical high-temperature protection during charging",
+        "10": "Cell failure",
+        "11": "Negative contactor fault",
+        "12": "Main contactor fault",
+        "13": "Precharge contactor fault",
+        "14": "Instantaneous charge overcurrent protection",
+        "15": "Discharge short-circuit protection"
+      }
+    },
+    "53.1": {
+      "values": {
+        "0": "Inactive",
+        "1": "Active"
+      },
+      "bits": {
+        "5": "Shunt sensing short circuit",
+        "10": "BMU data not ready",
+        "11": "High-voltage data not ready",
+        "12": "BCMU data not ready",
+        "13": "Invalid BMU cell voltage data",
+        "14": "Invalid BMU cell temperature data",
+        "15": "Critical discharge overtemperature"
+      }
+    },
+    "53.2": {
+      "values": {
+        "0": "Inactive",
+        "1": "Active"
+      },
+      "bits": {
+        "0": "Critical cluster leakage",
+        "1": "Negative contactor feedback fault",
+        "2": "Main contactor feedback fault",
+        "3": "Precharge contactor feedback fault",
+        "4": "Disconnect switch feedback fault"
+      }
+    },
+    "53.3": {
+      "values": {
+        "0": "Inactive",
+        "1": "Active"
+      },
+      "bits": {
+        "0": "BMU internal sensing circuit fault",
+        "1": "BMU internal voltage sense lead open",
+        "2": "Multiple BMU internal temperature sense leads open",
+        "5": "Cluster AC feedback fault",
+        "8": "BMU internal CAN disconnected",
+        "14": "Reversed battery polarity"
+      }
+    },
+    "90.4": {
+      "values": {
+        "0": "Normal",
+        "1": "Abnormal"
+      },
+      "bits": {
+        "0": "High voltage during charging",
+        "1": "Low voltage during discharge"
+      }
+    }
+  }
+}

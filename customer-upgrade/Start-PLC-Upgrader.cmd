@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title PLC BCMU Upgrader
+title PLC BMS Data Console
 pushd "%~dp0"
 if errorlevel 1 goto launch_error
 
@@ -31,15 +31,15 @@ if defined PYTHONPATH (
 ) else (
     set "PYTHONPATH=%PLC_DEPENDENCIES%"
 )
-"%PLC_PYTHON%" %PLC_PYTHON_ARGS% -c "import paramiko; import sys; sys.exit(paramiko.__version__ != '5.1.0')" >nul 2>nul
+"%PLC_PYTHON%" %PLC_PYTHON_ARGS% -c "import openpyxl, paramiko, sys, xlrd, h2, mega_read_pb2; sys.exit((paramiko.__version__, openpyxl.__version__, xlrd.__version__) != ('5.1.0', '3.1.5', '2.0.2'))" >nul 2>nul
 if not errorlevel 1 goto run_upgrader
 
-echo Preparing SSH dependencies. This step runs once.
+echo Preparing application dependencies. This step runs once.
 "%PLC_PYTHON%" %PLC_PYTHON_ARGS% -m pip install --disable-pip-version-check --no-index --find-links "%CD%\wheels" --only-binary=:all: --upgrade --target "%PLC_DEPENDENCIES%" -r requirements.txt
 if errorlevel 1 goto dependencies_error
 
 :run_upgrader
-echo Starting PLC BCMU Upgrader...
+echo Starting PLC BMS Data Console...
 if /I "%~1"=="--startup-check" (
     "%PLC_PYTHON%" %PLC_PYTHON_ARGS% launcher.py --startup-check
     if errorlevel 1 goto launch_error
@@ -65,7 +65,7 @@ goto failed
 
 :launch_error
 echo The upgrader could not start. Check the error above and the startup log at:
-echo "%LOCALAPPDATA%\PLC-CAN-Upgrader\startup.log"
+echo "%LOCALAPPDATA%\PLC-BMS-Data-Console\startup.log"
 
 :failed
 if /I not "%~1"=="--startup-check" pause

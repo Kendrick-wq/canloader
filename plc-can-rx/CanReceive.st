@@ -110,11 +110,42 @@ IF (CanTxAcceptedSequence = CanTxResultSequence)
     END_IF;
 END_IF;
 
+(* Each program instance reinitializes only its own CAN block. Failed
+   transaction results and sequence numbers remain available to the host. *)
+CanRecoveryOffTimer(IN := CanRecoveryState = USINT#1, PT := T#2s);
+CanRecoveryOnTimer(IN := CanRecoveryState = USINT#2, PT := T#2s);
+CASE CanRecoveryState OF
+    0:
+        IF CanTxFault OR (CanRxDiag = WORD#16#C414) THEN
+            CanRecoveryDiag := CanRxDiag;
+            CanTxFault := TRUE;
+            CanRecoveryState := USINT#1;
+        END_IF;
+    1:
+        IF NOT CanComm.xActive THEN
+            CanRecoveryState := USINT#2;
+        END_IF;
+    2:
+        IF CanComm.xActive AND NOT CanComm.xError
+            AND NOT CanComm.xCC_BusOff AND (CanComm.wDiagCode = WORD#16#8000) THEN
+            CanTxFault := FALSE;
+            CanRecoveryState := USINT#0;
+        END_IF;
+END_CASE;
+IF ((CanRecoveryState = USINT#1) AND CanRecoveryOffTimer.Q)
+    OR ((CanRecoveryState = USINT#2) AND CanRecoveryOnTimer.Q) THEN
+    CanRecoveryState := USINT#3;
+END_IF;
+CanRecoveryBackoff(IN := CanRecoveryState = USINT#3, PT := T#3s);
+IF CanRecoveryBackoff.Q THEN
+    CanRecoveryState := USINT#1;
+END_IF;
+
 (* Receive mode 2 reserves a slot for every frame, including repeated IDs. *)
 CanInputCopy := CanInputPD;
 CanComm(
-    xActivate := TRUE,
-    xReceive := CanComm.xActive,
+    xActivate := (CanRecoveryState = USINT#0) OR (CanRecoveryState = USINT#2),
+    xReceive := CanComm.xActive AND (CanRecoveryState = USINT#0),
     xReceiveMode := FALSE,
     xSend := CanComm.xActive AND NOT CanTxFault,
     tBusTimeout := T#500ms,
@@ -123,12 +154,23 @@ CanComm(
     udtCanData := CanData
 );
 
-CanRxReady := CanComm.xActive AND NOT CanComm.xError
+CanRxReady := (CanRecoveryState = USINT#0) AND CanComm.xActive AND NOT CanComm.xError
               AND (CanComm.wDiagCode = WORD#16#8000)
               AND NOT CanComm.xCC_BusOff;
 CanRxDiag := CanComm.wDiagCode;
+IF (CanRecoveryState <> USINT#0) AND (CanRecoveryDiag <> WORD#16#0000) THEN
+    CanRxDiag := CanRecoveryDiag;
+END_IF;
 CanRxAddDiag := CanComm.wAddDiagCode;
 CanRxBusOff := CanComm.xCC_BusOff;
+IF CanComm.xCAIN_OVR AND NOT CanFifoPrev THEN
+    CanFifoOverruns := CanFifoOverruns + UDINT#1;
+END_IF;
+IF CanComm.xCC_OVR AND NOT CanControllerPrev THEN
+    CanControllerOverruns := CanControllerOverruns + UDINT#1;
+END_IF;
+CanFifoPrev := CanComm.xCAIN_OVR;
+CanControllerPrev := CanComm.xCC_OVR;
 CanRxOverrunNow := CanComm.xCAIN_OVR OR CanComm.xCC_OVR
                    OR (CanComm.wDiagCode = WORD#16#C420);
 IF CanRxOverrunNow AND NOT CanRxOverrunPrevious THEN
@@ -137,6 +179,17 @@ END_IF;
 CanRxOverrunPrevious := CanRxOverrunNow;
 CanRxOverrun := CanRxOverrun OR CanRxOverrunNow;
 CanRxModulePending := CanComm.usiReceiveBufferCount;
+(* Byte 3 high nibble changes when the module presents the next input box.
+   Count boxes independently from the operator's history selection. *)
+IF CanRxReady AND (CanInputCopy[2] > BYTE#0) THEN
+    IF NOT CanRxBoxValid OR (CanRxBoxId <> (CanInputCopy[3] AND BYTE#16#F0)) THEN
+        CanRxBoxes := CanRxBoxes + UDINT#1;
+        CanRxBoxId := CanInputCopy[3] AND BYTE#16#F0;
+        CanRxBoxValid := TRUE;
+    END_IF;
+ELSIF NOT CanRxReady THEN
+    CanRxBoxValid := FALSE;
+END_IF;
 IF CanRxModulePending > CanRxModuleHighWater THEN
     CanRxModuleHighWater := CanRxModulePending;
 END_IF;
@@ -202,7 +255,8 @@ CanTxReady := CanRxReady AND NOT CanTxFault AND NOT CanTxTimer.Q
 
 CanBatchSlotsFree := TRUE;
 IF CanTxReady THEN
-    FOR CanSlot := 1 TO 199 DO
+    (* Only slots 1..32 are owned by the batch sender. *)
+    FOR CanSlot := 1 TO 32 DO
         IF CanData.arrMessagesSend[CanSlot].xUsed THEN
             CanBatchSlotsFree := FALSE;
             EXIT;
@@ -212,7 +266,10 @@ END_IF;
 CanBatchReady := CanTxReady AND CanBatchSlotsFree;
 
 FOR CanSlot := 0 TO 199 DO
-    IF CanData.arrMessagesReceive[CanSlot].xUsed THEN
+    (* Always drain inactive stations. Never leave a full FB array on a switch. *)
+    IF CanRxHistoryMuted AND CanData.arrMessagesReceive[CanSlot].xUsed THEN
+        CanData.arrMessagesReceive[CanSlot].xUsed := FALSE;
+    ELSIF CanData.arrMessagesReceive[CanSlot].xUsed THEN
         CanRxFrame := CanData.arrMessagesReceive[CanSlot];
         CanData.arrMessagesReceive[CanSlot].xUsed := FALSE;
 

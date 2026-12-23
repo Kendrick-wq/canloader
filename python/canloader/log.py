@@ -10,11 +10,16 @@ import re
 from threading import Lock
 
 
+MAX_LOG_BYTES = 2 * 1024 * 1024
+UPGRADE_LOG_LIMIT = 5
+
+
 class LoaderLog:
-    def __init__(self, directory: str | Path, filename: str = "canloader.log") -> None:
+    def __init__(self, directory: str | Path, filename: str = "canloader.log", *, console_only=False) -> None:
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
         self.path = self.directory / filename
+        self.console_only = console_only
         self._lock = Lock()
 
     def write(self, level: str, message: str) -> None:
@@ -22,10 +27,18 @@ class LoaderLog:
         clean_message = message.replace("\n", " | ")
         line = f"{timestamp},{level},{clean_message}"
         with self._lock:
-            with self.path.open("a", encoding="utf-8") as output:
-                output.write(line)
-                output.write("\n")
-        print(line, flush=True)
+            if not self.console_only:
+                record = (line + "\n").encode("utf-8")[-MAX_LOG_BYTES:]
+                with self.path.open("a+b") as output:
+                    if output.tell() + len(record) > MAX_LOG_BYTES:
+                        keep = min(MAX_LOG_BYTES // 2, MAX_LOG_BYTES - len(record))
+                        output.seek(max(0, output.tell() - keep))
+                        tail = output.read().partition(b"\n")[2]
+                        output.seek(0)
+                        output.truncate()
+                        output.write(tail)
+                    output.write(record)
+            print(line, flush=True)
 
     def info(self, message: str) -> None:
         self.write("INFO", message)
@@ -38,7 +51,7 @@ class LoaderLog:
 
 
 @contextmanager
-def upgrade_log(directory: Path):
+def upgrade_log(directory: Path, *, console_only=False):
     """Rotate upgrade logs while reserving this directory for one upgrade."""
     directory.mkdir(parents=True, exist_ok=True)
     with (directory / "upgrade.lock").open("a+b") as lock_file:
@@ -55,16 +68,20 @@ def upgrade_log(directory: Path):
         except OSError as exc:
             raise RuntimeError(f"Could not lock upgrade logs in {directory}: {exc}") from exc
 
+        if console_only:
+            yield LoaderLog(directory, console_only=True)
+            return
+
         migrated_latest = migrate_upgrade_logs(directory)
-        prior_logs = sorted(
-            path for path in directory.glob("upgrade-*.log")
-            if re.fullmatch(r"upgrade-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:_\d+)?\.log", path.name)
-        )
         lock_file.seek(0)
         last_name = lock_file.read().decode("ascii", errors="replace").strip()
-        previous = next((path for path in prior_logs if path.name == last_name), None)
-        if previous is None and prior_logs:
-            previous = migrated_latest or prior_logs[-1]
+        preferred = last_name or (migrated_latest.name if migrated_latest else "")
+        prior_logs = sorted(
+            (path for path in directory.glob("upgrade-*.log")
+             if re.fullmatch(r"upgrade-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:_\d+)?\.log", path.name)),
+            key=lambda path: (path.name == preferred, path.stat().st_mtime_ns, path.name),
+            reverse=True,
+        )
 
         current = _available_log_path(directory, datetime.now())
         current.touch(exist_ok=False)
@@ -72,9 +89,8 @@ def upgrade_log(directory: Path):
         lock_file.truncate()
         lock_file.write(current.name.encode("ascii"))
         lock_file.flush()
-        for path in prior_logs:
-            if path != previous:
-                path.unlink()
+        for path in prior_logs[UPGRADE_LOG_LIMIT - 1:]:
+            path.unlink()
         log = LoaderLog(directory, current.name)
         yield log
 

@@ -60,6 +60,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="target ECU or 0xFF for the network broadcast",
     )
     parser.add_argument("--timeout", type=float, default=3.0)
+    parser.add_argument("--console-log", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--section-timeout", type=float, default=120.0)
     parser.add_argument("--final-flash-wait", type=float, default=20.0)
     modes = parser.add_mutually_exclusive_group()
@@ -86,9 +87,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     storage_dir = Path(args.storage_dir)
     if args.check or args.discover or args.dry_run:
-        return run(args, LoaderLog(storage_dir))
+        return run(args, LoaderLog(storage_dir, console_only=args.console_log))
     try:
-        with upgrade_log(storage_dir) as log:
+        with upgrade_log(storage_dir, console_only=args.console_log) as log:
             return run(args, log)
     except (OSError, RuntimeError) as exc:
         print(f"CAN upgrade failed: {exc}", file=sys.stderr, flush=True)
@@ -134,7 +135,7 @@ def run(args: argparse.Namespace, log: LoaderLog) -> int:
         timeout=args.timeout,
     )
     try:
-        backend.start()
+        backend.start(receive=not args.check)
         batch = backend.read_batch_status()
         if args.check:
             status = backend.status
@@ -151,6 +152,7 @@ def run(args: argparse.Namespace, log: LoaderLog) -> int:
         if not batch.ready or batch.tx_fault:
             raise LoaderError("PLC CAN batch interface is not ready")
 
+        backend.begin_upgrade_filter()
         if args.discover:
             discover_devices(backend, args.timeout, lambda device: log.info(device_status_line("Discovered", device)))
             return 0
@@ -178,7 +180,10 @@ def run(args: argparse.Namespace, log: LoaderLog) -> int:
         log.warning("CAN upgrade interrupted")
         return 130
     finally:
-        backend.close()
+        try:
+            backend.end_param_filter()
+        finally:
+            backend.close()
 
 
 if __name__ == "__main__":

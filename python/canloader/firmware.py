@@ -9,14 +9,14 @@ from pathlib import Path
 SECTION_CAPACITY = 1024
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class FirmwareSection:
     start_address: int
     data: bytes
     crc: int
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class FirmwareImage:
     path: Path
     sections: tuple[FirmwareSection, ...]

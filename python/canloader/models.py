@@ -10,7 +10,7 @@ EXTENDED_ID_MASK = 0x1FFFFFFF
 MAX_DATA_LENGTH = 8
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class CanFrame:
     can_id: int
     data: bytes = b""
@@ -34,7 +34,7 @@ class CanFrame:
         return len(self.data)
 
 
-@dataclass(slots=True)
+@dataclass
 class Device:
     net: int
     ecu: int
