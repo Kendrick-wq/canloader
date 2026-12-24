@@ -1628,7 +1628,7 @@
         </svg>
       </span>
       <div class="brand-copy">
-        <h1>PLC BMS 数据监控工具 <span class="brand-version" id="brand-version">v1.0.49</span></h1>
+        <h1>PLC BMS 数据监控工具 <span class="brand-version" id="brand-version">v1.1.0</span></h1>
         <p id="build-purpose">数据监控 · 参数配置 · 软件升级</p>
       </div>
       <div id="pms-readonly-banner" class="pms-readonly-banner" role="status" data-mode="pms" hidden>
@@ -1753,7 +1753,7 @@
     <span id="user-dialog-avatar" class="user-avatar user-avatar-lg" aria-hidden="true">user</span>
     <div><h2 id="user-dialog-title">用户管理</h2><p id="user-dialog-role" class="hint">普通用户</p></div>
   </div>
-  <p class="user-dialog-version"><span>工具版本</span><strong id="user-dialog-version">v1.0.49</strong></p>
+  <p class="user-dialog-version"><span>工具版本</span><strong id="user-dialog-version">v1.1.0</strong></p>
   <p class="user-dialog-project"><span>当前 PLC 工程</span><strong id="user-dialog-program">—</strong></p>
   <section id="user-dialog-admin" class="user-dialog-admin" data-level-two hidden>
     <h3>运行环境与维护</h3>
@@ -1972,6 +1972,8 @@
               <button class="outline" type="button" data-work-state="restore-discharge-limit" disabled>恢复放电限制</button>
               <button class="outline" type="button" data-work-state="software-reset" disabled>软件复位</button>
             </div>
+            <p id="limit-read-status" class="notice" role="status"></p>
+            <div id="limit-clusters" class="command-main-list" aria-label="BCMU limit states"></div>
             <p id="command-status" class="notice" role="status">连接 PLC 后可下发指令。</p>
           </section>
         </div>
@@ -2199,7 +2201,7 @@
         <option value="en">English</option>
       </select>
     </label>
-    <span class="status-item" id="footer-version-item"><span class="status-label">版本</span><strong id="footer-version">v1.0.49</strong></span>
+    <span class="status-item" id="footer-version-item"><span class="status-label">版本</span><strong id="footer-version">v1.1.0</strong></span>
     <span class="status-item"><span id="footer-connection-dot" class="status-dot" data-state="disconnected" aria-hidden="true"></span><strong id="footer-connection">未连接</strong></span>
     <span class="status-item" id="footer-device-item"><span class="status-label">设备</span><strong id="footer-device">未选择</strong></span>
     <span class="status-item" id="footer-template-item"><span class="status-label">模板</span><strong id="footer-template">未加载</strong></span>
@@ -2371,6 +2373,73 @@
   const networkNames = {0: 'BCMU', 1: 'BMU'};
   const transferLabels = {release:'CAN 驱动和脚本', dependencies:'Python 依赖', firmware:'HEX 固件'};
   const I18N_EN = Object.freeze({
+    '所有目标簇已回读确认': 'All target clusters confirmed',
+    '所有目标簇已处于目标状态': 'All target clusters already match',
+    '指令已发送，部分簇未确认': 'Command sent, confirmation incomplete',
+    '未收到有效的目标簇状态，未下发指令。': 'No valid target status was received. Command withheld.',
+    "当前 PLC 工程：": "Active PLC project:",
+    "0 个参数": "0 parameters",
+    "用户管理 / 管理员登录": "User Management / Administrator Login",
+    "选择 Excel 模板": "Select Excel Template",
+    "未知错误": "Unknown error",
+    "簇地址": "Cluster address",
+    "导出sheet名": "Export sheet name",
+    "信息名称": "Information name",
+    "主索引": "Main index",
+    "导出时间": "Export time",
+    "失败原因": "Failure reason",
+    "正在切换采集，显示最近的概览数据。": "Switching acquisition. Showing the latest overview data.",
+    "本轮未收到 CVOW（162）回包。": "No CVOW (162) reply was received.",
+    "同站多簇概览，详细报文按簇接收": "Multi-cluster overview. Detailed frames are received per cluster.",
+    "正在下载": "Writing",
+    "正在查询": "Reading",
+    "ADSC 查询超过等待时间。": "Timed out waiting for ADSC data.",
+    "CAN 维护环境尚未部署，请先在只读监控模式下检测并部署运行环境。": "The CAN maintenance environment is missing. Check and deploy it from read-only monitoring mode.",
+    "CAN 运行环境已经就绪，无需重复部署。": "The CAN runtime is ready.",
+    "PLC 未返回限制状态，请检测运行环境后重试。": "The PLC did not return limit status. Check the runtime environment and retry.",
+    "PLC 正在执行其他操作。": "The PLC is busy with another operation.",
+    "PLC 连接已变化，请重试。": "The PLC connection changed. Try again.",
+    "PMS GDS 依赖": "PMS GDS dependencies",
+    "release 包缺少 PCWE 工程。": "The release package does not contain a PCWE project.",
+    "主动查询未发送成功。": "Could not send the active query.",
+    "参数任务格式不正确。": "Invalid parameter operation format.",
+    "参数任务过大。": "The parameter operation is too large.",
+    "存储数据过大。": "The logging payload is too large.",
+    "导出数据格式不正确。": "Invalid export format.",
+    "导出数据过大。": "The export is too large.",
+    "已存在 PMS 工程备份，请先恢复 PMS 或清理旧备份。": "A PMS project backup exists. Restore PMS or remove the old backup first.",
+    "当前 PLC 工程没有配置 BESS4（站 24）。": "BESS4 (station 24) is not configured in the current PLC project.",
+    "当前不是 PMS 工程，不能执行切换。": "The active project does not support switching from PMS.",
+    "当前不是 PMS 监控模式。": "PMS monitoring mode is required.",
+    "当前为 PMS 监控模式，不能发送主动查询。": "Active queries are unavailable in PMS monitoring mode.",
+    "当前为 PMS 监控模式，不能发送工作状态指令。": "Work-state commands are unavailable in PMS monitoring mode.",
+    "当前为 PMS 监控模式，请先进入 CAN 维护模式再配置参数。": "Enter CAN maintenance mode before configuring parameters.",
+    "当前模板中没有所选参数段。": "The selected parameter segment is missing from the template.",
+    "找不到 PMS 工程备份。": "The PMS project backup could not be found.",
+    "数据存储尚未开始。": "Data logging has not started.",
+    "无效的异常规则。": "Invalid anomaly rule.",
+    "无法确认站 24 的 PLC 映射，请选择其他站点。": "The PLC mapping for station 24 could not be verified. Select another station.",
+    "无法解析 Excel 模板，请检查当前状态工作表。": "Could not parse the Excel template. Check the Current Status worksheet.",
+    "未知维护操作。": "Unknown maintenance operation.",
+    "模板文件为空或超过 4 MiB。": "The template is empty or exceeds 4 MiB.",
+    "模板文件内容不完整。": "The template file is incomplete.",
+    "模板文件名无效，只支持 .xls 或 .xlsx。": "Invalid template file name. Choose an .xls or .xlsx file.",
+    "模板文件过大。": "The template is too large.",
+    "模板请求格式不正确。": "Invalid template request format.",
+    "正在切换电池簇，请等实时接收就绪后再查询。": "Switching clusters. Wait for live reception before querying.",
+    "每次只能下载一段参数。": "Only one parameter segment can be written at a time.",
+    "耦合器已变化，请重新选择目标站。": "The coupler changed. Select the target station again.",
+    "请先加载 Excel 模板。": "Load an Excel template first.",
+    "请选择有效的 BCMU 指令和目标。": "Select a valid BCMU command and target.",
+    "请选择有效的模板参数段。": "Select a valid parameter segment.",
+    "请选择有效的比较条件。": "Select a valid comparison.",
+    "请选择站点 21、22、23 或 24。": "Select station 21, 22, 23, or 24.",
+    "采集文件尚未生成。": "The capture file has not been generated.",
+    "阈值必须是有效数字。": "The threshold must be a valid number.",
+    "现场配置了 BESS4，当前工具缺少四站 PLC 工程包。": "BESS4 is configured, but the four-station PLC project package is missing.",
+    "只支持 .xls 或 .xlsx 文件。": "Only .xls and .xlsx files are supported.",
+    "缺少 openpyxl 依赖，无法读取 .xlsx 文件。": "The openpyxl dependency is required to read .xlsx files.",
+    "缺少 xlrd 依赖，无法读取 .xls 文件。": "The xlrd dependency is required to read .xls files.",
     'PLC BMS 数据监控工具': 'PLC BMS Data Console',
     '帮助': 'Help',
     '部署包说明': 'Deployment Package',
@@ -3068,7 +3137,37 @@
     if (!text) return source;
     if (I18N_EN[text]) return I18N_EN[text];
     const rules = [
-      [/^已选择耦合器 (\d+)（(du\d)），后续操作只作用于该耦合器。$/, 'Selected coupler $1 ($2); subsequent operations apply only to this coupler.'],
+      [/^(所有目标簇已回读确认|所有目标簇已处于目标状态|指令已发送，部分簇未确认) · 已确认 (.+) · 未回读 (.+) · 状态未达目标 (.+)$/,
+        (_, title, confirmed, missing, unmatched) => I18N_EN[title] + ' · Confirmed ' + confirmed + ' · No report ' + missing + ' · State mismatch ' + unmatched],
+      [/^地址 (.+) · App (.+) · Boot (.+)$/, 'Address $1 · App $2 · Boot $3'],
+      [/^工作状态 · (.+)$/, (_, value) => 'Work state · ' + englishText(value)],
+      [/^… 已收 (\d+)\/(\d+) 项$/, '… received $1/$2'],
+      [/^[（(](\d+)\/(\d+) 项[）)]$/, '($1/$2 items)'],
+      [/^等待数据（(\d+) 项）$/, 'Waiting for data ($1 items)'],
+      [/^站 (\d+) CAN 发送超时（0xC414），设备查询失败。$/, 'Station $1 CAN transmit timeout (0xC414). Device query failed.'],
+      [/^正在接收 · (\d+) 个电池簇$/, 'Receiving · $1 clusters'],
+      [/^正在接收 · (.+)$/, (_, value) => 'Receiving · ' + englishText(value)],
+      [/^等待 (.+) 上报模板中定义的报文。$/, (_, value) => 'Waiting for ' + englishText(value) + ' to report template frames.'],
+      [/^CAN 采集暂不可用，正在重试。\s*(.+)$/, (_, error) => 'CAN acquisition unavailable; retrying. ' + englishText(error)],
+      [/^第 (\d+) 段$/, 'Segment $1'],
+      [/^(\d+) 段$/, '$1 segments'],
+      [/^已收 (\d+)\/(\d+) 项$/, 'Received $1/$2 items'],
+      [/^\[(.+)\] (.+)[（(](\d+)\/(\d+) 项[）)]$/, '[$1] $2 ($3/$4 items)'],
+      [/^(.+) … 已收 (\d+)\/(\d+) 项$/, '$1 … received $2/$3 items'],
+      [/^参数任务失败[：:]\s*(.+)$/, (_, error) => 'Parameter operation failed: ' + englishText(error)],
+      [/^指令下发失败[：:]\s*(.+)$/, (_, error) => 'Command failed: ' + englishText(error)],
+      [/^维护模式切换失败[：:]\s*(.+)$/, (_, error) => 'Could not switch maintenance mode: ' + englishText(error)],
+      [/^采集失败[：:]\s*(.+)$/, (_, error) => 'Capture failed: ' + englishText(error)],
+      [/^(.+) · (\d+) 个参数$/, (_, detail, count) => englishText(detail) + ' · ' + count + ' parameters'],
+      [/^CVOW 有效读数 (\d+) 项。$/, '$1 valid CVOW readings.'],
+      [/^已发现 (\d+) 台 · 本轮响应 (\d+) 台$/, '$1 discovered · $2 responded this round'],
+      [/^· (\d+) 台待确认$/, '· $1 awaiting confirmation'],
+      [/^PLC 查询退出码 (.+)$/, 'PLC query exit code $1'],
+      [/^无法移动 PMS 工程目录:\s*(.+)$/, 'Could not move the PMS project directory: $1'],
+      [/^运行环境缺少[：:]?\s*(.+?)(，请先下载依赖。)?$/, (_, names, suffix) => 'Missing runtime components: ' + names.split('、').map(englishText).join(', ') + (suffix ? '. Deploy dependencies first.' : '')],
+      [/^(.+) · 有数据$/, (_, source) => englishText(source) + ' · Data'],
+
+      [/^已选择耦合器 (\d+)（(bess[1-4]|du[2-4])），后续操作只作用于该耦合器。$/, 'Selected coupler $1 ($2); subsequent operations apply only to this coupler.'],
       [/^删除历史 IP (.+)$/, 'Delete saved IP $1'],
       [/^已导出 (\d+) 个 CSV 文件。$/, 'Exported $1 CSV file(s).'],
       [/^已读 (\d+) \/ (\d+) 段$/, 'Read $1 / $2 segments'],
@@ -3207,7 +3306,12 @@
       // Keep the selection for this page when storage is unavailable.
     }
     document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN';
-    for (const id of ['language-select', 'package-language', 'login-language']) byId(id).value = language;
+    for (const id of ['language-select', 'package-language', 'login-language']) {
+      const selector = byId(id);
+      selector.value = language;
+      const chinese = Array.from(selector.options).find(option => option.value === 'zh');
+      if (chinese) chinese.textContent = language === 'en' ? 'Chinese' : '中文';
+    }
     if (languageObserver) languageObserver.disconnect();
     if (template.state === 'ready') {
       renderDataOverview(template.data);
@@ -3683,7 +3787,7 @@
     if (!maintenanceMode && name === 'command') return;
     const viewing = canPollLive();
     dataView = name;
-    if (name !== 'overview' && allClustersSelected) {
+    if (name === 'detail' && allClustersSelected) {
       allClustersSelected = false;
       byId('data-cluster').value = String(clusterAddress);
       renderCurrentDevice();
@@ -4451,7 +4555,7 @@
   }
   function canPollLive() {
     return activeModule === 'data' && template.state === 'ready' && !overviewStopping
-      && (dataView === 'detail' || (dataView === 'overview' && overviewQueryActive));
+      && (['detail', 'command'].includes(dataView) || (dataView === 'overview' && overviewQueryActive));
   }
   function releaseClusterView() {
     if (!filteredMega || connection?.project !== 'mega' || connection.pms_mode) return;
@@ -4477,6 +4581,9 @@
     if (!canPollLive()) return;
     if (maintenanceJobRunning) return scheduleLive(1000);
     if (connection.state !== 'connected') {
+      limitSnapshot = null;
+      limitReadError = 'SSH';
+      updateWorkStateButtons();
       if (allClustersSelected) renderClusterSummary();
       applyLiveValues({});
       setLiveStatus('连接 PLC 并查询设备后开始读取 CAN 报文。');
@@ -4490,8 +4597,12 @@
     const refresh = measurementRefresh;
     const queryRevision = overviewQueryRevision;
     const bus = connection?.bus;
-    const view = allClustersSelected ? 'summary' : dataView;
-    const sameView = () => view === (allClustersSelected ? 'summary' : dataView);
+    const liveView = () => dataView === 'command' && connection.project === 'mega'
+      ? (allClustersSelected ? 'command-summary' : 'command')
+      : allClustersSelected ? 'summary' : dataView === 'command' ? 'overview' : dataView;
+    const view = liveView();
+    const summaryView = view === 'summary' || view === 'command-summary';
+    const sameView = () => view === liveView();
     let nextPoll = refreshInterval();
     const current = () => canPollLive() && clusterAddress === address
       && sameView() && bus === connection?.bus && template.data?.token === token
@@ -4512,8 +4623,14 @@
         setLiveStatus('请先选择一个耦合器。');
         return;
       }
+      if (dataView === 'command') {
+        const valid = result.state === 'ready';
+        limitSnapshot = valid ? {context: limitContext(), at: Date.now(), values: result.limits ?? {}} : null;
+        limitReadError = result.state === 'failed' ? (result.error || 'CAN') : '';
+        updateWorkStateButtons();
+      }
       const values = result.values ?? {};
-      if (view === 'summary') renderClusterSummary(result.summary);
+      if (summaryView) renderClusterSummary(result.summary);
       else applyLiveValues(values);
       const clusterOptions = byId('data-cluster').options;
       for (const option of clusterOptions) {
@@ -4530,7 +4647,7 @@
         starting: Object.keys(values).length ? '正在切换采集，显示最近的概览数据。' : '正在打开 PLC 的 CAN 接收通道…',
         unavailable: 'PLC 的 CAN 接收接口暂未就绪。',
         'can-tx-timeout': `站 ${result.station ?? bus} CAN 发送超时（0xC414），设备查询失败。`,
-        ready: view === 'summary' ? (Object.keys(result.summary ?? {}).length
+        ready: summaryView ? (Object.keys(result.summary ?? {}).length
           ? `正在接收 · ${Object.keys(result.summary).length} 个电池簇` : '等待电池簇概览数据。')
           : Object.keys(values).length ? `正在接收 · ${clusterLabel(address)}`
           : `等待 ${clusterLabel(address)} 上报模板中定义的报文。`,
@@ -4539,7 +4656,12 @@
       setLiveStatus(messages[result.state] ?? '等待 CAN 数据。');
     } catch (error) {
       if (current()) {
-        if (view === 'summary') renderClusterSummary();
+        if (dataView === 'command') {
+          limitSnapshot = null;
+          limitReadError = error.message;
+          updateWorkStateButtons();
+        }
+        if (summaryView) renderClusterSummary();
         applyLiveValues({});
         setLiveStatus('读取 CAN 数据失败，正在重试。');
       }
@@ -4558,9 +4680,52 @@
       && !['running', 'cancelling', 'unknown'].includes(upgradeState)
       && !['starting', 'running'].includes(captureState.state);
   }
+  const workLimitBits = {
+    'release-charge-limit': [2, false], 'restore-charge-limit': [2, true],
+    'release-discharge-limit': [1, false], 'restore-discharge-limit': [1, true],
+  };
+  let limitSnapshot = null;
+  let limitReadError = "";
+  const limitContext = () => JSON.stringify([connection.address, connection.project, connection.bus, connection.program_name]);
+
+  function limitActionAvailable(action) {
+    if (!workLimitBits[action]) return true;
+    if (!limitSnapshot || limitSnapshot.context !== limitContext() || Date.now() - limitSnapshot.at > refreshInterval() * 2 + 4000) return false;
+    const [bit, enabled] = workLimitBits[action];
+    const destination = byId('command-destination').value;
+    const values = destination === 'broadcast' ? Object.values(limitSnapshot.values)
+      : [limitSnapshot.values[destination]];
+    return values.some(value => Number.isInteger(value) && Boolean(value & bit) !== enabled);
+  }
+
+  function renderLimitStates() {
+    if (dataView !== 'command') return;
+    const en = language === 'en';
+    const values = limitSnapshot?.context === limitContext() && Date.now() - limitSnapshot.at <= refreshInterval() * 2 + 4000
+      ? limitSnapshot.values : {};
+    const status = byId('limit-read-status');
+    status.textContent = workStatePending
+      ? (en ? 'Waiting for 108/2 readback…' : '正在回读 108/2…')
+      : limitReadError
+        ? (en ? 'Readback failed · ' : '回读失败 · ') + limitReadError
+        : Object.keys(values).length ? (en ? 'Latest periodic 108/2 report' : '最新 108/2 周期上报')
+          : (en ? 'Waiting for periodic BCMU reports' : '等待 BCMU 周期上报');
+    const list = byId('limit-clusters');
+    list.replaceChildren(...Object.entries(values).map(([id, value]) => {
+      const item = document.createElement('span');
+      const raw = '0x' + value.toString(16).toUpperCase().padStart(4, '0');
+      const state = (bit) => value & bit ? (en ? 'enabled' : '已启用') : (en ? 'released' : '已解除');
+      item.textContent = en
+        ? 'Cluster ' + id + ' · ' + raw + ' · Charge ' + state(2) + ' · Discharge ' + state(1)
+        : id + ' 簇 · ' + raw + ' · 充电限制' + state(2) + ' · 放电限制' + state(1);
+      return item;
+    }));
+  }
+
   function updateWorkStateButtons() {
+    renderLimitStates();
     const available = workStateAvailable();
-    for (const button of document.querySelectorAll('[data-work-state]')) button.disabled = !available;
+    for (const button of document.querySelectorAll('[data-work-state]')) button.disabled = !available || !limitActionAvailable(button.dataset.workState);
     byId('command-destination').disabled = workStatePending;
     const status = byId('command-status');
     if (connection.state !== 'connected') {
@@ -5182,10 +5347,13 @@
     const addressBefore = connection.address;
     const bus = connection.bus;
     if (!await confirmOperation('确认下发指令', `${actionLabel} · ${targetLabel}`)) return;
-    if (!workStateAvailable() || connection.bus !== bus || connection.address !== addressBefore || (fromParameters && address !== clusterAddress)) return;
+    if (!workStateAvailable() || !limitActionAvailable(action) || connection.bus !== bus || connection.address !== addressBefore || (fromParameters && address !== clusterAddress)) return;
     const status = byId(fromParameters ? 'params-status' : 'command-status');
     status.dataset.state = 'sending';
-    status.textContent = '正在下发指令…';
+    const isLimit = Boolean(workLimitBits[action]);
+    status.textContent = isLimit
+      ? (language === 'en' ? 'Checking targets and waiting for fresh BCMU reports…' : '正在核对目标并等待 BCMU 新报文回读…')
+      : '正在下发指令…';
     workStatePending = true;
     updateParameterButtons();
     try {
@@ -5194,7 +5362,23 @@
         body: JSON.stringify({bus, action, address}),
       });
       const result = await response.json();
-      if (!response.ok || result.state !== 'sent') throw new Error(result.error || 'CAN 模块未确认接收指令。');
+      if (!response.ok) throw new Error(result.error || 'CAN 模块未确认接收指令。');
+      if (isLimit) {
+        const confirmed = (result.confirmed ?? []).join(', ') || '—';
+        const missing = (result.missing ?? []).join(', ') || '—';
+        const unmatched = (result.unmatched ?? []).join(', ') || '—';
+        const success = result.state === 'confirmed' || result.state === 'already';
+        status.dataset.state = success ? 'sent' : 'failed';
+        if (result.state === 'unavailable') {
+          status.textContent = '未收到有效的目标簇状态，未下发指令。';
+        } else {
+          const title = result.state === 'already' ? '所有目标簇已处于目标状态'
+            : success ? '所有目标簇已回读确认' : '指令已发送，部分簇未确认';
+          status.textContent = `${title} · 已确认 ${confirmed} · 未回读 ${missing} · 状态未达目标 ${unmatched}`;
+        }
+        return;
+      }
+      if (result.state !== 'sent') throw new Error(result.error || 'CAN 模块未确认接收指令。');
       if (action === 'software-reset' && (address === null || address === clusterAddress)) {
         parameterConfigEntered = false;
         parameterConfigFailed = false;
@@ -5556,7 +5740,13 @@
           const banks = Object.entries(result.banks ?? {}).filter(([, bank]) => bank.expected).map(([index, bank]) => `${index} ${bank.received}/${bank.expected}`).join('、');
           const adsc = `ADSC ${result.length - missing}/${result.length}${banks ? `（${banks}）` : ''}，查询 ${result.attempts} 次${missing ? '，未收齐，保留上次读数' : ''}。`;
           const cvow = result.cvowFrames ? `CVOW 有效读数 ${result.cvowValid} 项。` : '本轮未收到 CVOW（162）回包。';
-          showToast(`${adsc}${cvow}`);
+          if (language === 'en') {
+            const stats = `ADSC ${result.length - missing}/${result.length}${banks ? ' (' + banks.replaceAll('、', ', ') + ')' : ''}, ${result.attempts} requests`;
+            const cvowResult = result.cvowFrames ? `${result.cvowValid} valid CVOW readings.` : 'No CVOW (162) reply was received.';
+            showToast(stats + (missing ? ', incomplete; previous readings retained. ' : '. ') + cvowResult);
+          } else {
+            showToast(`${adsc}${cvow}`);
+          }
         } else {
           showToast(isMeasurement ? '已请求 ADSC 和 CVOW，正在等待数据更新。'
             : `主索引 ${mainIndex} 已发起主动查询，正在等待数据更新。`);
@@ -7140,6 +7330,7 @@
     if (id !== 'command-destination') select.addEventListener('change', changeCluster);
   }
   byId('command-destination').add(new Option('广播 · 所有电池簇', 'broadcast'));
+  byId('command-destination').addEventListener('change', updateWorkStateButtons);
   for (const button of document.querySelectorAll('[data-work-state]')) button.addEventListener('click', sendWorkState);
   new ResizeObserver(([entry]) => {
     byId('params-sticky').style.setProperty('--params-sticky-top', `${entry.target.offsetHeight}px`);

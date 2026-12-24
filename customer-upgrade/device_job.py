@@ -51,6 +51,53 @@ class DriverInstallRequired(RuntimeError):
     pass
 
 
+LIMIT_BITS = {"release-charge-limit": (2, False), "restore-charge-limit": (2, True),
+              "release-discharge-limit": (1, False), "restore-discharge-limit": (1, True)}
+
+
+def sample_limit_states(can, seconds):
+    """Read fresh BCMU OD 108/2 reports from the selected CAN bus."""
+    states = {}
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        frame = can.wait_for_frame(min(0.2, max(0, deadline - time.monotonic())))
+        if frame is None or not frame.extended or frame.remote:
+            continue
+        can_id, data = frame.can_id, frame.data
+        address = (can_id >> 16) & 255
+        if (not 80 <= address <= 88 or can_id & 0x1F00FFFF != 0x0C00FF6C
+                or len(data) < 4 or (len(data) - 2) % 2):
+            continue
+        count, start = data[0] & 7, data[1]
+        if count * 2 != len(data) - 2 or not start <= 2 < start + count:
+            continue
+        offset = 2 + 2 * (2 - start)
+        value = int.from_bytes(data[offset:offset + 2], "little")
+        if value != 0xFFFF:
+            states[address] = value
+    return states
+
+
+def limit_command(can, action, address, frame):
+    before = sample_limit_states(can, 4)
+    if action == "limit-status":
+        return {"state": "observed", "limits": before}
+    bit, enabled = LIMIT_BITS[action]
+    targets = sorted(before) if address is None else [address]
+    if not targets or any(target not in before for target in targets):
+        return {"state": "unavailable", "limits": before, "confirmed": [], "missing": targets}
+    if all(bool(before[target] & bit) == enabled for target in targets):
+        return {"state": "already", "limits": before, "confirmed": targets}
+    can.send(frame, timeout=3.0)
+    can.drain_frames()
+    after = sample_limit_states(can, 6)
+    missing = [target for target in targets if target not in after]
+    unmatched = [target for target in targets if target in after and bool(after[target] & bit) != enabled]
+    confirmed = [target for target in targets if target not in missing and target not in unmatched]
+    return {"state": "unconfirmed" if missing or unmatched else "confirmed",
+            "limits": after, "confirmed": confirmed, "missing": missing, "unmatched": unmatched}
+
+
 @contextmanager
 def exclusive(path):
     with path.open("a+b") as lock:
@@ -739,18 +786,24 @@ def main():
         from canloader.work_state import BROADCAST, work_state_frame
 
         address = None if args.destination == BROADCAST else args.destination
-        frame = work_state_frame(args.work_state, address)
+        inspect_limits = args.work_state == "limit-status" or args.work_state in LIMIT_BITS
+        frame = None if args.work_state == "limit-status" else work_state_frame(args.work_state, address)
         with exclusive(ROOT / "web-upgrade.lock"), exclusive(ROOT / "upgrade.lock"):
             can = PlcGdsCan(logging.getLogger("bcmu-work-state"), prefix=args.prefix)
             try:
-                if (release / "canloader/selected_history").is_file():
-                    can.start(receive=False)
-                else:
+                if inspect_limits:
                     can.start()
-                can.send(frame, timeout=3.0)
+                    can.drain_frames()
+                    result = limit_command(can, args.work_state, address, frame)
+                else:
+                    if (release / "canloader/selected_history").is_file():
+                        can.start(receive=False)
+                    else:
+                        can.start()
+                    can.send(frame, timeout=3.0)
             finally:
                 can.close()
-        print("WORK_STATE_SENT", flush=True)
+        print(json.dumps(result) if inspect_limits else "WORK_STATE_SENT", flush=True)
     elif args.params:
         job_id = args.params
         if not re.fullmatch(r"[0-9a-f]{16,32}", job_id):

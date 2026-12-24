@@ -208,7 +208,7 @@ def attach_english(data: dict[str, Any]) -> None:
             return False
         row['nameEn'] = entry['en']
         description = row.get('description', '')
-        if description != entry.get('descriptionKey', ''):
+        if description != entry.get('descriptionKey', '') and description not in entry.get('descriptionAliases', ()):
             return False
         if description:
             row['descriptionEn'] = catalog['descriptions'][description]

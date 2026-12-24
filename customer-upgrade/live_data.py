@@ -146,6 +146,7 @@ class CanFeed:
         self.state = "starting"
         self.error = ""
         self.values = {}
+        self.limit_values = {}
         self.measurement_reset_at = {}
         Thread(target=self.run, args=(command,), daemon=True, name="can-data-stream").start()
 
@@ -154,6 +155,7 @@ class CanFeed:
         with self.lock:
             channel = self.channel
             self.values.clear()
+            self.limit_values.clear()
         if channel is not None:
             self._stop_channel(channel)
 
@@ -189,12 +191,15 @@ class CanFeed:
             result = {"state": self.state, "error": self.error, "clusters": sorted(self.values),
                       "values": {key: {"text": text}
                                  for key, (text, received) in self.values.get(address, {}).items()}}
+            result["limits"] = {source: value for source, (value, _) in self.limit_values.items()}
             if summary and self.overview is None:
+                # Delta batches omit unchanged values. The PLC expires fields
+                # based on actual CAN reception and reports them in "expired".
                 result["summary"] = {
-                    source: {key: value for key, (value, seen) in fields.items()
-                             if key in SUMMARY_FIELDS and now - seen <= 30}
+                    source: {key: value for key, (value, _) in fields.items()
+                             if key in SUMMARY_FIELDS}
                     for source, fields in self.values.items()
-                    if any(now - seen <= 30 for _, seen in fields.values())
+                    if fields.keys() & SUMMARY_FIELDS
                 }
         if self.overview is not None:
             brief = self.overview.snapshot(address, now)
@@ -258,11 +263,21 @@ class CanFeed:
                 if batch.get("filter") or batch.get("first_frame"):
                     logging.info("CAN cluster stream: %s", batch.get("filter") or batch["first_frame"])
                 updated = []
+                limits = {}
                 now = time.monotonic()
                 if self.overview is not None and not self.stopped.is_set():
                     self.overview.update(self.index, batch.get("overview", ()), now)
                 for can_id, data in batch["frames"]:
-                    result = decode_frame(self.index, can_id, bytes.fromhex(data))
+                    payload = bytes.fromhex(data)
+                    if can_id & 0x1E00FFFF == 0x0C00FF6C and len(payload) >= 4:
+                        key = telemetry_key(can_id, payload)
+                        if key is not None:
+                            source, _, start, count = key
+                            if count * 2 == len(payload) - 2 and start <= 2 < start + count:
+                                offset = 2 + 2 * (2 - start)
+                                value = int.from_bytes(payload[offset:offset + 2], "little")
+                                limits[source] = (value, now)
+                    result = decode_frame(self.index, can_id, payload)
                     if result is not None:
                         updated.append(result)
                 with self.lock:
@@ -274,11 +289,14 @@ class CanFeed:
                         self._stop_channel(channel)
                         continue
                     for address, main, start, count in batch.get("expired", []):
+                        if main == 108 and start <= 2 < start + count:
+                            self.limit_values.pop(address, None)
                         fields = self.values.get(address, {})
                         for sub in range(start, start + count):
                             fields.pop(f"{main}:{sub}", None)
                         if not fields:
                             self.values.pop(address, None)
+                    self.limit_values.update(limits)
                     self.last_batch = now
                     self.state = ("starting" if self.overview is not None and not self.filter_ready
                                   else "ready" if batch["ready"] else "unavailable")
@@ -301,6 +319,7 @@ class CanFeed:
         finally:
             with self.lock:
                 self.values.clear()
+                self.limit_values.clear()
                 self.channel = None
             if channel is not None:
                 channel.close()
