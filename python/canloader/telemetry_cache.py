@@ -5,6 +5,8 @@ import os
 import select
 import time
 
+TELEMETRY_STALE_SECONDS = 180
+
 OVERVIEW_MAINS = frozenset({50, 51, 52, 53, 80, 82, 83, 84, 89, 90, 93, 245})
 
 
@@ -49,7 +51,7 @@ class DeltaStream:
         frames, expired = [], list(self.evicted)
         self.evicted.clear()
         for key, (value, sent, seen) in list(self.cache.items()):
-            if now - seen >= 30:
+            if now - seen >= TELEMETRY_STALE_SECONDS:
                 del self.cache[key]
                 if sent is not None:
                     expired.append(key)

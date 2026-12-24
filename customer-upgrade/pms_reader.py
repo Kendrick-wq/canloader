@@ -27,6 +27,11 @@ INPUTS = (
     "Arp.Plc.Eclr/Connector2.arrInputPD4",
 )
 CAPTURE_DIR = Path("/opt/canloader/captures")
+COLLECT_WINDOW_TIMEOUT_SECONDS = 90
+COLLECT_SETTLE_SECONDS = 2
+COLLECT_ABSENCE_SECONDS = 8
+# Second banks that are legitimately absent on batteries with fewer cells or modules.
+OPTIONAL_BANK_MAINS = frozenset({61, 86, 88, 161})
 
 
 def decode_pd(raw: bytes, header: int = 6):
@@ -53,17 +58,18 @@ class Reader:
     def __init__(self, station=None):
         self.station = station
         self.previous_station_input = None
+        self.collection_inputs = {}
         self.channel = grpc.insecure_channel("unix:/run/plcnext/grpc.sock")
         self.stub = data_access_grpc.IDataAccessServiceStub(self.channel)
 
-    def read(self, names=INPUTS):
+    def read(self, names=INPUTS, timeout=5, *, fresh=False):
         if self.station:
             index = self.station[-1]
             names = (f"Arp.Plc.Eclr/MainProgram.arrInputPD_BSMU{index}",
                      f"Arp.Plc.Eclr/Bess{index}_AR_Valid",
                      f"Arp.Plc.Eclr/Bess{index}_CanMaster1_SM_IOPS")
         reply = self.stub.Read(
-            data_access.IDataAccessServiceReadRequest(portNames=list(names)), timeout=5
+            data_access.IDataAccessServiceReadRequest(portNames=list(names)), timeout=timeout
         )
         if self.station:
             items = reply._ReturnValue
@@ -83,6 +89,8 @@ class Reader:
                 self.previous_station_input = None
                 raise RuntimeError(f"{self.station}: expected 64-byte CAN input")
             previous, self.previous_station_input = self.previous_station_input, raw
+            if fresh and (previous is None or raw == previous):
+                return []
             if check_for_changes and (previous is None or raw == previous or raw[0] & 3
                                       or raw[1] & 8 or not 1 <= raw[2] <= 19):
                 return []
@@ -93,6 +101,11 @@ class Reader:
             if item.Error != 0 or not item.Value.HasField("ArrayValue"):
                 continue
             raw = bytes(element.Uint8Value & 0xFF for element in item.Value.ArrayValue.ArrayElements)
+            if fresh:
+                previous = self.collection_inputs.get(name)
+                self.collection_inputs[name] = raw
+                if previous is None or raw == previous:
+                    continue
             frames.extend(decode_pd(raw, 6))
         return frames
 
@@ -116,6 +129,64 @@ def telemetry(reader):
             print(json.dumps({"error": str(exc)}), flush=True)
             return
         time.sleep(0.05)
+
+
+def collect_window(reader, address, main, widths):
+    """Collect only the requested cluster and fields from PMS input."""
+    frames = {}
+    started = time.monotonic()
+    deadline = started + COLLECT_WINDOW_TIMEOUT_SECONDS
+    reader.read((INPUTS[0],), fresh=True)  # Establish the starting PMS process image.
+    unique_widths = set(widths.values())
+    uniform_width = next(iter(unique_widths)) if len(unique_widths) == 1 else None
+    # The template describes protocol maximums. Batteries only report the
+    # channels actually fitted, so every main index is bounded by its highest
+    # observed subindex instead of the template maximum.
+    template_highest = max(widths)
+    last_new = None
+    while True:
+        now = time.monotonic()
+        if frames:
+            highest = max(frames)
+            contiguous = all(sub in frames for sub in range(highest + 1))
+            # Reaching the template maximum is unambiguous. A shorter range
+            # settles briefly so a late higher subindex can extend it.
+            if contiguous and (highest == template_highest or now - last_new >= COLLECT_SETTLE_SECONDS):
+                break
+        elif main in OPTIONAL_BANK_MAINS and now - started >= COLLECT_ABSENCE_SECONDS:
+            break  # This battery does not have the optional second bank.
+        remaining = deadline - now
+        if remaining <= 0:
+            break
+        try:
+            batch = reader.read((INPUTS[0],), timeout=min(5, remaining), fresh=True)
+        except grpc.RpcError as exc:
+            if exc.code() != grpc.StatusCode.DEADLINE_EXCEEDED:
+                raise
+            continue
+        for can_id, extended, payload in batch:
+            if (not extended or can_id & 0x1EFF00FF != (0x0C000000 | (address << 16) | main)
+                    or (can_id >> 8) & 255 != 255 or len(payload) < 3):
+                continue
+            count, start = payload[0] & 7, payload[1]
+            offset = 2
+            for sub in range(start, start + count):
+                width = widths.get(sub, uniform_width)
+                if width is None or offset + width > len(payload):
+                    break
+                if sub in widths and sub not in frames:
+                    frames[sub] = [can_id, (bytes((0xC1, sub)) + payload[offset:offset + width]).hex()]
+                    last_new = time.monotonic()
+                offset += width
+        time.sleep(0.01)
+    if frames:
+        targets = list(range(max(frames) + 1))
+    elif main in OPTIONAL_BANK_MAINS:
+        targets = []
+    else:
+        targets = sorted(widths)
+    return {"frames": list(frames.values()), "missing": [sub for sub in targets if sub not in frames],
+            "subs": targets}
 
 
 def capture(reader, seconds):
@@ -179,11 +250,17 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--station", choices=("bess1", "bess2", "bess3", "bess4"))
     parser.add_argument("--capture", type=float)
+    parser.add_argument("--collect-window")
     parser.add_argument("--seconds", type=float, default=0)
     args = parser.parse_args()
     reader = Reader(args.station)
     try:
-        if args.capture is not None:
+        if args.collect_window:
+            request = json.loads(args.collect_window)
+            widths = {int(sub): width for sub, width in request["widths"].items()}
+            print(json.dumps(collect_window(reader, request["address"], request["main"], widths),
+                             separators=(",", ":")), flush=True)
+        elif args.capture is not None:
             seconds = max(0.5, min(60.0, args.capture))
             print(json.dumps(capture(reader, seconds), separators=(",", ":")), flush=True)
         else:

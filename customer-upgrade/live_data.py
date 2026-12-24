@@ -9,7 +9,7 @@ from threading import Event, Lock, Thread
 import time
 
 from canloader.telemetry import ADSC_INDICES, telemetry_key
-from canloader.telemetry_cache import OVERVIEW_MAINS
+from canloader.telemetry_cache import OVERVIEW_MAINS, TELEMETRY_STALE_SECONDS
 
 
 INTEGER_TYPE = re.compile(r"([USiI])(8|16|32|64)(?:R)?", re.I)
@@ -90,38 +90,44 @@ class OverviewCache:
 
     def update(self, index, frames, now):
         entries = []
-        sources = set()
-        for can_id, data in frames:
+        sources = {}
+        for can_id, data, *metadata in frames:
+            # New readers include CAN reception age. Older readers omit it.
+            age = metadata[0] if metadata else 0
+            seen = now - max(0, age)
             if can_id & 255 in OVERVIEW_MAINS:
                 payload = bytes.fromhex(data)
                 key = telemetry_key(can_id, payload)
                 if key is None:
                     continue
-                sources.add(key[0])
+                sources[key[0]] = max(seen, sources.get(key[0], seen))
                 decoded = decode_frame(index, can_id, payload)
                 if decoded is not None:
-                    entries.append(decoded)
+                    entries.append((*decoded, seen))
         with self.lock:
-            self.seen_clusters.update(dict.fromkeys(sources, now))
-            for address, values in entries:
-                self.values.setdefault(address, {}).update(
-                    (key, (value, now)) for key, value in values.items())
+            for address, seen in sources.items():
+                self.seen_clusters[address] = max(seen, self.seen_clusters.get(address, seen))
+            for address, values, seen in entries:
+                fields = self.values.setdefault(address, {})
+                for key, value in values.items():
+                    if key not in fields or seen >= fields[key][1]:
+                        fields[key] = (value, seen)
 
     def snapshot(self, address, now):
         with self.lock:
             return {key: {"text": value} for key, (value, seen) in self.values.get(address, {}).items()
-                    if now - seen <= 3}
+                    if now - seen < TELEMETRY_STALE_SECONDS}
 
     def clusters(self, now):
         with self.lock:
-            return {address for address, seen in self.seen_clusters.items() if now - seen <= 3}
+            return {address for address, seen in self.seen_clusters.items() if now - seen < TELEMETRY_STALE_SECONDS}
 
     def summary(self, now):
         with self.lock:
             return {
                 address: {key: value for key, (value, seen) in self.values.get(address, {}).items()
-                          if key in SUMMARY_FIELDS and now - seen <= 3}
-                for address, seen in self.seen_clusters.items() if now - seen <= 3
+                          if key in SUMMARY_FIELDS and now - seen < TELEMETRY_STALE_SECONDS}
+                for address, seen in self.seen_clusters.items() if now - seen < TELEMETRY_STALE_SECONDS
             }
 
 

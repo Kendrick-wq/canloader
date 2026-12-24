@@ -6,7 +6,7 @@ import os
 import time
 
 from .models import CanFrame
-from .telemetry_cache import DeltaStream, OVERVIEW_MAINS, telemetry_key
+from .telemetry_cache import DeltaStream, OVERVIEW_MAINS, TELEMETRY_STALE_SECONDS, telemetry_key
 
 
 FIRST_ADDRESS = 0x50
@@ -153,8 +153,8 @@ def main():
             now = time.monotonic()
             if OVERVIEW_VIEW and address is not None and now >= overview_deadline:
                 # Republish fresh overview frames even when their values stay constant.
-                overview = [[can_id, data.hex()] for key, ((can_id, data), _, seen) in stream.cache.items()
-                            if key[1] in OVERVIEW_MAINS and now - seen < 8]
+                overview = [[can_id, data.hex(), max(0, now - seen)] for key, ((can_id, data), _, seen) in stream.cache.items()
+                            if key[1] in OVERVIEW_MAINS and now - seen < TELEMETRY_STALE_SECONDS]
                 print(json.dumps({"ready": True, "frames": [], "overview": overview}), flush=True)
                 overview_deadline = now + 1
             frame = can.wait_for_frame(0.1 if OVERVIEW_VIEW else 0.2)

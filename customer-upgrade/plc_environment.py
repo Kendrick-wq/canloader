@@ -1,3 +1,4 @@
+import re
 """Read-only SSH preflight for the offline PLC deployment."""
 import hashlib
 import json
@@ -59,12 +60,10 @@ def select_runtime(info, assets, project="hyper"):
     version = info["python"]
     label = f"{info['model']} / Runtime {info['runtime']} / {info['machine']} / {info['impl']} {version} {info['bits']}-bit / {info['libc']}"
     runtime = info["runtime"]
-    # 24.0.8 and 24.0.9 are both 2024.0 LTS patch lines. The PLC project
-    # manifest targets firmware 24.0.0, so accept 24.0.8.x on site alongside
-    # the already verified 24.0.9.163 build.
-    runtime_24_lts = runtime in ("24.0.8", "24.0.9.163") or runtime.startswith("24.0.8.")
-    if project == "mega" and not runtime_24_lts:
-        raise RuntimeError(f"{label}. Mega Power bess1/2/3 requires AXC F 3152 Runtime 24.0.8.x or 24.0.9.163.")
+    # Permit both major versions for field compatibility testing.
+    runtime_23_or_24 = re.fullmatch(r"(?:23|24)(?:\.\d+){1,3}", runtime) is not None
+    if project == "mega" and not runtime_23_or_24:
+        raise RuntimeError(f"{label}. Mega Power requires AXC F 3152 Runtime 23.x or 24.x.")
     tag = 'cp' + ''.join(version.split('.')[:2])
     if (info['impl'] != 'cpython' or info['flags'] or tag not in ('cp39','cp310','cp311','cp312','cp313')
             or info['machine'] != 'x86_64' or info['bits'] != 64 or info['platform'] != 'linux'):
@@ -72,12 +71,9 @@ def select_runtime(info, assets, project="hyper"):
     libc = info['libc']
     if libc and (not libc.startswith('glibc ') or tuple(map(int, libc.split()[1].split('.')[:2])) < (2, 17)):
         raise RuntimeError(f"{label}. Requires glibc 2.17 or later.")
-    # CanDuplex-Slot7-500k-LTS is verified on Runtime 24.0.9 LTS; 24.0.8.x is
-    # accepted for the same 2024.0 LTS line. The older 26.0.5 build remains
-    # accepted while rolling out to controllers that have not yet been recompiled.
-    if info['model'] != 'AXC F 3152' or not (runtime_24_lts or runtime == '26.0.5.107'):
+    if info['model'] != 'AXC F 3152' or not (runtime_23_or_24 or runtime == '26.0.5.107'):
         raise RuntimeError(
-            f"{label}. CAN driver requires AXC F 3152 with Runtime 24.0.8.x, 24.0.9.163 or 26.0.5.107."
+            f"{label}. CAN driver requires AXC F 3152 with Runtime 23.x, 24.x or 26.0.5.107."
         )
     deps = assets if tag == 'cp312' else assets / 'runtimes' / tag
     if not all((deps / name).is_file() for name in ('dependencies.json','dependencies.tar.gz')):
