@@ -1383,7 +1383,7 @@ class LocalServer(ThreadingHTTPServer):
             return result
 
     def send_work_state(self, action, address, bus=None):
-        frame = work_state_frame(action, address)
+        frame = None if action == "limit-status" else work_state_frame(action, address)
         device = self.device
         if device is not None and device.pms_mode:
             raise RuntimeError("当前为 PMS 监控模式，不能发送工作状态指令。")
@@ -1396,13 +1396,20 @@ class LocalServer(ThreadingHTTPServer):
             self.check_station(device, bus)
             self.parameter_busy = True
         try:
-            destination = (frame.can_id >> 8) & 0xFF
+            destination = 255 if frame is None else (frame.can_id >> 8) & 0xFF
             command = (f"python3 -B {quote(REMOTE + '/runtime/device_job.py')} "
                        f"--work-state {quote(action)} --destination {destination} --release {status['release']} "
                        f"--prefix {quote(device.can_prefix)}")
             _, stdout, stderr = device.client.exec_command(command, timeout=20)
             output = stdout.read().decode(errors="replace")
             error = stderr.read().decode(errors="replace")
+            if action != "software-reset":
+                for line in reversed(output.splitlines()):
+                    if line.startswith("{"):
+                        result = json.loads(line)
+                        if isinstance(result, dict) and "limits" in result:
+                            return result
+                raise RuntimeError(error.strip() or "PLC 未返回限制状态，请检测运行环境后重试。")
             if "WORK_STATE_SENT" not in output.splitlines():
                 raise RuntimeError(error.strip() or "CAN 模块未确认接收指令。")
             return {"state": "sent", "action": action, "address": address}
@@ -2077,7 +2084,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Invalid BCMU work-state request.")
                 data = json.loads(self.rfile.read(size))
                 action, address = data["action"], data["address"]
-                work_state_frame(action, address)
+                if action != "limit-status" or address is not None:
+                    work_state_frame(action, address)
             except (KeyError, TypeError, ValueError):
                 return self.send_json(400, {"error": "请选择有效的 BCMU 指令和目标。"})
             try:

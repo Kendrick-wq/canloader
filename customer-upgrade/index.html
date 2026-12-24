@@ -4558,9 +4558,53 @@
       && !['running', 'cancelling', 'unknown'].includes(upgradeState)
       && !['starting', 'running'].includes(captureState.state);
   }
+  const workLimitBits = {
+    'release-charge-limit': [2, false], 'restore-charge-limit': [2, true],
+    'release-discharge-limit': [1, false], 'restore-discharge-limit': [1, true],
+  };
+  let limitSnapshot = null;
+  let limitPollPending = false;
+  const limitContext = () => JSON.stringify([connection.address, connection.project, connection.bus, connection.program_name]);
+
+  function limitActionAvailable(action) {
+    if (!workLimitBits[action]) return true;
+    if (limitPollPending || !limitSnapshot || limitSnapshot.context !== limitContext() || Date.now() - limitSnapshot.at > 14000) return false;
+    const [bit, enabled] = workLimitBits[action];
+    const destination = byId('command-destination').value;
+    const values = destination === 'broadcast' ? Object.values(limitSnapshot.values)
+      : [limitSnapshot.values[destination]];
+    return values.some(value => Number.isInteger(value) && Boolean(value & bit) !== enabled);
+  }
+
+  async function pollWorkLimits() {
+    if (connection.state !== 'connected') limitSnapshot = null;
+    updateWorkStateButtons();
+    if (activeModule !== 'data' || dataView !== 'command' || !maintenanceMode ||
+        !workStateAvailable() || limitPollPending) return;
+    const context = limitContext();
+    limitPollPending = true;
+    updateWorkStateButtons();
+    try {
+      const response = await fetch('/work-state', {
+        method: 'POST', headers: {...headers, 'Content-Type': 'application/json'},
+        body: JSON.stringify({bus: connection.bus, action: 'limit-status', address: null}),
+      });
+      const result = await response.json();
+      if (context === limitContext() && connection.state === 'connected' && !workStatePending) {
+        limitSnapshot = response.ok && result.state === 'observed'
+          ? {context, at: Date.now(), values: result.limits} : null;
+      }
+    } catch {
+      if (context === limitContext()) limitSnapshot = null;
+    } finally {
+      limitPollPending = false;
+      updateWorkStateButtons();
+    }
+  }
+
   function updateWorkStateButtons() {
     const available = workStateAvailable();
-    for (const button of document.querySelectorAll('[data-work-state]')) button.disabled = !available;
+    for (const button of document.querySelectorAll('[data-work-state]')) button.disabled = !available || !limitActionAvailable(button.dataset.workState);
     byId('command-destination').disabled = workStatePending;
     const status = byId('command-status');
     if (connection.state !== 'connected') {
@@ -5170,7 +5214,7 @@
     return confirmOperation(action === 'write' ? '确认下载' : '确认查询', detail);
   }
   async function sendWorkState(event) {
-    if (!workStateAvailable()) return;
+    if (!workStateAvailable() || limitPollPending) return;
     const button = event.currentTarget;
     const fromParameters = button.id === 'params-software-reset';
     const selection = byId('command-destination').value;
@@ -5182,10 +5226,13 @@
     const addressBefore = connection.address;
     const bus = connection.bus;
     if (!await confirmOperation('确认下发指令', `${actionLabel} · ${targetLabel}`)) return;
-    if (!workStateAvailable() || connection.bus !== bus || connection.address !== addressBefore || (fromParameters && address !== clusterAddress)) return;
+    if (!workStateAvailable() || !limitActionAvailable(action) || connection.bus !== bus || connection.address !== addressBefore || (fromParameters && address !== clusterAddress)) return;
     const status = byId(fromParameters ? 'params-status' : 'command-status');
     status.dataset.state = 'sending';
-    status.textContent = '正在下发指令…';
+    const isLimit = Boolean(workLimitBits[action]);
+    status.textContent = isLimit
+      ? (language === 'en' ? 'Checking targets and waiting for fresh BCMU reports…' : '正在核对目标并等待 BCMU 新报文回读…')
+      : '正在下发指令…';
     workStatePending = true;
     updateParameterButtons();
     try {
@@ -5194,7 +5241,30 @@
         body: JSON.stringify({bus, action, address}),
       });
       const result = await response.json();
-      if (!response.ok || result.state !== 'sent') throw new Error(result.error || 'CAN 模块未确认接收指令。');
+      if (!response.ok) throw new Error(result.error || 'CAN 模块未确认接收指令。');
+      if (isLimit) {
+        limitSnapshot = {context: limitContext(), at: Date.now(), values: result.limits ?? {}};
+        const confirmed = (result.confirmed ?? []).join(', ') || '—';
+        const missing = (result.missing ?? []).join(', ') || '—';
+        const unmatched = (result.unmatched ?? []).join(', ') || '—';
+        const success = result.state === 'confirmed' || result.state === 'already';
+        status.dataset.state = success ? 'sent' : 'failed';
+        if (result.state === 'unavailable') {
+          status.textContent = language === 'en'
+            ? 'Command withheld because no valid target status was received.'
+            : '未收到有效的目标簇状态，未下发指令。';
+        } else {
+          const title = result.state === 'already'
+            ? (language === 'en' ? 'All target clusters already match' : '所有目标簇已处于目标状态')
+            : success ? (language === 'en' ? 'All target clusters confirmed' : '所有目标簇已回读确认')
+              : (language === 'en' ? 'Command sent, confirmation incomplete' : '指令已发送，部分簇未确认');
+          status.textContent = language === 'en'
+            ? `${title} · confirmed ${confirmed} · missing ${missing} · unchanged ${unmatched}`
+            : `${title} · 已确认 ${confirmed} · 未回读 ${missing} · 状态未达目标 ${unmatched}`;
+        }
+        return;
+      }
+      if (result.state !== 'sent') throw new Error(result.error || 'CAN 模块未确认接收指令。');
       if (action === 'software-reset' && (address === null || address === clusterAddress)) {
         parameterConfigEntered = false;
         parameterConfigFailed = false;
@@ -7140,6 +7210,8 @@
     if (id !== 'command-destination') select.addEventListener('change', changeCluster);
   }
   byId('command-destination').add(new Option('广播 · 所有电池簇', 'broadcast'));
+  byId('command-destination').addEventListener('change', updateWorkStateButtons);
+  setInterval(pollWorkLimits, 5500);
   for (const button of document.querySelectorAll('[data-work-state]')) button.addEventListener('click', sendWorkState);
   new ResizeObserver(([entry]) => {
     byId('params-sticky').style.setProperty('--params-sticky-top', `${entry.target.offsetHeight}px`);
