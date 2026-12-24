@@ -1187,14 +1187,15 @@ class LocalServer(ThreadingHTTPServer):
         self.param_job = None
         self.maintenance_job = None
         self.parameter_busy = False
+        self.work_state_in_progress = False
         self.device_refreshing = False
         self.lock = Lock()
 
-    def busy(self):
+    def busy(self, *, for_viewer=False):
         return (self.capture is not None and self.capture.state in {"starting", "running"}
                 or self.param_job is not None and self.param_job.state in {"starting", "running"}
                 or self.maintenance_job is not None and self.maintenance_job.state in {"starting", "running"}
-                or self.parameter_busy
+                or self.parameter_busy and not (for_viewer and self.work_state_in_progress)
                 or self.device_refreshing
                 or self.job is not None and self.job.snapshot()["state"] in {"running", "cancelling", "unknown"}
                 or self.discovery is not None and self.discovery.snapshot()["state"] == "running")
@@ -1394,6 +1395,7 @@ class LocalServer(ThreadingHTTPServer):
             if self.busy():
                 raise RuntimeError("PLC 正在执行其他操作。")
             self.check_station(device, bus)
+            self.work_state_in_progress = True
             self.parameter_busy = True
         try:
             destination = 255 if frame is None else (frame.can_id >> 8) & 0xFF
@@ -1416,6 +1418,7 @@ class LocalServer(ThreadingHTTPServer):
         finally:
             with self.lock:
                 self.parameter_busy = False
+                self.work_state_in_progress = False
 
     def stop_capture(self):
         if self.capture is not None:
@@ -1684,7 +1687,7 @@ class LocalServer(ThreadingHTTPServer):
                 return {"state": "disconnected"}
             if self.device.project == "mega" and (not bus or bus != self.device.bus):
                 return {"state": "station-changed"}
-            if self.busy():
+            if self.busy(for_viewer=True):
                 return {"state": "paused"}
             scan = self.discovery
             if scan and scan.snapshot()["state"] == "failed" and not self.device.pms_mode:
@@ -1699,7 +1702,7 @@ class LocalServer(ThreadingHTTPServer):
             if not command:
                 return {"state": "query-required"}
             feed = self.can_feed
-            filtered = self.device.project == "mega" and not self.device.pms_mode and (
+            filtered = not view.startswith("command") and self.device.project == "mega" and not self.device.pms_mode and (
                 select_driver(ASSETS, "mega")[1] in MEGA_OVERVIEW_PROJECTS
             )
             cluster = address if filtered else None
@@ -1717,7 +1720,7 @@ class LocalServer(ThreadingHTTPServer):
                     command = f"CANLOADER_VIEW_CLUSTER={cluster} " + command
                 feed = self.can_feed = CanFeed(self.device.client, self.device.reader_command(command, wait=25 if filtered else 3),
                                                self.template_index, interval, cluster, overview)
-            return feed.snapshot(address, overview_only=view != "detail", summary=view == "summary")
+            return feed.snapshot(address, overview_only=view != "detail", summary=view in {"summary", "command-summary"})
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1799,7 +1802,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.permitted():
             return self.send_error(403)
         admin = self.server.operator.authorized(self.headers.get("X-Operator-Token", ""))
-        data_poll = re.fullmatch(r"/can-data\?(8[0-8])&([0-9a-f]{32})(?:&interval=(1|2|5|10|30))?(?:&bus=(2[1234]))?(?:&view=(overview|detail|summary))?", self.path)
+        data_poll = re.fullmatch(r"/can-data\?(8[0-8])&([0-9a-f]{32})(?:&interval=(1|2|5|10|30))?(?:&bus=(2[1234]))?(?:&view=(overview|detail|summary|command|command-summary))?", self.path)
         status_poll = re.fullmatch(r"/status\?(\d{1,8})", self.path)
         capture_download = CAPTURE_DOWNLOAD.fullmatch(self.path)
         if not admin and self.path not in self.VIEWER_GET and not data_poll and not status_poll and not capture_download:

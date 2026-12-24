@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "locale": "en",
   "sourceLocale": "zh-CN",
-  "protocol": "S3G BCMU Yidong V1.5 V315 PX 20261215",
-  "sourceSha256": "a6bc4bdb1eca60c4957355b9c1c89baa02769ebcb48776b1162509bc96aab6c4",
+  "protocol": "S3G BCMU Yidong V1.5 V315 PX 20261223",
+  "sourceSha256": "4a5e9a1ddb36f4e243423a34ecabdbd5fd94289afe3e085b244dd400804c100b",
   "keyFormat": {
     "pages": "Chinese page name",
     "groups": "main index",
@@ -188,6 +188,14 @@
     "245": {
       "zh": "SOC输出U32",
       "en": "SOC outputs U32"
+    },
+    "108": {
+      "zh": "ADSC和CVOW状态信息",
+      "en": "ADSC and CVOW status"
+    },
+    "109": {
+      "zh": "BMU异常位置信息",
+      "en": "BMU fault locations"
     }
   },
   "telemetry": {
@@ -843,7 +851,10 @@
     "80.2": {
       "zh": "输出功率",
       "en": "Output power",
-      "descriptionKey": "单位:0.1W(负数表示充电)"
+      "descriptionKey": "单位:0.1W(负数表示充电)",
+      "descriptionAliases": [
+        "单位:0.1kW(负数表示充电)"
+      ]
     },
     "80.3": {
       "zh": "电池组SOC",
@@ -2178,6 +2189,41 @@
     "245.25": {
       "zh": "SubstituteObj_U32Out_25",
       "en": "SubstituteObj_U32Out_25"
+    },
+    "108.0": {
+      "zh": "ADSC和CVOW请求次数低16位",
+      "en": "ADSC/CVOW request count (low 16 bits)",
+      "descriptionKey": "32位请求次数的低16位"
+    },
+    "108.1": {
+      "zh": "ADSC和CVOW请求次数高16位",
+      "en": "ADSC/CVOW request count (high 16 bits)",
+      "descriptionKey": "32位请求次数的高16位"
+    },
+    "108.2": {
+      "zh": "充放电限制状态",
+      "en": "Charge and discharge limit status",
+      "descriptionKey": "充放电限制状态位掩码"
+    },
+    "109.0": {
+      "zh": "BMU通讯断线位置",
+      "en": "BMU communication loss locations",
+      "descriptionKey": "位掩码，bit0 对应第1个BMU，置1表示该位置异常"
+    },
+    "109.1": {
+      "zh": "BMU采样电路异常位置",
+      "en": "BMU sampling circuit fault locations",
+      "descriptionKey": "位掩码，bit0 对应第1个BMU，置1表示该位置异常"
+    },
+    "109.2": {
+      "zh": "BMU电压采样断线位置",
+      "en": "BMU voltage sense open-wire locations",
+      "descriptionKey": "位掩码，bit0 对应第1个BMU，置1表示该位置异常"
+    },
+    "109.3": {
+      "zh": "BMU温度采样断线位置",
+      "en": "BMU temperature sense open-wire locations",
+      "descriptionKey": "位掩码，bit0 对应第1个BMU，置1表示该位置异常"
     }
   },
   "enums": {
@@ -5472,7 +5518,12 @@
     "[0,90]": "[0,90]",
     "0.1A": "0.1A",
     "0.1S": "0.1 s",
-    "0.1H": "0.1H"
+    "0.1H": "0.1H",
+    "32位请求次数的低16位": "Low 16 bits of the 32-bit request count.",
+    "32位请求次数的高16位": "High 16 bits of the 32-bit request count.",
+    "充放电限制状态位掩码": "Charge and discharge limit status bitmask.",
+    "位掩码，bit0 对应第1个BMU，置1表示该位置异常": "Bitmask. Bit 0 corresponds to BMU 1. A set bit indicates a fault at that position.",
+    "单位:0.1kW(负数表示充电)": "Unit: 0.1 kW (negative for charging)"
   },
   "bitfields": {
     "51.0": {
