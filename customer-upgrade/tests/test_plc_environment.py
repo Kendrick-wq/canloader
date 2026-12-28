@@ -38,14 +38,23 @@ class EnvironmentTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Incorrect CAN driver"):
             env.select_driver(self.assets, "hyper")
 
-    def test_runtime_24_0_8_is_supported(self):
+    def test_four_station_mega_package_is_selected(self):
+        assets = Path(__file__).resolve().parents[1]
+        archive, name = env.select_driver(assets, "mega", 4)
+        self.assertEqual(archive.name, "mega-3152-bess-4.tar.gz")
+        self.assertEqual(name, "MegaPower-PN-24-UpgradeFilter")
+        project = env.driver_manifest(archive)
+        for station in range(1, 5):
+            self.assertIn(f"Io/Arp.Io.PnC/device-aruid-{station}.tic", project)
+
+    def test_runtime_23_and_24_are_accepted(self):
         deps = self.prepare("cp310")
         for project in ("mega", "hyper"):
-            for runtime in ("24.0.8", "24.0.8.35"):
+            for runtime in ("23.0.2", "23.0.2.42", "24.0.8", "24.0.8.35", "24.0.9.163"):
                 selected, _ = env.select_runtime(dict(self.info, runtime=runtime), self.assets, project)
                 self.assertEqual(selected, deps)
         with self.assertRaises(RuntimeError):
-            env.select_runtime(dict(self.info, runtime="24.0.10.1"), self.assets, "mega")
+            env.select_runtime(dict(self.info, runtime="25.0.0"), self.assets, "mega")
 
     def setUp(self):
         folder = TemporaryDirectory()

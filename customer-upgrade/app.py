@@ -42,7 +42,7 @@ from canloader import telemetry_cache
 from canloader.telemetry import ADSC_INDICES
 from canloader.work_state import work_state_frame
 from debug_login import load_debug_login
-from live_data import CanFeed, OverviewCache, decode_frame, index_fields
+from live_data import INTEGER_TYPE, CanFeed, OverviewCache, decode_frame, index_fields
 from operator_access import OperatorAccess, valid_password
 from template_parser import TemplateError, parse_template
 
@@ -371,7 +371,7 @@ def is_pms_project(client):
         return False
 
 
-def ensure_pms_reader(device):
+def ensure_pms_reader(device, *, telemetry=True):
     """Upload the small Python 3.10 grpc runtime and PMS GDS reader."""
     grpc_dir = f"{REMOTE}/runtime/pms_grpc310"
     with device.client.open_sftp() as files:
@@ -410,7 +410,8 @@ def ensure_pms_reader(device):
             if stdout.channel.recv_exit_status() != 0:
                 raise RuntimeError("PMS GDS stubs extraction failed: " + stderr.read().decode(errors="replace"))
         files.put(str(ASSETS / "pms_reader.py"), f"{REMOTE}/runtime/pms_reader.py")
-        files.put(str(ASSETS / "telemetry_cache.py" if getattr(sys, "frozen", False) else Path(telemetry_cache.__file__)), f"{REMOTE}/runtime/telemetry_cache.py")
+        if telemetry:
+            files.put(str(ASSETS / "telemetry_cache.py" if getattr(sys, "frozen", False) else Path(telemetry_cache.__file__)), f"{REMOTE}/runtime/telemetry_cache.py")
     return grpc_dir, grpc_dir
 
 
@@ -1383,6 +1384,51 @@ class LocalServer(ThreadingHTTPServer):
                               cvowValid=sum(value != "—" for value in cvow_values))
             return result
 
+    def collect_pms_window(self, data):
+        address, main, token = data["address"], data["main"], data["token"]
+        if (type(address) is not int or not 80 <= address <= 88
+                or type(main) is not int or not 0 <= main <= 255):
+            raise ValueError("Invalid window selection.")
+        with self.lock:
+            device = self.device
+            self.check_station(device, data.get("bus"))
+            if not device.pms_mode or self.busy():
+                raise RuntimeError("PMS monitoring must be connected and idle.")
+            if token != self.template_token:
+                raise RuntimeError("The Excel template changed. Select the data again.")
+            index = self.template_index
+            fields = index.get(main, {})
+            widths = {}
+            for sub, field in fields.items():
+                kind = INTEGER_TYPE.fullmatch(field["type"])
+                if kind and field.get("access") == "RO":
+                    widths[sub] = int(kind[2]) // 8
+            if not widths:
+                raise ValueError("This index has no supported read-only fields.")
+            self.parameter_busy = self.work_state_in_progress = True
+        try:
+            grpc_dir, dependencies = ensure_pms_reader(device, telemetry=False)
+            request = json.dumps({"address": address, "main": main, "widths": widths}, separators=(",", ":"))
+            command = (f"PYTHONPATH={quote(grpc_dir + ':' + dependencies)} python3 -B -u "
+                       f"{quote(REMOTE + '/runtime/pms_reader.py')}{device.pms_station_arg} "
+                       f"--collect-window {quote(request)}")
+            _, stdout, stderr = device.client.exec_command(command, timeout=105)
+            output, error = stdout.read(), stderr.read()
+            if stdout.channel.recv_exit_status() != 0:
+                raise RuntimeError(error.decode(errors="replace").strip() or "PLC collection failed.")
+            reply = json.loads(output)
+            values = {}
+            for can_id, payload in reply["frames"]:
+                decoded = decode_frame(index, can_id, bytes.fromhex(payload))
+                if decoded and decoded[0] == address:
+                    values.update({k: {"text": v} for k, v in decoded[1].items()})
+            expected = reply.get("subs", sorted(widths))
+            return {"values": values, "expected": len(expected), "received": len(values),
+                    "missing": [sub for sub in expected if f"{main}:{sub}" not in values]}
+        finally:
+            with self.lock:
+                self.parameter_busy = self.work_state_in_progress = False
+
     def send_work_state(self, action, address, bus=None):
         frame = None if action == "limit-status" else work_state_frame(action, address)
         device = self.device
@@ -1730,7 +1776,7 @@ class Handler(BaseHTTPRequestHandler):
         "/operator/login", "/operator/logout", "/operator/password", "/viewer/start",
         "/measurement-rules", "/import-template", "/capture/start", "/capture/cancel",
         "/storage/start", "/storage/row", "/storage/stop", "/can-data/stop",
-        "/export-csv", "/connect", "/disconnect", "/query", "/coupler",
+        "/export-csv", "/connect", "/disconnect", "/query", "/coupler", "/collect-window",
     }
 
     def log_message(self, *args):
@@ -2095,6 +2141,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, self.server.send_work_state(action, address, data.get("bus")))
             except Exception as exc:
                 return self.send_json(409, {"error": str(exc)})
+        if self.path == "/collect-window":
+            try:
+                size = int(self.headers["Content-Length"])
+                if not 0 < size <= 1024:
+                    raise ValueError("Invalid collection request length.")
+                data = json.loads(self.rfile.read(size))
+                if not isinstance(data, dict):
+                    raise ValueError("Invalid collection request.")
+                return self.send_json(200, self.server.collect_pms_window(data))
+            except (KeyError, TypeError, ValueError, RuntimeError, OSError, EOFError, paramiko.SSHException) as exc:
+                return self.send_json(409, {"error": str(exc)})
         if self.path == "/query":
             try:
                 size = int(self.headers["Content-Length"])
@@ -2331,7 +2388,7 @@ def main():
     args = parser.parse_args()
     if getattr(sys, "frozen", False) or args.startup_check:
         logging.info("Checking application and PLC release files.")
-        for name in ("index.html", "device_job.py", "mega-3152-bess.tar.gz", *RELEASE_FILES):
+        for name in ("index.html", "device_job.py", "mega-3152-bess.tar.gz", "mega-3152-bess-4.tar.gz", *RELEASE_FILES):
             path = ASSETS / name
             with path.open("rb") as source:
                 if not source.read(1):

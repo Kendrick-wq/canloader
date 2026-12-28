@@ -26,15 +26,15 @@ MEGA = os.uname().machine == "armv7l"
 if MEGA:
     os.environ["CANLOADER_GDS_TRANSPORT"] = "http2"
     os.environ["PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION"] = "python"
-FIRMWARE_VERSIONS = {"Arpversion: 24.0.9.163", "Arpversion: 26.0.5.107"}
-
-
 def firmware_supported(version):
-    """Accept the 24.0.8.x / 24.0.9.163 2024.0 LTS lines plus the old 26.0.5 build."""
-    lines = set(version.splitlines())
-    if FIRMWARE_VERSIONS & lines:
-        return True
-    return any(line == "Arpversion: 24.0.8" or line.startswith("Arpversion: 24.0.8.") for line in lines)
+    """Accept Runtime 23.x and 24.x for compatibility testing."""
+    return any(
+        line == "Arpversion: 26.0.5.107"
+        or re.fullmatch(r"Arpversion:\s+(?:23|24)(?:\.\d+){1,3}", line)
+        for line in version.splitlines()
+    )
+
+
 DRIVER_INSTALL_REQUIRED = 3
 JOB_NAME = re.compile(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{12}(?:-(upgrade|environment))?")
 LEGACY_LOG = re.compile(r"upgrade-(?:\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:_\d+)?|latest|previous)\.log")
@@ -530,7 +530,7 @@ def upgrade(job, password, *, net=None, discover=False, install=False, prepare=F
             or os.uname().machine != "x86_64"
             or "Yocto_AXCF3152-" not in version):
         raise RuntimeError(
-            "The CAN driver requires an AXC F 3152 running PLCnext Runtime 24.0.8.x, 24.0.9.163 or 26.0.5.107."
+            "The CAN driver requires an AXC F 3152 running PLCnext Runtime 23.x, 24.x or 26.0.5.107."
         )
     if not discover:
         packed_image, = (path for path in job.iterdir() if path.name.lower().endswith(".hex.gz"))

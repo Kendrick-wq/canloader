@@ -1628,7 +1628,7 @@
         </svg>
       </span>
       <div class="brand-copy">
-        <h1>PLC BMS 数据监控工具 <span class="brand-version" id="brand-version">v1.1.0</span></h1>
+        <h1>PLC BMS 数据监控工具 <span class="brand-version" id="brand-version">v1.1.3</span></h1>
         <p id="build-purpose">数据监控 · 参数配置 · 软件升级</p>
       </div>
       <div id="pms-readonly-banner" class="pms-readonly-banner" role="status" data-mode="pms" hidden>
@@ -1753,7 +1753,7 @@
     <span id="user-dialog-avatar" class="user-avatar user-avatar-lg" aria-hidden="true">user</span>
     <div><h2 id="user-dialog-title">用户管理</h2><p id="user-dialog-role" class="hint">普通用户</p></div>
   </div>
-  <p class="user-dialog-version"><span>工具版本</span><strong id="user-dialog-version">v1.1.0</strong></p>
+  <p class="user-dialog-version"><span>工具版本</span><strong id="user-dialog-version">v1.1.3</strong></p>
   <p class="user-dialog-project"><span>当前 PLC 工程</span><strong id="user-dialog-program">—</strong></p>
   <section id="user-dialog-admin" class="user-dialog-admin" data-level-two hidden>
     <h3>运行环境与维护</h3>
@@ -2201,7 +2201,7 @@
         <option value="en">English</option>
       </select>
     </label>
-    <span class="status-item" id="footer-version-item"><span class="status-label">版本</span><strong id="footer-version">v1.1.0</strong></span>
+    <span class="status-item" id="footer-version-item"><span class="status-label">版本</span><strong id="footer-version">v1.1.3</strong></span>
     <span class="status-item"><span id="footer-connection-dot" class="status-dot" data-state="disconnected" aria-hidden="true"></span><strong id="footer-connection">未连接</strong></span>
     <span class="status-item" id="footer-device-item"><span class="status-label">设备</span><strong id="footer-device">未选择</strong></span>
     <span class="status-item" id="footer-template-item"><span class="status-label">模板</span><strong id="footer-template">未加载</strong></span>
@@ -2373,6 +2373,9 @@
   const networkNames = {0: 'BCMU', 1: 'BMU'};
   const transferLabels = {release:'CAN 驱动和脚本', dependencies:'Python 依赖', firmware:'HEX 固件'};
   const I18N_EN = Object.freeze({
+    '收集数据': 'Collect Data',
+    '正在收集…': 'Collecting…',
+    '仅收集当前主索引的周期报文，最多等待 90 秒': 'Collect periodic frames for this main index for up to 90 seconds',
     '所有目标簇已回读确认': 'All target clusters confirmed',
     '所有目标簇已处于目标状态': 'All target clusters already match',
     '指令已发送，部分簇未确认': 'Command sent, confirmation incomplete',
@@ -3450,6 +3453,20 @@
     cvow: {afe: {operator: 'gt', threshold: 1400}},
   };
   const retainedMeasurements = new Map();
+  let collectedWindow = null;
+  let collectionPending = false;
+  let collectionPendingContext = null;
+  let collectionPendingMain = null;
+  const collectionContext = () => JSON.stringify([generation, connection.address, connection.bus,
+    clusterAddress, selectedMainIndex, template.data?.token]);
+  function omitPendingCollection(values) {
+    if (!collectionPending || collectionPendingContext !== collectionContext()) return values;
+    const main = Number(collectionPendingMain);
+    const hidden = new Set([main]);
+    if (measurementKind(main) === 'adsc') hidden.add(162);
+    return Object.fromEntries(Object.entries(values).filter(([key]) => !hidden.has(Number.parseInt(key, 10))));
+  }
+
   let measurementQuery = false;
   let measurementRefresh = 0;
   const onlyAbnormal = {adsc: false, cvow: false};
@@ -4244,6 +4261,7 @@
     return label;
   }
   function applyLiveValues(values) {
+    values = omitPendingCollection(values);
     const retained = retainedMeasurements.get(clusterAddress) ?? {};
     const current = {...values};
     for (const [key, value] of Object.entries(values)) {
@@ -4254,7 +4272,10 @@
       }
     }
     retainedMeasurements.set(clusterAddress, retained);
-    liveValues = {...current, ...retained};
+    const snapshot = collectedWindow?.context === collectionContext()
+      && Date.now() - collectedWindow.at < 180000 && dataView === 'detail' ? collectedWindow.values : {};
+    // Periodic readings win over a completed collection so the next refresh can update it.
+    liveValues = {...snapshot, ...current, ...retained};
     document.querySelectorAll('[data-live-main]').forEach(updateLiveValue);
     document.querySelectorAll('[data-enum-main]').forEach(updateEnumValue);
     updateMeasurements();
@@ -4577,6 +4598,13 @@
     const wait = delay === undefined ? refreshInterval() : delay;
     if (!livePolling && canPollLive()) liveTimer = setTimeout(pollLive, wait);
   }
+  const liveDisplayLifetime = 180000;
+  let lastGoodLiveDisplay = 0;
+  function expireOfflineLiveDisplay() {
+    if (Date.now() - lastGoodLiveDisplay < liveDisplayLifetime) return;
+    if (allClustersSelected) renderClusterSummary();
+    applyLiveValues({});
+  }
   async function pollLive() {
     if (!canPollLive()) return;
     if (maintenanceJobRunning) return scheduleLive(1000);
@@ -4584,8 +4612,7 @@
       limitSnapshot = null;
       limitReadError = 'SSH';
       updateWorkStateButtons();
-      if (allClustersSelected) renderClusterSummary();
-      applyLiveValues({});
+      expireOfflineLiveDisplay();
       setLiveStatus('连接 PLC 并查询设备后开始读取 CAN 报文。');
       return scheduleLive(refreshInterval());
     }
@@ -4630,8 +4657,13 @@
         updateWorkStateButtons();
       }
       const values = result.values ?? {};
-      if (summaryView) renderClusterSummary(result.summary);
-      else applyLiveValues(values);
+      if (result.state === 'ready') {
+        lastGoodLiveDisplay = Date.now();
+        if (summaryView) renderClusterSummary(result.summary);
+        else applyLiveValues(values);
+      } else {
+        expireOfflineLiveDisplay();
+      }
       const clusterOptions = byId('data-cluster').options;
       for (const option of clusterOptions) {
         if (option.value === 'all') continue;
@@ -4661,8 +4693,7 @@
           limitReadError = error.message;
           updateWorkStateButtons();
         }
-        if (summaryView) renderClusterSummary();
-        applyLiveValues({});
+        expireOfflineLiveDisplay();
         setLiveStatus('读取 CAN 数据失败，正在重试。');
       }
     } finally {
@@ -5766,6 +5797,52 @@
       }
     }
   }
+  async function collectCurrentWindow(main, button) {
+    if (collectionPending || !connection.pms_mode || connection.state !== 'connected' || !template.data) return;
+    const context = collectionContext();
+    const en = language === 'en';
+    collectedWindow = null;
+    collectionPending = true;
+    collectionPendingContext = context;
+    collectionPendingMain = String(main);
+    // Keep the detail table empty until the collected batch is ready.
+    clearMainData(Number(main));
+    button.disabled = true;
+    button.textContent = en ? 'Collecting…' : '正在收集…';
+    try {
+      const response = await fetch('/collect-window', {
+        method: 'POST', headers: {...headers, 'Content-Type': 'application/json'},
+        signal: AbortSignal.timeout(110000),
+        body: JSON.stringify({address: clusterAddress, bus: connection.bus, main, token: template.data.token}),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'PLC collection failed.');
+      if (context !== collectionContext() || dataView !== 'detail' || connection.state !== 'connected') return;
+      collectionPending = false;
+      collectionPendingContext = null;
+      collectionPendingMain = null;
+      collectedWindow = {context, values: result.values, at: Date.now()};
+      applyLiveValues(result.values ?? {});
+      const count = result.received + '/' + result.expected;
+      const complete = result.received === result.expected;
+      showToast(language === 'en'
+        ? (complete ? 'Collection complete · ' + count : 'Collection timed out · ' + count + ' received')
+        : (complete ? '收集完成 · ' + count + ' 项' : '收集超时 · 已返回 ' + count + ' 项'),
+        complete ? undefined : 'error');
+    } catch (error) {
+      if (context === collectionContext()) showToast(error.message, 'error');
+    } finally {
+      collectionPending = false;
+      collectionPendingContext = null;
+      collectionPendingMain = null;
+      const current = byId('data-main-detail').querySelector('[data-collect-window]');
+      if (current) {
+        current.disabled = false;
+        current.textContent = language === 'en' ? 'Collect Data' : '收集数据';
+      }
+    }
+  }
+
   function renderMainDetail() {
     const detail = byId('data-main-detail');
     const entry = currentDataMains.find(item => item.main.index === selectedMainIndex);
@@ -5804,6 +5881,16 @@
       : '该主索引不需要主动查询，点击后清空当前数据';
     queryButton.addEventListener('click', () => queryMainData(Number(main.index), queryButton));
     actions.append(queryButton);
+    const collect = document.createElement('button');
+    collect.type = 'button';
+    collect.className = 'outline';
+    collect.dataset.collectWindow = '';
+    collect.hidden = !connection.pms_mode;
+    collect.disabled = collectionPending;
+    collect.textContent = collectionPending ? '正在收集…' : '收集数据';
+    collect.title = '仅收集当前主索引的周期报文，最多等待 90 秒';
+    collect.addEventListener('click', () => collectCurrentWindow(number, collect));
+    actions.append(collect);
     if (kind) {
       const rulesButton = document.createElement('button');
       rulesButton.type = 'button';

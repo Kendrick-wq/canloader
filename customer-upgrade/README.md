@@ -10,11 +10,11 @@
 - **Mega Power** 通过 SSH 连接 AXC F 3152（默认 `192.168.20.12`，支持主机名和端口）。登录时只选择工程，不选择 BESS 站点；连接成功后会弹出“选择耦合器”窗口，必须选择并点击“进入”后才能操作。远程站 `bess1=192.168.20.21`、`bess2=192.168.20.22`、`bess3=192.168.20.23`，对应 CAN 通道 `main12/main13/main14`。
 - 进入 Mega Power 工作区后，通过右上角“切换耦合器”下拉框切换站点；切换后数据、采集、参数、指令和升级都只作用于所选站点。
 
-Mega Power 使用 [3152 三站运行包](mega-3152-bess.tar.gz)，适配 AXC F 3152 的 Runtime 24.0.8.x 和 24.0.9.163；三站分别为 bess1/bess2/bess3，对应 CAN 通道 main12/main13/main14。Hyper Charger 继续使用本地第 7 槽工程，同样支持 24.0.8.x / 24.0.9.163（以及旧的 26.0.5.107 构建）。两者均按 PLC 的 Python 版本选择 x86_64 依赖。管理员部署前请核对项目和接线，切换工程会重启 PLC Runtime。
+Mega Power 提供 [3152 三站运行包](mega-3152-bess.tar.gz)和[3152 四站运行包](mega-3152-bess-4.tar.gz)，适配 AXC F 3152 的 Runtime 24.0.8.x 和 24.0.9.163；三站覆盖 bess1/bess2/bess3，四站在此基础上增加 bess4。工具根据现场 PLC 工程是否配置第四站自动选择对应运行包。Hyper Charger 继续使用本地第 7 槽工程，同样支持 24.0.8.x / 24.0.9.163（以及旧的 26.0.5.107 构建）。两者均按 PLC 的 Python 版本选择 x86_64 依赖。管理员部署前请核对项目和接线，切换工程会重启 PLC Runtime。
 
 两个项目共用数据查看、采集、指令下发、参数配置和固件升级。数据查看和参数配置需加载 Excel 模板。已匹配的工程会复用，遇到 PMS 工程仍保留维护模式保护。
 
-检测通过后加载 Excel 模板，在状态概览点击“开始查询”。当前耦合器的采集进程在内存中保存最多 10000 条最新报文，首批约 1 秒，之后按页面选择的 1、2、5、10 或 30 秒发送变化和状态心跳，默认 5 秒。连续 30 秒未收到的报文在下一批失效。停止、切换或断开 SSH 时释放缓存。参数、升级与原始报文采集保持独立。
+检测通过后加载 Excel 模板，在状态概览点击“开始查询”。当前耦合器的采集进程在内存中保存最多 10000 条最新报文，首批约 1 秒，之后按页面选择的 1、2、5、10 或 30 秒发送变化和状态心跳，默认 5 秒。连续 3 分钟未收到对应 CAN 报文时，概览和详情清除该字段。持续上报、数值不变的字段会保留。停止、切换或断开 SSH 时释放缓存。参数、升级与原始报文采集保持独立。
 
 ## V315 协议语言
 
@@ -144,7 +144,7 @@ python -m pip install -r customer-upgrade/requirements.txt pyinstaller==6.22.3
 $mega = (Get-Item "$env:USERPROFILE\Documents\PLCnext Engineer\Binaries\MegaPower-PN-24@binary\RES_*\Configuration\Projects\PCWE").FullName
 python customer-upgrade/build_mega_driver.py "$mega"
 python customer-upgrade/build_release.py --driver build/customer-web-assets/PCWE --grpc-assets build/plc-can-rx/grpc --output build/customer-web-assets/release.tar.gz
-$data = @(foreach ($file in @('customer-upgrade/index.html', 'python/canloader/telemetry_cache.py', 'customer-upgrade/mega-3152-bess.tar.gz', 'customer-upgrade/device_job.py', 'customer-upgrade/pms_reader.py', 'customer-upgrade/pms_stubs.tar.gz', 'customer-upgrade/pms_grpc_cp310.whl', 'build/customer-web-assets/release.tar.gz', 'build/customer-web-assets/dependencies.tar.gz', 'build/customer-web-assets/dependencies.json')) {
+$data = @(foreach ($file in @('customer-upgrade/index.html', 'python/canloader/telemetry_cache.py', 'build/customer-web-assets/mega-3152-bess.tar.gz', 'build/customer-web-assets/mega-3152-bess-4.tar.gz', 'customer-upgrade/device_job.py', 'customer-upgrade/pms_reader.py', 'customer-upgrade/pms_stubs.tar.gz', 'customer-upgrade/pms_grpc_cp310.whl', 'build/customer-web-assets/release.tar.gz', 'build/customer-web-assets/dependencies.tar.gz', 'build/customer-web-assets/dependencies.json')) {
     '--add-data'
     "$((Resolve-Path $file).Path):."
 })

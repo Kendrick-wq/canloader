@@ -13,7 +13,7 @@ class DeltaTests(unittest.TestCase):
             stream.put(frame, bytes.fromhex("010301"))
         self.assertEqual(stream.batch(1, True)["frames"], [[frame, "010301"]])
         self.assertEqual(stream.batch(6, True)["frames"], [])
-        self.assertEqual(stream.batch(30, True)["expired"], [(80, 89, 3, 1)])
+        self.assertEqual(stream.batch(180, True)["expired"], [(80, 89, 3, 1)])
         self.assertFalse(stream.cache)
 
     def test_limit(self):
